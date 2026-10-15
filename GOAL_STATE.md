@@ -72,6 +72,8 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 - The default dashboard and existing `source=demo` URLs now use all six complete original concept renderers. Community Experience again shows its 4×6 rating matrix, bubbles, distribution, context metrics, filters and full feedback flow without captured data. The 23 loader regression checks and five focused HTTP checks pass; browser checks cover every concept and the rating/navigation flow. Saved fictional enrichment is still available explicitly as `source=enriched`.
 - The referenced “Identify AI usage quality indicators” chat was read live. Installed CodexBar 0.73.0, the raw cost field inventory, current parser/feedback fields, and all three actual source connections were checked. The plugin page separates capture, enrichment and further work across all six dashboard views. It does not implement the proposed new capture.
 
+- Community Experience now compresses score ranges 1–4 and 9–10 to 10% and 6% of chart width; 4–9 uses 84%. Bubble area is directly proportional to rating count. Browser checks confirmed this under time/category filters, with all 24 matrix cells retained.
+
 ## Known limits and choices
 
 - The installed CodexBar JSON exposes aggregate cost, not per-session/task cost. Those fields remain unavailable.
