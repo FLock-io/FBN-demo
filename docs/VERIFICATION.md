@@ -100,3 +100,9 @@ Browser checks confirmed 24 matrix cells, 22 populated score bubbles, all ten di
 The integrated chart now uses a continuous compressed score scale: 1–4 occupies 10% of its width, 4–9 occupies 84%, and 9–10 occupies 6%. The background bands, tick labels, and bubble positions share that mapping; visible text and boundary guides identify the compressed ranges. Bubble radius is three times the square root of rating count, so area is directly proportional to count. The additive radius offset was removed, making differences in rating volume more visible.
 
 Browser checks compared circle geometry with the displayed counts: the default smallest/largest groups had 9 and 37 ratings, with radii 9 and 18.248. The area-to-count ratio remained constant under the 24-hour/research filter (15 bubbles). All 24 matrix cells and existing controls remained available. JavaScript syntax and whitespace checks passed. The original concept gallery is unchanged; the refinement lives in the integrated renderer. Screenshot: ignored `output/local/community-bubble-scaling.png`.
+
+## Quality bubble hover details, 15 October 2026
+
+Every populated quality bubble now has a visible pointer-hover/keyboard-focus tooltip with model ID, reasoning effort, mean score and rating count. Native title text and accessible names carry the same information. Smaller circles render above larger circles so overlapping points remain available to inspect. Tooltips stay inside the viewport, follow their point on scroll/resize, reset on filtering, and dismiss with Escape.
+
+Browser checks confirmed all 22 bubbles have identity labels, inspected Astra/ultra and Sol/medium, exercised keyboard focus and Escape, and confirmed the 24-hour filter updates the Astra tooltip to 7.5/10 with 2 ratings before returning to 7.8/10 with 9 ratings for the seven-day view. JavaScript syntax and whitespace checks passed. Screenshot: ignored `output/local/community-bubble-tooltip.png`.
