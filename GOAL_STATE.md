@@ -74,6 +74,8 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 
 - Community Experience now compresses score ranges 1–4 and 9–10 to 10% and 6% of chart width; 4–9 uses 84%. Bubble area is directly proportional to rating count. Each bubble now shows its model ID, reasoning effort, score and count on hover or keyboard focus; Escape dismisses the tooltip. Browser checks confirmed this under time/category filters, with all 24 matrix cells retained.
 
+- Overview cards now use six distinct interface illustrations: task heatmap, event timeline/inspector, value scatterplot, setup comparison, chat/companion panel, and community bubbles/rating grid. These shared vector previews appear in conceptual and saved-data views. All six card destinations and five HTTP tests passed.
+
 ## Known limits and choices
 
 - The installed CodexBar JSON exposes aggregate cost, not per-session/task cost. Those fields remain unavailable.

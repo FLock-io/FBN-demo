@@ -106,3 +106,9 @@ Browser checks compared circle geometry with the displayed counts: the default s
 Every populated quality bubble now has a visible pointer-hover/keyboard-focus tooltip with model ID, reasoning effort, mean score and rating count. Native title text and accessible names carry the same information. Smaller circles render above larger circles so overlapping points remain available to inspect. Tooltips stay inside the viewport, follow their point on scroll/resize, reset on filtering, and dismiss with Escape.
 
 Browser checks confirmed all 22 bubbles have identity labels, inspected Astra/ultra and Sol/medium, exercised keyboard focus and Escape, and confirmed the 24-hour filter updates the Astra tooltip to 7.5/10 with 2 ratings before returning to 7.8/10 with 9 ratings for the seven-day view. JavaScript syntax and whitespace checks passed. Screenshot: ignored `output/local/community-bubble-tooltip.png`.
+
+## Representative overview artwork, 15 October 2026
+
+Replaced the repeated bar decorations with six distinct vector illustrations of each destination: Task Atlas heatmap, Interaction Lens timeline/classification inspector, Value Frontier scatterplot/budget line, Comparison Lab configuration panels, Plugin Companion workspace/feedback panel, and Community Experience bubbles/rating matrix. `assets/previews.js` supplies shared decorative artwork to both overview renderers and loads on the overview document. Artwork values are illustrative thumbnails, not live dashboard measurements.
+
+Browser checks verified all six card links opened their matching pages, six illustrations rendered in the saved fictional enrichment view, and no page-level overflow or browser errors occurred in the desktop preview. The five focused HTTP checks passed with the new asset included; all changed JavaScript passed syntax checks. Original concept gallery files and all subpage features remain intact. Screenshot: ignored `output/local/overview-page-previews.png`.

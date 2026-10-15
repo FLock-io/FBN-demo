@@ -81,7 +81,7 @@ class HTTPTests(unittest.TestCase):
             with urlopen(self.url+path) as response:
                 self.assertEqual(response.status,200)
                 self.assertIn(b'/modes.js',response.read())
-        for path in ("/modes.js","/modes.css","/workflow.css","/plugin.js","/plugin.css","/observatory/assets/dashboard.js","/observatory/assets/personal.js","/observatory/assets/community.js","/observatory/assets/app.js"):
+        for path in ("/modes.js","/modes.css","/workflow.css","/plugin.js","/plugin.css","/observatory/assets/dashboard.js","/observatory/assets/personal.js","/observatory/assets/community.js","/observatory/assets/app.js","/observatory/assets/previews.js"):
             with urlopen(self.url+path) as response:
                 self.assertEqual(response.status,200)
 
