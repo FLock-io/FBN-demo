@@ -4,6 +4,8 @@ Updated: 15 October 2026, Asia/Macau. Status: implementation slices 1–4 and th
 
 ## Glossary
 
+- Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
+
 - FBN: FLock Benchmark Network.
 - Proof of concept: a small working demonstration that tests feasibility and usefulness.
 - CodexBar: the open-source monitor for AI account usage and local token-cost history.
@@ -34,7 +36,7 @@ Updated: 15 October 2026, Asia/Macau. Status: implementation slices 1–4 and th
 
 ## 1. Captured request and intended experience
 
-Create a working FBN plugin concept that uses CodexBar's information capture and the user's own Codex sessions. Replace the fictional usage data in the existing concepts with captured personal usage, then connect configuration, interactions, resources, and optional outcome feedback on similar pages.
+Create a working FBN plugin concept that uses CodexBar's information capture and the user's own Codex sessions. Preserve the complete conceptual preview with illustrative data, and provide separate captured-usage views connecting configuration, interactions, resources, and optional outcome feedback. Captured data availability must not gate conceptual features.
 
 The development process must be very rapid. Reuse the RDS approach of small complete flows and the Kaggriculture approach of a minimal experiment record. No repeated approval gates or heavyweight release machinery for local iteration. The subsequent goal objective explicitly authorized building and verifying slices 1–4.
 
@@ -56,7 +58,7 @@ Included in the first working demonstration:
 - Start with one provisional task per session. Let the user split it at turn boundaries and link tasks across chats; preserve unknown boundaries until reviewed.
 - Record optional category, outcome, correction labels, switch reason, and willingness to reuse. Persist feedback locally and visibly distinguish it from observed telemetry.
 - Add manual refresh and then lightweight incremental refresh while the local app is open; restarting resumes from stored offsets.
-- Reuse the Task Atlas and Plugin Companion first, then Interaction Lens. Other concept surfaces follow once their required data exists.
+- Keep all six concept surfaces and interactions available in the illustrative preview. Wire saved data incrementally, starting with Task Atlas, Plugin Companion, and Interaction Lens; that wiring must not reduce the preview.
 - Offer a redacted summary export and a clearly marked synthetic mode for demonstrations.
 
 Deferred from the first demonstration: public community collection, identity accounts, cloud synchronization, model attestation, token incentives, automated grading, other agent hosts, a CodexBar fork, and native marketplace packaging. These are extensions, not prerequisites for seeing actual personal usage.
@@ -225,3 +227,7 @@ The Observatory supports actual personal enrichment, persistent fictional enrich
 Task Atlas, Interaction Lens, Value Frontier, Comparison Lab, Enrichment Companion, and Community Experience now work with saved personal/demo enrichment. Missing task prices remain unavailable; value comparisons use recorded tokens or completed elapsed intervals. Mixed configurations stay separate. Personal ratings count tasks from one participant. Broader community results are illustrative until a multi-user collection service is built.
 
 The completion check is one synthetic task saved in tracking, visible in the model views, updated through the experience matrix, and reopened with the same feedback. Also check all concept routes, source separation, unknown denominators, private-field exclusion, and a narrow layout. This is a local implementation slice, with no new approval stage.
+
+## 12. Preserve the complete preview, 15 October
+
+The default dashboard and `source=demo` use the full original concept renderers and illustrative cohorts across all six pages. Existing `source=community` links remain compatible aliases. Missing capture or enrichment never hides planned features or replaces the conceptual interface with a reduced view. Personal saved data remains an explicit `source=personal` view; the persistent fictional feedback pipeline remains available as `source=enriched`. Test preview loading without a working data API, and exercise the full Community Experience chart, matrix, filters, details, and feedback form.

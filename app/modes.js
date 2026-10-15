@@ -16,8 +16,8 @@
     const query=new URLSearchParams(location.search);let saved={};
     try{saved=JSON.parse(sessionStorage.getItem('fbn-tracking-state')||'{}');}catch(_){}
     const mode=['actual','synthetic'].includes(query.get('mode'))?query.get('mode'):saved.mode||'actual';
-    const source=['community','personal','demo'].includes(query.get('source'))?query.get('source'):mode==='synthetic'?'demo':'personal';
-    const tracking=new URLSearchParams({mode}),model=new URLSearchParams({source});
+    const source=['community','personal','demo','enriched'].includes(query.get('source'))?query.get('source'):'demo';
+    const tracking=new URLSearchParams({mode,source}),model=new URLSearchParams({source,mode});
     for(const key of ['start','end']){const value=query.get(key)||saved[key];if(value){tracking.set(key,value);model.set(key,value);}}
     for(const a of document.querySelectorAll('a[href="/"]'))a.href='/?'+tracking;
     for(const a of document.querySelectorAll('a[href="/observatory/index.html"]'))a.href='/observatory/index.html?'+model;

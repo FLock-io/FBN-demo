@@ -2,6 +2,8 @@
 
 ## Glossary
 
+- Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
+
 - FBN: FLock Benchmark Network.
 - CodexBar: the installed usage monitor used for account and resource capture.
 - Native request record: a Codex usage record with a request identity and recorded token counts.
@@ -84,3 +86,11 @@ Tab 01 now contains 25 expandable signal entries across current capture, user en
 The page read all three actual source-health states and capture times successfully. No personal usage values or feedback were written. The five focused HTTP tests passed with plugin assets included, and `node --check app/plugin.js` passed. The capability map and expanded indicator table had no page-level horizontal overflow at a measured 354 CSS-pixel narrow viewport; the table scroll stayed inside its wrapper. The temporary viewport override was reset.
 
 This is a capability visualization and read-only health display. It does not enable acceptance-time capture, repair/active-time tracking, host artifact events, task pricing, local classification or multi-user collection.
+
+## Complete conceptual preview restored, 15 October 2026
+
+The earlier integration routed `source=demo` into a reduced saved-data renderer. The demo now defaults to the original complete concept renderers for the overview and all six dashboard pages. `source=community` remains a compatible alias. The explicit personal and persistent fictional saved-data views remain available at `source=personal` and `source=enriched`. The original gallery files were not edited; the incorporated Community Experience renderer is byte-identical to its original, and the shared concept renderer differs only in navigation labels and selector.
+
+Browser checks confirmed 24 matrix cells, 22 populated score bubbles, all ten distribution buckets, the context sidebar, reported-done/corrections/reuse metrics, and the original 477 illustrative ratings. Seven-day/24-hour and category filters changed the displayed cohort. Selecting a different cell opened its matching form; a score with outcome, corrections and reuse feedback appeared in the matrix/details, and Clear restored sample-only feedback. Every dashboard concept rendered with its original controls. Navigation through tabs 00, 02 and 03 retained the full-preview selection. The saved fictional enrichment view also remained accessible. No persistent feedback or actual usage was changed.
+
+`node --test tests/dashboard_preview.test.cjs` passed 23 checks: every concept route loads the full preview without a working data API, default/legacy URLs preserve it, stale source storage cannot override it, and explicit saved-data sources select the correct pipeline. The five HTTP tests passed, including both original concept scripts. Changed JavaScript passed syntax checks. Loopback HTTP tests required execution outside the filesystem sandbox so temporary local ports could bind. Screenshot: ignored `output/local/community-preview-restored.png`.

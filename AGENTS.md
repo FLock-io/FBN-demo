@@ -2,6 +2,8 @@
 
 ## Glossary
 
+- Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
+
 - FBN: FLock Benchmark Network.
 - Codex: the coding-agent environment whose local usage this prototype captures.
 - CodexBar: the open-source usage monitor used as one data source.
@@ -58,9 +60,9 @@ Small spacing issues, extra visualizations, optional native packaging, cloud int
 - Display unavailable, partial, stale, excluded, and measured-zero states explicitly. Show sample size and known-outcome coverage.
 - Store personal datasets, local identity mappings, feedback, and parser offsets under ignored `data/local/`. Do not put raw prompts, credentials, tool arguments, emails, or account identifiers in tracked fixtures or reports.
 - Serve the personal demo on `127.0.0.1`. Export only allowlisted summaries. A public demo uses synthetic or expressly approved redacted data.
-- Preserve the source concept gallery. Code lives here; borrow its design rather than changing the original.
+- Preserve the source concept gallery and its complete feature set. The default dashboard and `source=demo` must show every original concept interaction with illustrative data. Missing captured data is never a reason to hide or simplify conceptual features. Keep measured-data exploration an explicit separate view; do not substitute it for the preview. Code lives here; leave the original gallery unchanged.
 - Keep both product modes connected to the same saved task enrichment. Task links must select the correct segment. Test a feedback save through tracking, dashboard display, and return to that task after shared-path changes.
-- The Observatory has three sources: actual personal enrichment, persistent fictional enrichment, and the original fictional community preview. Never fall back silently from actual data to fictional cohorts. Personal task ratings do not establish a community population.
+- The Observatory has three views: full conceptual preview (`source=demo`, with legacy `source=community` as an alias), actual personal enrichment (`source=personal`), and persistent fictional enrichment (`source=enriched`). Never fall back silently from actual data to fictional cohorts. Personal task ratings do not establish a community population.
 - Keep outcome, correction count, reuse preference, and experience rating separate. Aggregate CodexBar cost must not become an invented task price.
 - If copying CodexBar code, pin the source revision and preserve its MIT copyright and license notice. Start with an external executable adapter so a Swift fork is unnecessary.
 

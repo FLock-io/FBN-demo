@@ -2,6 +2,8 @@
 
 ## Glossary
 
+- Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
+
 - FBN: FLock Benchmark Network.
 - Slice: one small working user flow.
 - CodexBar: the installed usage monitor used as a capture source.
@@ -24,7 +26,7 @@ Updated: 15 October 2026, Asia/Macau.
 
 ## Current state
 
-Implementation slices 1–4 and the integrated dashboard work end to end. Four tabs appear in 00–03 order: Overall workflow (`/workflow.html`), FBN plugin capability map (`/plugin.html`), Usage enrichment (`/`), and FBN dashboard (`/observatory/index.html`). The local server is at `http://127.0.0.1:8775`; the plugin page is open and retained. The private GitHub origin is `https://github.com/FLock-io/FBN-demo.git`, with source branch `main`. Local personal data is excluded; no public deployment was requested.
+Implementation slices 1–4 and the integrated dashboard work end to end. Four tabs appear in 00–03 order: Overall workflow (`/workflow.html`), FBN plugin capability map (`/plugin.html`), Usage enrichment (`/`), and FBN dashboard (`/observatory/index.html`). The local server is at `http://127.0.0.1:8775`; the full Community Experience conceptual preview is available. The private GitHub origin is `https://github.com/FLock-io/FBN-demo.git`, with source branch `main`. Local personal data is excluded; no public deployment was requested.
 
 Startup from any directory:
 
@@ -67,6 +69,7 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 - The integrated Task Atlas filters, interaction-label write, value axes, comparisons, companion task links, and community filters were exercised. Actual outcomes remained unknown.
 - Integrated narrow layouts had no page-level horizontal overflow in the checked browser width. Original concept source hashes were unchanged.
 - The workflow chart connects capture, human task enrichment, and combined model evidence in the demo's green/ivory theme. All four tabs navigate with the expected selected state and source/date context. Targeted HTTP and JavaScript checks cover the added pages and shared navigation.
+- The default dashboard and existing `source=demo` URLs now use all six complete original concept renderers. Community Experience again shows its 4×6 rating matrix, bubbles, distribution, context metrics, filters and full feedback flow without captured data. The 23 loader regression checks and five focused HTTP checks pass; browser checks cover every concept and the rating/navigation flow. Saved fictional enrichment is still available explicitly as `source=enriched`.
 - The referenced “Identify AI usage quality indicators” chat was read live. Installed CodexBar 0.73.0, the raw cost field inventory, current parser/feedback fields, and all three actual source connections were checked. The plugin page separates capture, enrichment and further work across all six dashboard views. It does not implement the proposed new capture.
 
 ## Known limits and choices
@@ -82,4 +85,4 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 
 ## Next action
 
-Start at tab 00 for the workflow, tab 01 for evidence coverage and missing inputs, and tabs 02/03 for enrichment and model views. Implement a proposed capture or enrichment extension only when requested. Preserve local data, original gallery, and the unrelated user specification PDF.
+Keep the complete conceptual preview as the dashboard default; never remove planned interactions because captured data is missing. Start at tab 00 for the workflow, tab 01 for evidence coverage and missing inputs, and tabs 02/03 for enrichment and model views. Implement a proposed capture or enrichment extension only when requested. Preserve local data, original gallery, and the unrelated user specification PDF.

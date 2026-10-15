@@ -2,6 +2,8 @@
 
 ## Glossary
 
+- Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
+
 - FBN: FLock Benchmark Network, the initiative this prototype explores.
 - Codex: the agent environment whose local usage is captured here.
 - CodexBar: the open-source application that collects AI account usage and local token-cost history.
@@ -28,7 +30,7 @@ One local FBN demo connects capture, task enrichment, and model-quality explorat
 - **02 Usage enrichment** at `/`: CodexBar and Codex session capture, task review, category, difficulty, outcome, corrections, reuse preference, and optional experience score.
 - **03 FBN dashboard** at `/observatory/index.html`: FLock Observatory overview plus Task Atlas, Interaction Lens, Value Frontier, Comparison Lab, Enrichment Companion, and Community Experience.
 
-Both modes read the same saved enrichment. Feedback, reviewed boundaries, cross-chat links, correction labels, ratings, and collector offsets persist in local SQLite storage. Native plugin packaging remains a later extension.
+The dashboard opens the full conceptual preview by default, with illustrative data supporting every original feature. Its optional saved-data views read the same enrichment as tab 02. Feedback, reviewed boundaries, cross-chat links, correction labels, ratings, and collector offsets persist in local SQLite storage. Native plugin packaging remains a later extension.
 
 Private GitHub repository: [FLock-io/FBN-demo](https://github.com/FLock-io/FBN-demo), using branch `main`. Private usage data, feedback, databases and local screenshots are excluded through `.gitignore`.
 
@@ -66,19 +68,20 @@ From the repository directory, the equivalent command is `python3 -m collector s
 
 ## Switch to the model dashboard
 
-The top **03 FBN dashboard** link carries the tracking data source and dates into the Observatory. Category/outcome/correction feedback feeds the task matrix and comparisons; recorded tokens and completed elapsed intervals feed the value view; optional experience scores feed the model-by-effort rating matrix. **Review / enrich** returns to the correct task segment. Navigation through the workflow and empty plugin tab retains the source/date context; saved feedback and the tracking selection persist.
+The top **03 FBN dashboard** link opens the complete conceptual preview by default. All six original concept pages and their interactions remain available, regardless of whether captured data exists. The Community Experience preview includes score bubbles, the full model-by-effort matrix, rating distributions, time/category filters, task outcome and correction/reuse metrics, and the complete rating form.
 
-The **Dashboard data** selector offers:
+The **Dashboard view** selector offers:
 
-| Source | What it shows |
+| View | What it shows |
 |---|---|
-| My enriched usage | Actual locally captured tasks and your saved feedback; one participant |
-| Enrichment demo · fictional | Fictional sessions using the same persistent feedback pipeline, separate from actual usage |
-| Community preview · fictional | The original conceptual community cohorts and interactions; ratings entered here remain page-only |
+| Conceptual preview · full features | The full original concepts using illustrative cohorts; entered feedback is page-only |
+| My enriched usage · saved data | Actual locally captured tasks and saved feedback; one participant |
+| Saved enrichment demo · fictional | Fictional captured sessions using the persistent task-feedback pipeline |
 
-The six pages are served from `app/observatory/`; `../conceptual-design/` is preserved. The personal/demo companion page links to the working enrichment workspace. **Apply / refresh**, reopening a dashboard, or switching pages reads current saved enrichment. Rating and interaction-label saves within the Observatory reload their own view immediately.
+`source=demo` opens the full preview; old `source=community` links are aliases. `source=personal` and `source=enriched` explicitly select saved actual and fictional enrichment. Missing collected values do not restrict the conceptual preview. Preview fixtures use illustrative time periods; global capture date controls apply only to saved-data views.
 
-A multi-user collection service is not connected. Community preview values remain fictional; personal ratings count tasks, not unique people. Missing prices and outcomes remain unavailable or unknown.
+The six pages are served from `app/observatory/`; `../conceptual-design/` remains unchanged. Saved-data category, outcome, correction, and rating feedback flows from tab 02 into the model views; **Review / enrich** returns to the correct task. All four top tabs retain source/date context. **Apply / refresh**, reopening a saved-data dashboard, or switching pages reads current enrichment.
+
 
 ## Trace the plugin's evidence
 
@@ -102,6 +105,7 @@ Run focused checks from this repository:
 
 ```bash
 python3 -m unittest discover -s tests -v
+node --test tests/dashboard_preview.test.cjs
 node --check app/app.js
 node --check app/plugin.js
 node --check app/observatory/assets/dashboard.js

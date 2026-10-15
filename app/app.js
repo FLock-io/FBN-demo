@@ -135,8 +135,10 @@ function rememberTracking(){
   const start=$('#start').value,end=$('#end').value;
   try{sessionStorage.setItem('fbn-tracking-state',JSON.stringify({mode:data.mode,start,end,project:$('#project').value,selected,member,view}));}catch(_){}
   const link=document.querySelector('.product-modes a[href^="/observatory/"]');
-  if(link)link.href='/observatory/index.html?'+new URLSearchParams({source:data.mode==='synthetic'?'demo':'personal',start,end});
-  const context=new URLSearchParams({mode:data.mode,source:data.mode==='synthetic'?'demo':'personal',start,end});
+  const requestedSource=new URLSearchParams(location.search).get('source');
+  const source=['demo','community','personal','enriched'].includes(requestedSource)?requestedSource:'demo';
+  const context=new URLSearchParams({mode:data.mode,source,start,end});
+  if(link)link.href='/observatory/index.html?'+context;
   for(const id of ['workflow','plugin']){const tab=document.querySelector(`.product-modes [data-section="${id}"]`);if(tab)tab.href=`/${id}.html?`+context;}
 }
 let savedTracking={};try{savedTracking=JSON.parse(sessionStorage.getItem('fbn-tracking-state')||'{}');}catch(_){}
