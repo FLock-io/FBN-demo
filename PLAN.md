@@ -231,3 +231,7 @@ The completion check is one synthetic task saved in tracking, visible in the mod
 ## 12. Preserve the complete preview, 15 October
 
 The default dashboard and `source=demo` use the full original concept renderers and illustrative cohorts across all six pages. Existing `source=community` links remain compatible aliases. Missing capture or enrichment never hides planned features or replaces the conceptual interface with a reduced view. Personal saved data remains an explicit `source=personal` view; the persistent fictional feedback pipeline remains available as `source=enriched`. Test preview loading without a working data API, and exercise the full Community Experience chart, matrix, filters, details, and feedback form.
+
+## 13. Permanent hosted demo, 15 October
+
+The user authorized deployment to Vercel at a stable production URL. Preserve the complete conceptual preview and every existing interaction. Keep actual capture in the local companion; the hosted build uses fictional fixtures and per-browser saved enrichment only. A small stateless Python endpoint reconstructs temporary engine state for the requesting visitor, retaining the existing task, feedback, link and label behavior without adding shared storage. Package browser assets separately, explicitly exclude local data and credentials from uploads, and verify the hosted four-tab journey and feedback persistence.

@@ -2,6 +2,10 @@
 
 ## Glossary
 
+- Hosted demo: the deployed website using fictional sessions, with each visitor's edits saved in their browser.
+- Vercel: the hosting service for the public demo.
+- Production URL: a stable project address that stays the same across deployments.
+
 - Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
 
 - FBN: FLock Benchmark Network, the initiative this prototype explores.
@@ -113,3 +117,22 @@ node --check app/observatory/assets/personal.js
 ```
 
 The HTTP checks use temporary loopback ports. [Verification notes](docs/VERIFICATION.md) describe the checked real-data and browser flows. Personal verification outputs and screenshots belong in ignored `output/local/`.
+
+## Hosted deployment
+
+The Vercel project is `fbn-demo`, in `yifan's projects` (`team_Ex3GMksfXppIIPjIsHIeI0RZ`). Hosting is explicitly authorized for this fictional demo. The local application continues to capture actual usage independently.
+
+All four tabs and all six full concept pages remain available. `scripts/build_hosted.py` copies only browser assets into ignored `public/` and injects `app/hosted.js`; it does not alter the local HTML. The hosted adapter forces fictional mode and stores enrichment, boundaries, links and reviewed labels in browser storage. Those edits accompany requests to `api/demo.py` for calculation with the existing engine, in a temporary directory discarded after each request. Visitors do not share a server database. Actual personal capture is not available on the hosted site.
+
+`.vercelignore` excludes local records, databases, environment files, output, credentials, tests, documentation and user specification files from deployment uploads. No CodexBar executable or account credentials are deployed. The complete conceptual preview does not depend on the function or on having captured data.
+
+Build/check and update the linked production project from this repository:
+
+```bash
+python3 scripts/build_hosted.py
+python3 -m unittest discover -s tests -p test_hosted.py -v
+vercel project inspect --non-interactive --scope team_Ex3GMksfXppIIPjIsHIeI0RZ
+vercel deploy --prod --yes --scope team_Ex3GMksfXppIIPjIsHIeI0RZ
+```
+
+Reset demo edits in the hosted banner clears this browser's fictional feedback and task edits. Original concept feedback remains page-only. Future code updates require another production deployment; Git auto-deployment is not configured by this change.

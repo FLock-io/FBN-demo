@@ -2,6 +2,8 @@
 
 ## Glossary
 
+- Hosted demo: the Vercel website using fictional sessions and browser-saved visitor feedback.
+
 - Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
 
 - FBN: FLock Benchmark Network.
@@ -26,7 +28,7 @@ Updated: 15 October 2026, Asia/Macau.
 
 ## Current state
 
-Implementation slices 1–4 and the integrated dashboard work end to end. Four tabs appear in 00–03 order: Overall workflow (`/workflow.html`), FBN plugin capability map (`/plugin.html`), Usage enrichment (`/`), and FBN dashboard (`/observatory/index.html`). The local server is at `http://127.0.0.1:8775`; the full Community Experience conceptual preview is available. The private GitHub origin is `https://github.com/FLock-io/FBN-demo.git`, with source branch `main`. Local personal data is excluded; no public deployment was requested.
+Implementation slices 1–4 and the integrated dashboard work end to end. Four tabs appear in 00–03 order: Overall workflow (`/workflow.html`), FBN plugin capability map (`/plugin.html`), Usage enrichment (`/`), and FBN dashboard (`/observatory/index.html`). The local server is at `http://127.0.0.1:8775`; the full Community Experience conceptual preview is available. The private GitHub origin is `https://github.com/FLock-io/FBN-demo.git`, with source branch `main`. Local personal data is excluded; the user has now authorized a permanent Vercel deployment using fictional data only.
 
 Startup from any directory:
 
@@ -75,6 +77,8 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 - Community Experience now compresses score ranges 1–4 and 9–10 to 10% and 6% of chart width; 4–9 uses 84%. Bubble area is directly proportional to rating count. Each bubble now shows its model ID, reasoning effort, score and count on hover or keyboard focus; Escape dismisses the tooltip. Browser checks confirmed this under time/category filters, with all 24 matrix cells retained.
 
 - Overview cards now use six distinct interface illustrations: task heatmap, event timeline/inspector, value scatterplot, setup comparison, chat/companion panel, and community bubbles/rating grid. These shared vector previews appear in conceptual and saved-data views. All six card destinations and five HTTP tests passed.
+
+- Hosted-demo adaptation is ready for Vercel project `fbn-demo` (`prj_AnvA2XbvhadizHszsgGjRpN0oLEl`) in the connected team. All four tabs and full concepts remain available; browser-saved fictional enrichment feeds a stateless Python calculation endpoint. Four focused hosted tests passed; the rehearsal saved score 9, preserved it on reload, displayed it in the dashboard, and showed all 25 plugin signals without browser errors. Live personal capture remains local.
 
 ## Known limits and choices
 

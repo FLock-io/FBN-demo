@@ -15,3 +15,9 @@ output/local/
 *.db-shm
 *.sqlite-wal
 *.sqlite-shm
+.vercel
+.env*
+
+# Generated hosted build and Vercel checkout metadata
+public/
+.vercel/

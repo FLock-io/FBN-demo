@@ -2,6 +2,9 @@
 
 ## Glossary
 
+- Hosted demo: the production website using fictional sessions and each visitor's browser-saved edits.
+- Stateless function: a request handler that reconstructs its inputs and keeps no shared persistent visitor database.
+
 - Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
 
 - FBN: FLock Benchmark Network.
@@ -59,7 +62,7 @@ Small spacing issues, extra visualizations, optional native packaging, cloud int
 - Keep synthetic fixtures, actual personal usage, and user-entered feedback distinguishable throughout the display and calculations.
 - Display unavailable, partial, stale, excluded, and measured-zero states explicitly. Show sample size and known-outcome coverage.
 - Store personal datasets, local identity mappings, feedback, and parser offsets under ignored `data/local/`. Do not put raw prompts, credentials, tool arguments, emails, or account identifiers in tracked fixtures or reports.
-- Serve the personal demo on `127.0.0.1`. Export only allowlisted summaries. A public demo uses synthetic or expressly approved redacted data.
+- Serve the personal demo on `127.0.0.1`. Export only allowlisted summaries. The hosted Vercel demo uses fictional fixtures only: `scripts/build_hosted.py` builds browser assets, `app/hosted.js` keeps demo edits in browser storage, and `api/demo.py` reuses the engine in a temporary request directory. Never invoke live collection in the hosted path. Keep `.vercelignore` exclusions for local data, environment files, credentials, output and user documents; `.gitignore` alone does not control uploads.
 - Preserve the source concept gallery and its complete feature set. The default dashboard and `source=demo` must show every original concept interaction with illustrative data. Missing captured data is never a reason to hide or simplify conceptual features. Keep measured-data exploration an explicit separate view; do not substitute it for the preview. Code lives here; leave the original gallery unchanged.
 - Keep both product modes connected to the same saved task enrichment. Task links must select the correct segment. Test a feedback save through tracking, dashboard display, and return to that task after shared-path changes.
 - The Observatory has three views: full conceptual preview (`source=demo`, with legacy `source=community` as an alias), actual personal enrichment (`source=personal`), and persistent fictional enrichment (`source=enriched`). Never fall back silently from actual data to fictional cohorts. Personal task ratings do not establish a community population.
