@@ -1,0 +1,86 @@
+# Local demonstration verification
+
+## Glossary
+
+- FBN: FLock Benchmark Network.
+- CodexBar: the installed usage monitor used for account and resource capture.
+- Native request record: a Codex usage record with a request identity and recorded token counts.
+- JSON: structured text data returned by the local server.
+- Loopback: a network address that stays on this computer.
+- Synthetic: fictional examples, separate from captured personal usage.
+- Smoke flow: a short exercise of the main user journey.
+- Observatory: the model dashboard incorporating the six original FBN concepts.
+- Product mode: usage tracking and enrichment, or model dashboard; source selection is separate.
+- Product tab: one section in the shared navigation numbered 00 through 03.
+- Experience score: optional task feedback from 1 to 10, separate from outcome and reuse.
+- Capability map: an inventory separating implemented capture, reviewed feedback and proposed integrations.
+
+Checked on 14 October 2026, Asia/Macau. This covers the local proof of concept, not native plugin installation or a public benchmark.
+
+## Real-data evidence
+
+The documented absolute `run.py` command was started from `/private/tmp` and served the dashboard at `http://127.0.0.1:8775`. Actual recent sessions, reported model/effort, token categories, system state, source status, and CodexBar's aggregate estimated cost were inspected in the browser.
+
+Two completed sessions were independently reread and deduplicated by native request identity. Their bounded source totals matched the dashboard exactly. The independent local aggregate also matched CodexBar at the checked snapshot. Personal counts and opaque identifiers are saved only in ignored `output/local/token-verification.json`. Active work can move the two snapshots apart between captures.
+
+## Focused automated checks
+
+`python3 -m unittest discover -s tests -v` checks:
+
+- native/cumulative counter overlap and unchanged reimports;
+- duplicate and conflicting request records;
+- appended complete records, trailing partial lines, counter resets, and file rewrites;
+- feedback and reviewed interaction labels after engine restart;
+- splitting, linking, unlinking, and linked configurations under project filtering;
+- source failure, stale cached data, and independent healthy session capture;
+- omission of conversation text, arguments, identities, and paths from export;
+- separation of actual and synthetic data;
+- date/project filtering and automated-review exclusion from user-task metrics;
+- browser-facing JSON reads, feedback writes, export, rejected cross-origin writes, and unavailable private file routes.
+
+`node --check app/app.js` checks JavaScript syntax.
+
+## Browser smoke flow
+
+The Codex in-app browser exercised:
+
+1. Actual personal usage, a project filter, and the Task Atlas with unknown outcomes retained.
+2. Rapid actual/synthetic switching; a stale-response race was found and fixed.
+3. Synthetic optional feedback saved, reloaded, and recovered after stopping and restarting the process. This verified persistence without inventing outcomes for real tasks.
+4. Task splitting, linking across two sessions, and shared feedback.
+5. Follow-up filtering and a reviewed correction label, recovered after restart.
+6. Category/difficulty filtering and a low-repair threshold changing the confirmed numerator.
+7. A temporary second local server with an intentionally unavailable helper and a private database snapshot. Actual sessions refreshed while CodexBar's saved cost/quota cards visibly became stale. That server was stopped afterward.
+8. Narrow viewport checks for Companion, Atlas, and Lens. A select-control overflow was found and fixed; no page-level horizontal overflow remained in the checked narrow layout. Temporary viewport settings were reset afterward.
+
+Current limitations are explicit in the interface: individual session/task cost is unavailable; outcome/correction intent requires feedback; full enabled plugin/skill inventory, human active time, and provider attestation are unknown. Text and arguments are intentionally absent from normalized state.
+
+## Two-mode integration checked on 15 October 2026
+
+The working usage/enrichment interface and copied Observatory are served from one repository and local server. Shared top navigation switches modes; tracking source and dates carry into the model dashboard, and task links select the correct saved segment.
+
+The focused suite now has 22 passing tests. Added checks cover all seven Observatory routes and shared assets, persisted experience scores, tracking feedback read by `/api/observatory`, dashboard writes read back by tracking, optional whole-number rating validation, mixed tasks counted once, excluded tasks omitted, separate actual/synthetic datasets, and allowlisted projection without private source content.
+
+The browser exercised all six model views with actual personal usage and the original fictional community preview. Actual outcomes remained unknown. A synthetic task received category/difficulty/outcome/correction/reuse feedback and an experience score of 8 in tracking. The dashboard displayed 8; saving 9 in its experience form updated the same task, and its enrichment form reopened with 9 after reload. Follow-up classification saved through the shared interaction-label route. Task/category filters, low-repair threshold, resource axes, comparison controls, task links, and original community time/category filters were checked.
+
+The cost axis displayed unavailable rather than plotting invented task prices. Completed elapsed and token axes displayed recorded values. Actual personal ratings did not inherit fictional community values. Switching between source datasets stayed explicitly labelled.
+
+Narrow checks measured a 506 CSS-pixel viewport in this browser environment. The original and personal experience matrices, personal comparisons, and tracking mode had no page-level horizontal overflow. Matrices retain internal horizontal scrolling. The temporary viewport override was reset.
+
+Source hashes confirm the original `../conceptual-design/` HTML and shared assets were unchanged. The integrated copies are under `app/observatory/`. Personal previews and verification output remain in ignored `output/local/`.
+
+## Workflow and tab update, 15 October 2026
+
+The shared navigation reads left to right: 00 - Overall workflow, 01 - FBN - plugin component, 02 Usage enrichment, 03 FBN dashboard. The workflow page connects plugin capture → task enrichment → combined model evidence, using the existing green and ivory palette. The plugin page was initially empty; the subsequent capability-page work below fills it.
+
+All four tabs were exercised in the browser, including selected states, retained personal source/date context, and a community-preview round trip through the workflow page. The chart stacks vertically at the checked 506 CSS-pixel narrow viewport with no page-level horizontal overflow; the viewport override was reset. The five focused HTTP tests passed with the new pages and stylesheet included, and changed JavaScript files passed syntax checks.
+
+## Plugin capability page, 15 October 2026
+
+The live referenced chat “Identify AI usage quality indicators” was read before using its outcome-centered proposals. Installed CodexBar 0.73.0 and a fresh raw cost-field probe confirmed provider/daily/model/project aggregates, without individual session-row arrays. The current collector's source/feedback fields and live local API were checked. Key-only probe evidence remains in ignored `output/local/codexbar-capability-keys.json`.
+
+Tab 01 now contains 25 expandable signal entries across current capture, user enrichment and further work. All six dashboard selectors plus All signals were exercised; each displayed its corresponding inputs, present capabilities, gaps, definitions and dashboard link. Planned enrichment fields remained labelled as unimplemented. A Value Frontier link opened the matching personal view, and the top navigation returned to the plugin page with source/date context preserved.
+
+The page read all three actual source-health states and capture times successfully. No personal usage values or feedback were written. The five focused HTTP tests passed with plugin assets included, and `node --check app/plugin.js` passed. The capability map and expanded indicator table had no page-level horizontal overflow at a measured 354 CSS-pixel narrow viewport; the table scroll stayed inside its wrapper. The temporary viewport override was reset.
+
+This is a capability visualization and read-only health display. It does not enable acceptance-time capture, repair/active-time tracking, host artifact events, task pricing, local classification or multi-user collection.

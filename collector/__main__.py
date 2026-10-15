@@ -1,0 +1,50 @@
+import argparse
+import json
+import threading
+from pathlib import Path
+
+from .engine import Engine
+from .server import make_server
+
+
+def main():
+    parser = argparse.ArgumentParser(description="FBN local Codex usage companion")
+    parser.add_argument("command", choices=("serve", "import"), nargs="?", default="serve")
+    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--port", type=int, default=8775)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--local-dir", type=Path, default=Path(__file__).resolve().parents[1]/"data/local")
+    parser.add_argument("--codex-home", type=Path)
+    parser.add_argument("--helper", type=Path)
+    parser.add_argument("--interval", type=int, default=60, help="Local refresh interval in seconds (0 disables automatic refresh)")
+    args = parser.parse_args()
+    if not 1 <= args.days <= 365 or args.interval < 0 or args.interval and args.interval < 15:
+        parser.error("Days must be 1–365; interval must be 0 or at least 15 seconds.")
+    engine = Engine(args.local_dir, args.codex_home, args.helper, args.days)
+    if args.command == "import":
+        engine.refresh()
+        data = engine.dataset()
+        print(json.dumps({"sessions": len(data["sessions"]), "tokens": data["metrics"]["token_total"],
+                          "sources": {k: v["status"] for k,v in data["status"]["sources"].items()}}))
+        return
+    server = make_server(engine, args.port, args.host)
+    stop = threading.Event()
+
+    def refresh_loop():
+        engine.refresh()
+        while args.interval and not stop.wait(args.interval):
+            engine.refresh()
+
+    threading.Thread(target=refresh_loop, daemon=True).start()
+    print(f"FBN companion: http://127.0.0.1:{server.server_port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

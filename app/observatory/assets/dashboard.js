@@ -1,0 +1,67 @@
+/* Product shell for the incorporated Observatory pages. */
+(() => {
+  const pages=[['index','Overview'],['01-task-atlas','Task atlas'],['02-interaction-lens','Interaction lens'],['03-value-frontier','Value frontier'],['04-comparison-lab','Comparison lab'],['05-plugin-companion','Enrichment companion'],['06-community-experience','Community experience']];
+  const page=document.body.dataset.view, query=new URLSearchParams(location.search);
+  let source=query.get('source');
+  if(!source){try{source=sessionStorage.getItem('fbn-observatory-source');}catch(_){}}
+  if(!['community','personal','demo'].includes(source))source='community';
+  const personal=source!=='community', main=document.querySelector('#app');
+  const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const controls=document.createElement('section');controls.className='dashboard-controls';
+  controls.setAttribute('aria-label','Dashboard data source');
+  controls.innerHTML=`<div class="toolbar"><label>Dashboard data<select id="dashboard-source"><option value="community">Community preview · fictional</option><option value="personal">My enriched usage</option><option value="demo">Enrichment demo · fictional</option></select></label><label>From<input type="date" id="dashboard-start"></label><label>Through<input type="date" id="dashboard-end"></label><button id="dashboard-apply">Apply / refresh</button><span id="dashboard-scope" class="badge ${personal&&source==='personal'?'observed':'synthetic'}"></span></div><p class="small muted" id="dashboard-source-note"></p>`;
+  document.querySelector('.dashboard-nav').before(controls);
+  document.querySelector('#dashboard-source').value=source;
+  for(const key of ['start','end'])document.querySelector('#dashboard-'+key).value=query.get(key)||'';
+  document.querySelector('.dashboard-nav').innerHTML=pages.map(([id,label])=>`<a href="${id}.html" ${id===page?'aria-current="page"':''}>${label}</a>`).join('');
+  function carryLinks(){
+    const params=new URLSearchParams({source});
+    for(const key of ['start','end'])if(document.querySelector('#dashboard-'+key).value)params.set(key,document.querySelector('#dashboard-'+key).value);
+    for(const a of document.querySelectorAll('a[href]')){
+      const url=new URL(a.getAttribute('href'),location.href);
+      if(url.origin===location.origin&&url.pathname.startsWith('/observatory/')&&url.pathname.endsWith('.html'))a.href=url.pathname+'?'+params;
+      if(url.origin===location.origin&&['/workflow.html','/plugin.html'].includes(url.pathname)){
+        const context=new URLSearchParams(params);context.set('mode',source==='demo'?'synthetic':'actual');
+        a.href=url.pathname+'?'+context;
+      }
+      if(personal&&url.origin===location.origin&&url.pathname==='/'&&!url.search){
+        const tracking=new URLSearchParams({mode:source==='demo'?'synthetic':'actual'});
+        for(const key of ['start','end'])if(params.has(key))tracking.set(key,params.get(key));
+        a.href='/?'+tracking;
+      }
+    }
+  }
+  function navigate(){
+    const selected=document.querySelector('#dashboard-source').value;
+    try{sessionStorage.setItem('fbn-observatory-source',selected);}catch(_){}
+    const params=new URLSearchParams({source:selected});
+    for(const key of ['start','end'])if(document.querySelector('#dashboard-'+key).value)params.set(key,document.querySelector('#dashboard-'+key).value);
+    location.href=location.pathname+'?'+params;
+  }
+  document.querySelector('#dashboard-source').onchange=navigate;
+  document.querySelector('#dashboard-apply').onclick=navigate;
+  const scope=document.querySelector('#dashboard-scope'),note=document.querySelector('#dashboard-source-note');
+  scope.textContent=source==='community'?'Fictional community preview':source==='demo'?'Fictional tasks + saved demo enrichment':'Personal evidence · one local participant';
+  note.textContent=source==='community'?'The original six concepts use fictional cohorts and page-only feedback. A multi-user community collection service is not connected.':source==='demo'?'These fictional sessions use the same saved enrichment pipeline as personal usage. They are kept separate from your actual records.':'Reads saved task enrichment from Usage tracking & enrichment. Unknown outcomes remain unknown; this is personal evidence, not a community population.';
+  for(const input of controls.querySelectorAll('input'))input.disabled=!personal;
+  const foot=document.querySelector('.footer span');
+  foot.textContent=personal?'Local saved enrichment · reported model labels · descriptive comparisons':'Fictional community preview · no community publishing';
+  function script(path){return new Promise((resolve,reject)=>{const tag=document.createElement('script');tag.src=path;tag.onload=resolve;tag.onerror=()=>reject(Error('A dashboard asset could not load.'));document.body.append(tag);});}
+  async function boot(){
+    main.innerHTML='<div class="dashboard-loading" role="status">Loading model dashboard…</div>';
+    if(!personal){
+      await script('assets/community.js');await script('assets/app.js');
+      const intro=document.querySelector('.intro');
+      if(intro){const link=document.createElement('a');link.className='concept-action';link.href='/';link.textContent='Open working usage enrichment →';intro.append(link);}
+      carryLinks();return;
+    }
+    const params=new URLSearchParams({mode:source==='demo'?'synthetic':'actual'});
+    for(const key of ['start','end'])if(query.get(key))params.set(key,query.get(key));
+    const response=await fetch('/api/observatory?'+params),data=await response.json();
+    if(!response.ok)throw Error(data.error||'Saved enrichment could not load.');
+    for(const key of ['start','end'])document.querySelector('#dashboard-'+key).value=data.window[key];
+    await script('assets/personal.js');
+    window.FBNPersonalDashboard({data,page,source,pages,carryLinks});carryLinks();
+  }
+  boot().catch(e=>{main.innerHTML=`<div class="dashboard-error" role="alert"><h2>Dashboard data is unavailable</h2><p>${escape(e.message)}</p><p>The data source has not been replaced by fictional results.</p><a href="/">Return to usage enrichment</a></div>`;});
+})();

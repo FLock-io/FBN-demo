@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="The FBN workflow: capture model usage, enrich completed tasks, and compare model quality.">
+  <title>Overall workflow · FBN</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/modes.css">
+  <link rel="stylesheet" href="/workflow.css">
+  <script src="/modes.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <a class="brand" href="/workflow.html">FBN<span> / workflow</span></a>
+    <span class="muted small">FLock Benchmark Network</span>
+  </header>
+  <main class="workflow-page">
+    <section class="intro">
+      <p class="eyebrow">Three connected components</p>
+      <h1>From usage to model insight.</h1>
+      <p class="lede">Capture how a model is used, add the human context, and bring the evidence together to understand model quality.</p>
+    </section>
+    <figure class="workflow-chart" aria-labelledby="workflow-caption">
+      <figcaption id="workflow-caption" class="sr-only">Three-step workflow. The plugin component passes captured usage to usage enrichment. Reviewed task evidence then feeds the FBN dashboard.</figcaption>
+      <section class="workflow-step" aria-labelledby="capture-title">
+        <div class="workflow-step-head"><span class="workflow-number">01</span><span class="eyebrow">Capture</span></div>
+        <h2 id="capture-title">FBN - plugin component</h2>
+        <p class="workflow-purpose">Gather the model usage footprint.</p>
+        <ul>
+          <li>Reported model and reasoning effort</li>
+          <li>Sessions, turns and interaction events</li>
+          <li>Token usage and aggregate cost</li>
+        </ul>
+        <div class="workflow-context"><span>Today</span><p>CodexBar + Codex session records</p><span>Future</span><p>Custom FBN plugin + our own AI harness (agent environment)</p></div>
+        <a class="workflow-action" href="/plugin.html">Plugin component →</a>
+      </section>
+      <div class="workflow-connector" aria-hidden="true"><span>Captured<br>usage</span><i></i></div>
+      <section class="workflow-step" aria-labelledby="enrich-title">
+        <div class="workflow-step-head"><span class="workflow-number">02</span><span class="eyebrow">Enrich</span></div>
+        <h2 id="enrich-title">Usage enrichment</h2>
+        <p class="workflow-purpose">Review the work after a task finishes.</p>
+        <ul>
+          <li>Task category and difficulty</li>
+          <li>Outcome and corrective follow-ups</li>
+          <li>Experience and willingness to reuse</li>
+        </ul>
+        <div class="workflow-context"><span>Human context</span><p>Confirm task boundaries, review follow-ups, and add quality feedback to the captured usage.</p></div>
+        <a class="workflow-action" href="/">Enrich a task →</a>
+      </section>
+      <div class="workflow-connector" aria-hidden="true"><span>Enriched<br>task evidence</span><i></i></div>
+      <section class="workflow-step" aria-labelledby="dashboard-title">
+        <div class="workflow-step-head"><span class="workflow-number">03</span><span class="eyebrow">Understand</span></div>
+        <h2 id="dashboard-title">FBN dashboard</h2>
+        <p class="workflow-purpose">Turn usage and feedback into model insight.</p>
+        <ul>
+          <li>Task success and correction burden</li>
+          <li>Token use, cost and comparative value</li>
+          <li>Model comparisons and community experience</li>
+        </ul>
+        <div class="workflow-context"><span>Combined evidence</span><p>Bring captured usage and reviewed tasks together. Today’s demo has local personal evidence and a fictional community preview.</p></div>
+        <a class="workflow-action" href="/observatory/index.html">Explore the dashboard →</a>
+      </section>
+    </figure>
+    <p class="workflow-principle">Recorded usage + reviewed task context → clearer evidence of model quality.</p>
+  </main>
+</div>
+</body>
+</html>

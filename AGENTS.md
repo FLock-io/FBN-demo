@@ -1,0 +1,83 @@
+# FBN demo working instructions
+
+## Glossary
+
+- FBN: FLock Benchmark Network.
+- Codex: the coding-agent environment whose local usage this prototype captures.
+- CodexBar: the open-source usage monitor used as one data source.
+- Companion: the local collector and browser interface alongside Codex.
+- Observatory: the model dashboard and six integrated concept views.
+- Product mode: usage tracking and enrichment, or model dashboard; source selection is separate.
+- Product tab: 00 Overall workflow, 01 FBN plugin component, 02 Usage enrichment, or 03 FBN dashboard.
+- Experience score: optional task feedback from 1 to 10, separate from acceptance and reuse.
+- Capability map: a visual inventory separating implemented capture, reviewed feedback, and proposed integrations.
+- Vertical slice: one complete user flow through input, processing, display, and a focused check.
+- Configuration fingerprint: the recorded model, reasoning setting, host, and other known setup details for an attempt.
+- Usage footprint: the interactions, time, tokens, and outcomes associated with that setup.
+- JSON: a structured text data format; JSONL stores one JSON record per line.
+- Adapter: a small component that translates one source into the prototype's data format.
+- Smoke check: a short check that the main flow works.
+- Synthetic fixture: fictional data for development, visibly separate from captured usage.
+- Checkpoint: a short record of current state and the next action.
+- Subagent: an additional worker assigned a bounded task with explicit file ownership.
+
+## Mission and source of truth
+
+Build the smallest useful local FBN workspace quickly. Keep its top tabs in 00–03 order: Overall workflow, FBN plugin component, Usage enrichment, FBN dashboard. The workflow explains capture → enrich → understand; the plugin tab maps current capture, user enrichment, and further integrations to dashboard needs. Usage enrichment and the FLock Observatory dashboard are the working data views. Read `README.md`, `GOAL_STATE.md`, and the relevant part of `PLAN.md` when starting or resuming. Current code, actual source output, and focused checks establish what works; plans and old notes do not prove implementation.
+
+The working local application implements plan slices 1–4. The goal objective explicitly authorized application implementation, local source reads, local servers, and focused browser checks. Maintain the existing working flow and complete authorized changes through verification without approval pauses for routine decisions. Native plugin packaging and public publication remain later work.
+
+## Default loop: build, check, show, continue
+
+1. Pick the smallest user-visible outcome from the board.
+2. State the affected files and one or two checks that matter.
+3. Implement the complete path with the simplest suitable code.
+4. Run those checks and fix failures that break that path.
+5. Show a runnable result; record non-blocking feedback and continue.
+
+Use reversible assumptions and record them briefly. Do not add repeated planning approvals, stage sign-offs, mandatory review agents, coverage targets, full-suite reruns, or release reports to normal prototype work. Human feedback should steer the next slice; waiting for cosmetic feedback must not freeze independent work. Scope and data meaning still follow the user's instructions.
+
+Use completion notifications or a blocking wait for long work. Avoid repeated short sleeps and unchanged status checks. Keep progress updates concise and useful.
+
+## Small checks that matter
+
+Block and repair only the affected flow when collection loses records, refresh duplicates tokens, source totals disagree without an explanation, feedback disappears, the page crashes, or private content enters an unintended output. Keep healthy sources and other slices working.
+
+Run focused parser/aggregation checks for collection changes and one browser smoke flow for display/feedback changes. Add regression checks for actual counting or persistence bugs. Documentation-only work needs link/content/whitespace checks, not application tests. Broaden testing only for a changed shared path, a failure, or an unresolved concern.
+
+Small spacing issues, extra visualizations, optional native packaging, cloud integration, and unsupported historical schemas belong in follow-ups. They do not block the first working demonstration.
+
+## Data and product rules
+
+- Read source logs and CodexBar output; never edit Codex's logs, database, authentication files, or CodexBar settings to make an import work.
+- Prefer the installed CodexBar executable and its documented JSON output. Probe the installed version and help before relying on a command; upstream features can be newer.
+- Keep CodexBar account/quota snapshots separate from session resources. Select one authoritative token source for each session and period; never add two readings of the same usage.
+- Keep configuration fingerprints separate from usage footprints. Preserve turn-level model/effort changes and unknown values.
+- System completion is not user acceptance. Follow-ups are not automatically corrections. Store reviewed feedback separately from any derived labels.
+- Keep synthetic fixtures, actual personal usage, and user-entered feedback distinguishable throughout the display and calculations.
+- Display unavailable, partial, stale, excluded, and measured-zero states explicitly. Show sample size and known-outcome coverage.
+- Store personal datasets, local identity mappings, feedback, and parser offsets under ignored `data/local/`. Do not put raw prompts, credentials, tool arguments, emails, or account identifiers in tracked fixtures or reports.
+- Serve the personal demo on `127.0.0.1`. Export only allowlisted summaries. A public demo uses synthetic or expressly approved redacted data.
+- Preserve the source concept gallery. Code lives here; borrow its design rather than changing the original.
+- Keep both product modes connected to the same saved task enrichment. Task links must select the correct segment. Test a feedback save through tracking, dashboard display, and return to that task after shared-path changes.
+- The Observatory has three sources: actual personal enrichment, persistent fictional enrichment, and the original fictional community preview. Never fall back silently from actual data to fictional cohorts. Personal task ratings do not establish a community population.
+- Keep outcome, correction count, reuse preference, and experience rating separate. Aggregate CodexBar cost must not become an invented task price.
+- If copying CodexBar code, pin the source revision and preserve its MIT copyright and license notice. Start with an external executable adapter so a Swift fork is unnecessary.
+
+## File ownership and maintenance
+
+Ownership: `collector/` reads sources and projects saved tasks for model views; `app/` renders tracking and shared mode navigation; `app/observatory/` contains incorporated concepts and personal model views; `tests/` checks core behavior; `data/fixtures/` contains fictional examples; `data/local/` contains ignored private state. `collector/observatory.py` exposes allowlisted metadata through `/api/observatory`; reuse existing feedback/label writes rather than maintaining a second feedback store.
+
+`app/modes.js` and `app/modes.css` own the four shared tabs. `app/workflow.html` and `app/workflow.css` own the three-step chart. `app/plugin.html`, `app/plugin.js`, and `app/plugin.css` own the capability map. Maintain explicit distinctions between current capture, working enrichment fields, proposed enrichment fields, available source data needing adapter work, and integrations that need new capture. Live source health is not complete field coverage. Do not mark a proposed field implemented until its input-to-dashboard flow exists. Carry source/date context through all four tabs.
+
+Keep one active slice by default. Subagents are optional when the user or applicable instructions authorize delegation; they are not required. When delegating, assign disjoint files, clear inputs, and focused checks. Tell workers they are not alone and must preserve others' edits. Do not create worktrees or specialist sequences for a small change just to satisfy process.
+
+At a milestone or handoff, update the board and short checkpoint in `GOAL_STATE.md` with the working command, evidence, unresolved issue, and next action. Keep it under 120 lines. Do not rewrite the plan or checkpoint after every edit. Update `PLAN.md` only for a material scope, architecture, or metric decision; put longer observations in `docs/` only when useful.
+
+Every behavior-guiding file created or materially edited must have a near-top `## Glossary` defining its terms. Explain necessary technical terms in user-facing answers.
+
+Before work, inspect repository status and preserve unrelated changes. Keep artifacts in this repository and do not modify RDS or Kaggriculture. Follow existing user authorization for commits, pushes, deployment, or external sharing; do not infer that planning or local prototyping authorizes those actions.
+
+## Handoff
+
+Report what works, how to run it, what was checked, and the exact next slice. Distinguish collected data from placeholders and observed behavior from assumptions. Do not present this local companion as an installed Codex plugin, a public benchmark, or proof of which provider actually served a model.

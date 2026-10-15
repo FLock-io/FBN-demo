@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A local FBN companion for your Codex usage, configurations, and reviewed outcomes.">
+  <title>FBN · Your Codex footprint</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/modes.css">
+  <script src="/modes.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <a class="brand" href="/">FBN<span> / companion</span></a>
+    <div class="top-actions"><span id="mode-badge" class="badge observed">Actual personal usage</span><a id="export" class="button" href="/api/export">Export summary</a><button id="refresh" class="primary">Refresh sources</button></div>
+  </header>
+  <section class="intro">
+    <p class="eyebrow">Your configuration. Your work. Your experience.</p>
+    <h1>Your Codex footprint.</h1>
+    <p class="lede">Explore what you used, what happened, and which results you would use again. Captured usage and your feedback stay distinct.</p>
+  </section>
+  <div id="error" class="alert" role="alert" hidden></div>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  <div class="toolbar">
+    <label>Data source<select id="mode"><option value="actual">Actual personal usage</option><option value="synthetic">Synthetic demonstration</option></select></label>
+    <label>From<input id="start" type="date"></label><label>Through<input id="end" type="date"></label>
+    <label>Project<select id="project"><option value="">All projects</option></select></label>
+    <button id="apply">Apply window</button>
+    <span id="window-note" class="muted small"></span>
+  </div>
+  <div class="grid metrics-row" id="metrics"></div>
+  <details class="sources"><summary id="source-summary">Source health · collecting…</summary><div id="sources" class="grid three"></div></details>
+  <nav aria-label="Usage views" class="views">
+    <button data-view="companion" class="active" aria-pressed="true">Companion</button>
+    <button data-view="atlas" aria-pressed="false">Task Atlas</button>
+    <button data-view="lens" aria-pressed="false">Interaction Lens</button>
+  </nav>
+  <section id="companion" class="view">
+    <div class="section-head"><div><h2>Recent sessions</h2><p class="muted small">Each session starts as a provisional task. Review its boundaries when several objectives share a chat.</p></div><label>Filter sessions<input type="search" id="search" placeholder="Project, model, or status"></label></div>
+    <div class="grid companion-layout"><aside class="panel session-panel"><div id="session-list"></div></aside><div id="session-detail" class="grid"></div></div>
+  </section>
+  <section id="atlas" class="view" hidden>
+    <div class="section-head"><div><h2>Task Atlas</h2><p class="muted small">Confirmed outcomes by category and configuration. Unknown outcomes remain in the denominator.</p></div></div>
+    <div class="toolbar compact"><label>Task category<select id="atlas-category"></select></label><label>Difficulty<select id="atlas-difficulty"><option value="">Any difficulty</option><option>routine</option><option>complex</option><option value="unknown">Unknown</option></select></label><label>Low-repair threshold<input id="threshold" type="number" value="1" min="0" max="100"></label></div>
+    <div id="atlas-content"></div>
+  </section>
+  <section id="lens" class="view" hidden>
+    <div class="section-head"><div><h2>Interaction Lens</h2><p class="muted small">Follow-ups can be corrections, clarification, new requirements, or exploration. Review the intent yourself.</p></div></div>
+    <div class="toolbar compact"><label>Session<select id="lens-session"></select></label><label>Event type<select id="event-filter"><option value="all">All events</option><option value="user_followup">User follow-ups</option><option value="tool_call">Tool calls</option><option value="system">System events</option></select></label></div>
+    <div class="grid lens-layout"><div id="timeline" class="panel"></div><div id="event-detail" class="panel"></div></div>
+  </section>
+  <footer>Local FBN proof of concept · Model names are reported labels. Estimated cost is a list-price equivalent, not a payment receipt. Outcome feedback is optional.</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,111 @@
+# FBN demo
+
+## Glossary
+
+- FBN: FLock Benchmark Network, the initiative this prototype explores.
+- Codex: the agent environment whose local usage is captured here.
+- CodexBar: the open-source application that collects AI account usage and local token-cost history.
+- Companion: a local collector and browser interface alongside Codex.
+- Observatory: the model-quality dashboard incorporating the six earlier FBN concepts.
+- Product mode: either usage tracking and enrichment, or the model dashboard; data source is a separate choice.
+- Product tab: one of the four numbered sections, from overall workflow (00) to FBN dashboard (03).
+- Experience score: an optional 1–10 task rating, separate from outcome and willingness to reuse.
+- Capability map: an inventory showing which dashboard inputs exist and which require feedback or further work.
+- Proof of concept: a small working demonstration used to learn whether an approach is useful.
+- SQLite: the local database format used to persist records and feedback.
+- JSON: structured text data used by the local interface and export.
+- CLI: the command-line executable and options used to start or import data.
+- Native request record: a Codex token-usage entry with a request identity.
+- Token: a unit of model input or output processing.
+- Git: the source version tracking tool used by this repository.
+
+## Purpose
+
+One local FBN demo connects capture, task enrichment, and model-quality exploration through four ordered tabs:
+
+- **00 - Overall workflow** at `/workflow.html`: a three-step chart connecting plugin capture → usage enrichment → FBN dashboard.
+- **01 - FBN - plugin component** at `/plugin.html`: an interactive capability map of current capture, Usage enrichment, and further integrations required by the dashboard.
+- **02 Usage enrichment** at `/`: CodexBar and Codex session capture, task review, category, difficulty, outcome, corrections, reuse preference, and optional experience score.
+- **03 FBN dashboard** at `/observatory/index.html`: FLock Observatory overview plus Task Atlas, Interaction Lens, Value Frontier, Comparison Lab, Enrichment Companion, and Community Experience.
+
+Both modes read the same saved enrichment. Feedback, reviewed boundaries, cross-chat links, correction labels, ratings, and collector offsets persist in local SQLite storage. Native plugin packaging remains a later extension.
+
+Private GitHub repository: [FLock-io/FBN-demo](https://github.com/FLock-io/FBN-demo), using branch `main`. Private usage data, feedback, databases and local screenshots are excluded through `.gitignore`.
+
+## Start here
+
+- [PLAN.md](PLAN.md): captured intent, first-build scope, implementation slices, data rules, and completion walkthrough.
+- [AGENTS.md](AGENTS.md): rapid development and repository maintenance instructions.
+- [GOAL_STATE.md](GOAL_STATE.md): short task board, current evidence, and exact next action.
+- [docs/SOURCE_NOTES.md](docs/SOURCE_NOTES.md): checked local capabilities and source links.
+
+Repository location: `/Users/yifanxie/playground/flock/FLock-Benchmark-Network/FBN-demo`.
+
+## Run
+
+Python 3.9 or later is sufficient; the application uses the standard library and needs no package installation. From a repository clone, run `python3 run.py`. On the original workstation, the absolute command works from any directory:
+
+```bash
+python3 /Users/yifanxie/playground/flock/FLock-Benchmark-Network/FBN-demo/run.py
+```
+
+Open [the overall workflow](http://127.0.0.1:8775/workflow.html), [usage enrichment](http://127.0.0.1:8775), or [the FBN dashboard](http://127.0.0.1:8775/observatory/index.html). The four top tabs appear in 00–03 order on every page. Startup imports the last seven days and refreshes every 60 seconds. The first source capture runs in the background; last-good data appears immediately on later starts. Stop with Ctrl+C. Choose another local port with `--port 8777` if needed.
+
+From the repository directory, the equivalent command is `python3 -m collector serve`. A one-shot import is `python3 -m collector import --days 7`. The helper defaults to `/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI`; no system installation or symlink is needed. Optional local CLI settings are listed by `python3 run.py --help`.
+
+## Use
+
+1. Select **Actual personal usage**, dates, and a project. **Apply window** imports the selected period. Account quota and CodexBar's rolling cost report keep their own scope and timestamps.
+2. In **Companion**, select a session to inspect turn-level reported model/effort, tokens, permissions, system state, and observed tool-call counts. Older chats can appear when they had activity during the chosen period.
+3. Optionally label category, difficulty, outcome, corrections, reuse preference, switch reason, and overall experience (1–10). Leave unknown answers blank or unknown. Save survives reload and restart.
+4. Split at a later turn to separate objectives. Link a segment to an existing task to connect work across chats. Linked task feedback is shared with the selected target; unlink restores the segment's own saved feedback. Removing a boundary keeps its previous feedback stored for a future split.
+5. **Task Atlas** shows category/configuration groups, known-outcome coverage, confirmed low-repair acceptance, correction counts, and reuse feedback. Mixed configurations stay separate. A linked task retains its captured members when a project is filtered.
+6. **Interaction Lens** filters observed events. Review a follow-up as correction, clarification, new requirement, exploration, or unknown. Text and tool arguments are not shown or stored by the collector.
+7. **Refresh sources** catches new complete records without replacing feedback. Expand source health to inspect stale/unavailable data, capture times, and token comparison. A failed source preserves its last-good snapshot while healthy sources continue.
+8. **Export summary** downloads an allowlisted JSON summary excluding identities, paths, conversation text, and tool arguments. **Synthetic demonstration** shows visibly fictional examples with separate feedback, suitable for a demonstration without personal records.
+
+## Switch to the model dashboard
+
+The top **03 FBN dashboard** link carries the tracking data source and dates into the Observatory. Category/outcome/correction feedback feeds the task matrix and comparisons; recorded tokens and completed elapsed intervals feed the value view; optional experience scores feed the model-by-effort rating matrix. **Review / enrich** returns to the correct task segment. Navigation through the workflow and empty plugin tab retains the source/date context; saved feedback and the tracking selection persist.
+
+The **Dashboard data** selector offers:
+
+| Source | What it shows |
+|---|---|
+| My enriched usage | Actual locally captured tasks and your saved feedback; one participant |
+| Enrichment demo · fictional | Fictional sessions using the same persistent feedback pipeline, separate from actual usage |
+| Community preview · fictional | The original conceptual community cohorts and interactions; ratings entered here remain page-only |
+
+The six pages are served from `app/observatory/`; `../conceptual-design/` is preserved. The personal/demo companion page links to the working enrichment workspace. **Apply / refresh**, reopening a dashboard, or switching pages reads current saved enrichment. Rating and interaction-label saves within the Observatory reload their own view immediately.
+
+A multi-user collection service is not connected. Community preview values remain fictional; personal ratings count tasks, not unique people. Missing prices and outcomes remain unavailable or unknown.
+
+## Trace the plugin's evidence
+
+Tab **01** groups signals into current automatic capture, user enrichment, and further integrations. Choose any of the six dashboard views to see its required inputs; open an item for field names, scope and limits. The page distinguishes working enrichment from proposed additions such as acceptance time, repair minutes and later-defect follow-up. It also separates wiring existing CodexBar project breakdowns from creating new app/harness capture.
+
+The connected-source section reads actual collector health without exposing usage values or conversation content. It is separate from the dashboard's selected personal or fictional dataset. Source support is not a claim of complete coverage for every record. The optional indicator table records the earlier quality-measure proposals; it does not publish live benchmark scores or enable the planned capture.
+
+## What the numbers mean
+
+CodexBar provides aggregate token and estimated-cost history. Its installed JSON payload exposes daily/model/project data but no individual session rows, so the direct log adapter supplies session-level detail. These are two views of the same usage and are never added together. Estimated cost is a list-price equivalent; some model usage may be unpriced. Session/task costs remain unavailable rather than receiving proportional allocations.
+
+Native request records are deduplicated; legacy cumulative counters are differenced. Missing records, counter resets, and conflicts remain coverage notes. Current-day and active-session data is incomplete. Independent source snapshots can temporarily differ while work continues; the CodexBar bucket timezone is not exposed in this payload.
+
+System completion is not acceptance. Task outcomes remain unknown until feedback is entered. Automated-review usage stays visible in captured token totals and is excluded from user-task quality metrics by default. Tool names are observed top-level calls; nested operations and the complete enabled plugin/skill inventory are not inferred from arguments. Human active time, manual repair time, and served-model attestation are unavailable.
+
+## Local storage and verification
+
+Private state lives under ignored `data/local/`: database, local identifiers, file offsets, and source snapshots. The server binds to `127.0.0.1`; browser requests cannot select arbitrary source files. The original gallery in `../conceptual-design/` remains unchanged.
+
+Run focused checks from this repository:
+
+```bash
+python3 -m unittest discover -s tests -v
+node --check app/app.js
+node --check app/plugin.js
+node --check app/observatory/assets/dashboard.js
+node --check app/observatory/assets/personal.js
+```
+
+The HTTP checks use temporary loopback ports. [Verification notes](docs/VERIFICATION.md) describe the checked real-data and browser flows. Personal verification outputs and screenshots belong in ignored `output/local/`.
