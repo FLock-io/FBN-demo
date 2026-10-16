@@ -2,6 +2,7 @@
 
 ## Glossary
 
+- Vercel: the hosting platform serving the fictional demo at `https://fbn-demo.vercel.app`.
 - Hosted demo: the production website using fictional sessions and each visitor's browser-saved edits.
 - Stateless function: a request handler that reconstructs its inputs and keeps no shared persistent visitor database.
 
@@ -30,7 +31,7 @@
 
 Build the smallest useful local FBN workspace quickly. Keep its top tabs in 00–03 order: Overall workflow, FBN plugin component, Usage enrichment, FBN dashboard. The workflow explains capture → enrich → understand; the plugin tab maps current capture, user enrichment, and further integrations to dashboard needs. Usage enrichment and the FLock Observatory dashboard are the working data views. Read `README.md`, `GOAL_STATE.md`, and the relevant part of `PLAN.md` when starting or resuming. Current code, actual source output, and focused checks establish what works; plans and old notes do not prove implementation.
 
-The working local application implements plan slices 1–4. The goal objective explicitly authorized application implementation, local source reads, local servers, and focused browser checks. Maintain the existing working flow and complete authorized changes through verification without approval pauses for routine decisions. Native plugin packaging and public publication remain later work.
+The working local application implements plan slices 1–4. The goal objective explicitly authorized application implementation, local source reads, local servers, and focused browser checks. Maintain the existing working flow and complete authorized changes through verification without approval pauses for routine decisions. Native plugin packaging remains later work. The user authorized the fictional Vercel deployment at `https://fbn-demo.vercel.app`; actual personal capture stays local.
 
 ## Default loop: build, check, show, continue
 

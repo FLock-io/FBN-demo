@@ -2,6 +2,9 @@
 
 ## Glossary
 
+- Vercel: the hosting platform for the fictional production demo.
+- Hosted demo: the deployed interface using fictional sessions and browser-saved visitor edits.
+
 - Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
 
 - FBN: FLock Benchmark Network.
@@ -112,3 +115,13 @@ Browser checks confirmed all 22 bubbles have identity labels, inspected Astra/ul
 Replaced the repeated bar decorations with six distinct vector illustrations of each destination: Task Atlas heatmap, Interaction Lens timeline/classification inspector, Value Frontier scatterplot/budget line, Comparison Lab configuration panels, Plugin Companion workspace/feedback panel, and Community Experience bubbles/rating matrix. `assets/previews.js` supplies shared decorative artwork to both overview renderers and loads on the overview document. Artwork values are illustrative thumbnails, not live dashboard measurements.
 
 Browser checks verified all six card links opened their matching pages, six illustrations rendered in the saved fictional enrichment view, and no page-level overflow or browser errors occurred in the desktop preview. The five focused HTTP checks passed with the new asset included; all changed JavaScript passed syntax checks. Original concept gallery files and all subpage features remain intact. Screenshot: ignored `output/local/overview-page-previews.png`.
+
+## Permanent Vercel production deployment
+
+The connected Vercel team created project `fbn-demo` (`prj_AnvA2XbvhadizHszsgGjRpN0oLEl`). Production deployment `dpl_8gqrmd4m1gqbpzbb6tQLQovZHfHG` is READY, with application commit `344700fbbcd0478d8779fa609cde94e4e03ec020` and stable alias `https://fbn-demo.vercel.app`. The native Vercel connector confirmed the project, commit, production target, ready state and alias. CLI upload was 271.8 KB across 44 files; its build generated 24 browser assets and packaged a Python 3.12 function. Local data, environment files, credentials and user documents were excluded explicitly.
+
+Four hosted-adapter tests passed: feedback persists through independent requests, visitor state is isolated, split/link/interaction labels survive reconstruction, personal-source requests are rejected, and the static build contains browser assets only. The local hosted rehearsal exercised all four tabs, saved score 9, reloaded it, and showed it in the saved-enrichment dashboard.
+
+At the production URL, browser checks loaded the fictional sessions, saved/reloaded accepted feedback with score 9, and downloaded a valid synthetic `fbn-summary-1` export. The dashboard showed all six representative overview visuals; Community Experience showed 22 labelled quality bubbles and the model/effort tooltip; the plugin page showed all 25 signal entries; workflow navigation returned to tab 00. No browser errors were reported in the final live check. Screenshot: ignored `output/local/hosted-production.png`.
+
+Personal collection remains on the local loopback application. The hosted API does not import local source records, share a persistent database, or receive CodexBar account credentials. Fictional edits persist in the visitor's browser and are sent to the calculation function only to reconstruct that visitor's demo. The original local HTML does not load the hosted adapter. Git auto-deploy was not configured; future releases use the linked production deploy command in README.

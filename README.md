@@ -120,6 +120,8 @@ The HTTP checks use temporary loopback ports. [Verification notes](docs/VERIFICA
 
 ## Hosted deployment
 
+Production: [fbn-demo.vercel.app](https://fbn-demo.vercel.app). Start at the [overall workflow](https://fbn-demo.vercel.app/workflow.html) or the [dashboard overview](https://fbn-demo.vercel.app/observatory/index.html). This production domain stays the same on future deployments.
+
 The Vercel project is `fbn-demo`, in `yifan's projects` (`team_Ex3GMksfXppIIPjIsHIeI0RZ`). Hosting is explicitly authorized for this fictional demo. The local application continues to capture actual usage independently.
 
 All four tabs and all six full concept pages remain available. `scripts/build_hosted.py` copies only browser assets into ignored `public/` and injects `app/hosted.js`; it does not alter the local HTML. The hosted adapter forces fictional mode and stores enrichment, boundaries, links and reviewed labels in browser storage. Those edits accompany requests to `api/demo.py` for calculation with the existing engine, in a temporary directory discarded after each request. Visitors do not share a server database. Actual personal capture is not available on the hosted site.

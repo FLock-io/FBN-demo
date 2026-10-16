@@ -78,7 +78,7 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 
 - Overview cards now use six distinct interface illustrations: task heatmap, event timeline/inspector, value scatterplot, setup comparison, chat/companion panel, and community bubbles/rating grid. These shared vector previews appear in conceptual and saved-data views. All six card destinations and five HTTP tests passed.
 
-- Hosted-demo adaptation is ready for Vercel project `fbn-demo` (`prj_AnvA2XbvhadizHszsgGjRpN0oLEl`) in the connected team. All four tabs and full concepts remain available; browser-saved fictional enrichment feeds a stateless Python calculation endpoint. Four focused hosted tests passed; the rehearsal saved score 9, preserved it on reload, displayed it in the dashboard, and showed all 25 plugin signals without browser errors. Live personal capture remains local.
+- Hosted demo is live at `https://fbn-demo.vercel.app` (production READY; deployed application commit `344700f`) in Vercel project `fbn-demo` (`prj_AnvA2XbvhadizHszsgGjRpN0oLEl`) in the connected team. All four tabs and full concepts remain available; browser-saved fictional enrichment feeds a stateless Python calculation endpoint. Four focused hosted tests passed; the rehearsal saved score 9, preserved it on reload, displayed it in the dashboard, and showed all 25 plugin signals without browser errors. Live personal capture remains local.
 
 ## Known limits and choices
 
