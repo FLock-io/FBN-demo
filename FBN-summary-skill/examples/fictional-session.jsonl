@@ -1,0 +1,22 @@
+{"type":"session_meta","timestamp":"2026-10-19T09:00:00+08:00","payload":{"id":"fictional-task-session","cwd":"/fictional/FBN-example","model_provider":"openai","cli_version":"0.162.0-alpha.2","originator":"Codex Desktop"}}
+{"type":"event_msg","timestamp":"2026-10-19T09:00:00+08:00","payload":{"type":"task_started","turn_id":"work-a"}}
+{"type":"turn_context","timestamp":"2026-10-19T09:00:00+08:00","payload":{"turn_id":"work-a","model":"gpt-6.1-sol","effort":"high","sandbox_policy":{"type":"workspace-write","writable_roots":["/fictional/PRIVATE_ROOT"]},"approval_policy":"on-request","approvals_reviewer":"auto_review"}}
+{"type":"response_item","timestamp":"2026-10-19T09:00:01+08:00","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"EXAMPLE_PRIVATE_TASK_TEXT"}]}}
+{"type":"response_item","timestamp":"2026-10-19T09:01:00+08:00","payload":{"type":"function_call","name":"functions.exec","arguments":"EXAMPLE_PRIVATE_ARGUMENT"}}
+{"type":"token_usage_record","timestamp":"2026-10-19T09:04:00+08:00","payload":{"thread_id":"fictional-task-session","turn_id":"work-a","response_id":"work-request-a","usage":{"input_tokens":80,"cached_input_tokens":20,"output_tokens":20,"reasoning_output_tokens":5,"total_tokens":100}}}
+{"type":"event_msg","timestamp":"2026-10-19T09:04:01+08:00","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":80,"cached_input_tokens":20,"output_tokens":20,"reasoning_output_tokens":5,"total_tokens":100}}}}
+{"type":"event_msg","timestamp":"2026-10-19T09:05:00+08:00","payload":{"type":"turn_aborted","turn_id":"work-a"}}
+{"type":"event_msg","timestamp":"2026-10-19T09:05:00+08:00","payload":{"type":"task_started","turn_id":"work-b"}}
+{"type":"turn_context","timestamp":"2026-10-19T09:05:00+08:00","payload":{"turn_id":"work-b","model":"gpt-6-astra","effort":"medium","sandbox_policy":{"type":"workspace-write"},"approval_policy":"on-request","approvals_reviewer":"auto_review"}}
+{"type":"response_item","timestamp":"2026-10-19T09:05:01+08:00","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"EXAMPLE_PRIVATE_FOLLOWUP"}]}}
+{"type":"response_item","timestamp":"2026-10-19T09:06:00+08:00","payload":{"type":"function_call","name":"mcp__fictional_private_server__check","arguments":"EXAMPLE_PRIVATE_ARGUMENT"}}
+{"type":"response_item","timestamp":"2026-10-19T09:07:00+08:00","payload":{"type":"custom_tool_call","name":"functions.exec","input":"EXAMPLE_PRIVATE_COMMAND"}}
+{"type":"token_usage_record","timestamp":"2026-10-19T09:09:00+08:00","payload":{"thread_id":"fictional-task-session","turn_id":"work-b","response_id":"work-request-b","usage":{"input_tokens":50,"cached_input_tokens":10,"output_tokens":10,"reasoning_output_tokens":2,"total_tokens":60}}}
+{"type":"event_msg","timestamp":"2026-10-19T09:09:01+08:00","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":130,"cached_input_tokens":30,"output_tokens":30,"reasoning_output_tokens":7,"total_tokens":160}}}}
+{"type":"event_msg","timestamp":"2026-10-19T09:10:00+08:00","payload":{"type":"task_complete","turn_id":"work-b","time_to_first_token_ms":150}}
+{"type":"event_msg","timestamp":"2026-10-19T09:11:00+08:00","payload":{"type":"task_started","turn_id":"summary-invocation"}}
+{"type":"turn_context","timestamp":"2026-10-19T09:11:00+08:00","payload":{"turn_id":"summary-invocation","model":"gpt-6-astra","effort":"high"}}
+{"type":"response_item","timestamp":"2026-10-19T09:11:01+08:00","payload":{"type":"message","role":"user","content":"EXAMPLE_SKILL_INVOCATION"}}
+{"type":"token_usage_record","timestamp":"2026-10-19T09:11:02+08:00","payload":{"thread_id":"fictional-task-session","turn_id":"summary-invocation","response_id":"summary-request","usage":{"input_tokens":180,"cached_input_tokens":30,"output_tokens":20,"reasoning_output_tokens":3,"total_tokens":200}}}
+{"type":"token_usage_record","timestamp":"2026-10-19T09:11:03+08:00","payload":{"thread_id":"fictional-task-session","turn_id":"work-b","response_id":"work-request-b","usage":{"input_tokens":50,"cached_input_tokens":10,"output_tokens":10,"reasoning_output_tokens":2,"total_tokens":60}}}
+{"type":"token_usage_record","timestamp":"2026-10-19T09:11:04+08:00","payload":{"thread_id":"fictional-task-session","turn_id":"work-b","response_id":"late-work-request","usage":{"input_tokens":8,"cached_input_tokens":0,"output_tokens":2,"reasoning_output_tokens":0,"total_tokens":10}}}

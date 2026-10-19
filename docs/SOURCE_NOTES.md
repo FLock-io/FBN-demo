@@ -2,6 +2,10 @@
 
 ## Glossary
 
+- Skill: reusable instructions and supporting tools loaded into the active agent conversation.
+- Python: the programming language used by the collector and standalone helper.
+- Checksum: a value identifying the exact file contents; not proof of the served model.
+
 - FBN: FLock Benchmark Network.
 - Codex: the agent environment providing local session records.
 - CodexBar: the open-source usage monitor providing account and aggregate resource snapshots.
@@ -86,3 +90,13 @@ All three actual source statuses were healthy at the capability check. The page 
 Working enrichment fields are category, difficulty, outcome, correction count, reviewed follow-up intent, task-level switch reason, reuse and overall experience, plus split/link boundaries. Acceptance timestamps, repair minutes, later-defect tracking, category-specific quality answers and dedicated rating history are not present. Current personal feedback-time filters use the mutable review timestamp; it must not be repurposed as time to acceptance.
 
 The remaining plugin proposals include complete versioned configuration manifests, attempt/retry/delegation links, app-specific artifact/edit/check events, active/waiting/idle timing, attributable pricing, optional reviewed local classification, and consented multi-user aggregation. None was enabled by adding this capability page. The original concept gallery and personal feedback were not modified.
+
+## Task-summary skill checked on 19 October 2026
+
+The standalone skill is in `FBN-summary-skill/`. Parser `fbn-local-4` now resolves explicit usage/completion turn IDs without changing the active-turn pointer. Shared feedback validation works without the companion database. The skill helper reads one explicitly identified source chat, freezes one work range, excludes invocation/review/export turns and produces a single-task JSON record. Optional suggestions retain their source separately from reviewed labels; they are not an on-device classifier.
+
+This host exposed `CODEX_THREAD_ID` but not `CODEX_TURN_ID`. Its desktop rollout runtime reported `0.162.0-alpha.2`; the independently installed shell CLI reported `0.153.4`. The helper reads the task's runtime metadata instead of substituting the shell CLI version. These observations are installation-specific, not stable guarantees for every Codex host.
+
+Twenty-eight skill checks and 26 existing companion checks passed. An extracted bundle completed the fictional task flow on Python 3.9.6. A real completed-task draft matched an independently deduplicated ledger of 17 native requests; acceptance and satisfaction were left unknown. Private verification metadata is under ignored `output/local/`. The changed workflow and skill capability card passed a focused browser check; its temporary server used fictional state and was stopped.
+
+Export is a confirmed local file write of the previewed allowlist, with a checksum and local export record. No receiving service, actual upload, full manifest, human active time, attributable billing or served-model attestation was added.

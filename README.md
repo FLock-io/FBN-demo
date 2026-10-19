@@ -2,6 +2,9 @@
 
 ## Glossary
 
+- Skill: reusable agent instructions and supporting tools loaded into the current conversation.
+- Task fingerprint: configuration and usage evidence for one user objective, retained separately.
+
 - Hosted demo: the deployed website using fictional sessions, with each visitor's edits saved in their browser.
 - Vercel: the hosting service for the public demo.
 - Production URL: a stable project address that stays the same across deployments.
@@ -26,6 +29,8 @@
 - Git: the source version tracking tool used by this repository.
 
 ## Purpose
+
+The current follow-up is the implemented [FBN task-summary skill](FBN-summary-skill/README.md), saved in `FBN-summary-skill/`. Invoke it after one task to capture its reported setup and usage, confirm its boundaries, optionally record outcome/experience feedback, and save a local JSON file. Redacted file export is optional; receiving uploads and interpreting submitted summaries are future work. The [follow-up plan](docs/2026-10-19-fbn-task-fingerprint-skill-build-plan.md) records the design and evidence limits.
 
 One local FBN demo connects capture, task enrichment, and model-quality exploration through four ordered tabs:
 

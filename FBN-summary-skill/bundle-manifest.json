@@ -1,0 +1,10 @@
+{
+  "sha256": {
+    "feedback.py": "c7d98b4376aa16944553ff77982f704aee79030cac76d33d845b7b71953f41c4",
+    "skill_state.py": "1d363fb64427f6f8015410911b69ad52673919142344a8bb29f3f7cd17fcd35c",
+    "sources.py": "b361df418addec5aff93749a33e0c88fae41672197ed59ae8ea270a0e32c964b",
+    "task_summary.py": "e1c504c06bf8dd9ab2aad3172d97b2b601acde48df67c39166fb22f5f11ff094",
+    "task_summary_cli.py": "bff755afe275f788a514e47b71ccc190db8f2c10d0bc4e0920ba6e867f8e2ea7"
+  },
+  "source": "FBN-demo/collector"
+}

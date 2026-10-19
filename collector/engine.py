@@ -13,11 +13,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .sources import VERSION, TOKEN_KEYS, now_iso, opaque, read_increment, run_bar, stamp
+from .feedback import CATEGORIES, OUTCOMES, INTENTS, validate_feedback
 
 TIMEZONE = ZoneInfo("Asia/Macau")
-CATEGORIES = ("unknown", "coding", "research", "writing", "data", "operations", "other")
-OUTCOMES = ("unknown", "accepted", "partly_done", "unsuccessful")
-INTENTS = ("unknown", "correction", "clarification", "new_requirement", "exploration")
 
 
 def window(days=7, start=None, end=None):
@@ -303,23 +301,7 @@ class Engine:
             data = self.dataset(mode, start=(datetime.now(TIMEZONE).date()-timedelta(days=365)).isoformat())
             if task_id not in {t["id"] for t in data["tasks"]}:
                 raise ValueError("Unknown task.")
-        allowed = {"category": CATEGORIES, "difficulty": ("unknown", "routine", "complex"), "outcome": OUTCOMES,
-                   "reuse": ("unknown", "yes", "maybe", "no"), "switch_reason": ("unknown", "failure", "quota", "price", "experiment", "other")}
-        clean = {}
-        for key, choices in allowed.items():
-            clean[key] = value.get(key, "unknown")
-            if clean[key] not in choices:
-                raise ValueError(f"Invalid {key}.")
-        correction = value.get("corrections")
-        if correction is not None and (not isinstance(correction, int) or isinstance(correction, bool) or not 0 <= correction <= 10000):
-            raise ValueError("Corrections must be blank or a nonnegative whole number.")
-        clean.update(corrections=correction, excluded=value.get("excluded", False), reviewed_at=now_iso(), source="user_feedback")
-        score = value.get("experience_score")
-        if score is not None and (not isinstance(score, int) or isinstance(score, bool) or not 1 <= score <= 10):
-            raise ValueError("Experience must be blank or a whole number from 1 to 10.")
-        clean["experience_score"] = score
-        if not isinstance(clean["excluded"], bool):
-            raise ValueError("Excluded must be true or false.")
+        clean = validate_feedback(value)
         with self.lock, self.connect() as db:
             db.execute("INSERT OR REPLACE INTO feedback VALUES (?,?)", (task_id, json.dumps(clean)))
         return clean

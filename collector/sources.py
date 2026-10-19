@@ -1,11 +1,12 @@
 """Read-only source adapters. Conversation content never enters normalized state."""
 import hashlib
 import json
+import math
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "fbn-local-3"
+VERSION = "fbn-local-4"
 TOKEN_KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens")
 
 
@@ -41,18 +42,22 @@ def fresh_state(path, salt):
             "issues": [], "observed_start": None, "observed_end": None, "user_count": 0}
 
 
-def issue(state, name):
+def issue(state, name, turn_id=None):
     if name not in state["issues"]:
         state["issues"].append(name)
+    scoped = {"name": name, "turn_id": turn_id}
+    if scoped not in state.setdefault("issue_scopes", []):
+        state["issue_scopes"].append(scoped)
 
 
-def ensure_turn(state, raw, offset, timestamp, salt):
+def ensure_turn(state, raw, offset, timestamp, salt, activate=True):
     key = opaque(salt, state["id"], "turn", raw or offset)
     if key not in state["turns"]:
         state["turns"][key] = {"id": key, "started_at": timestamp, "ended_at": None,
                                "status": "unknown", "model": "unknown", "effort": "unknown",
                                "provider": state["provider"], "tools": {}, "messages": 0}
-    state["current_turn"] = key
+    if activate:
+        state["current_turn"] = key
     return state["turns"][key]
 
 
@@ -75,6 +80,12 @@ def parse_record(state, record, offset, salt):
         state["provider"] = str(payload.get("model_provider") or "unknown")
         state["host"] = str(payload.get("originator") or "unknown")
         return
+    # Child usage belongs to another source thread, even when a parent root ID is present.
+    if kind == "token_usage_record":
+        owner = payload.get("thread_id") or payload.get("session_id")
+        if owner and state["raw_id"] and owner != state["raw_id"]:
+            issue(state, "foreign_usage_excluded")
+            return
     if kind == "event_msg" and typ == "task_started":
         turn = ensure_turn(state, payload.get("turn_id"), offset, ts, salt)
         turn["status"] = "active"
@@ -90,6 +101,10 @@ def parse_record(state, record, offset, salt):
                               "reviewer": payload.get("approvals_reviewer", "unknown")}
         return
     turn = state["turns"].get(state["current_turn"])
+    explicit_turn = payload.get("turn_id")
+    if explicit_turn and kind in {"response_item", "event_msg", "token_usage_record"}:
+        # Late usage/completion records must not move the active-turn cursor backwards.
+        turn = ensure_turn(state, explicit_turn, offset, ts, salt, activate=False)
     if turn is None and kind not in {"response_item", "event_msg", "token_usage_record"}:
         return
     if turn is None:
@@ -111,7 +126,7 @@ def parse_record(state, record, offset, salt):
             turn["ended_at"] = ts
             turn["status"] = "completed" if typ == "task_complete" else "interrupted"
             first_token = payload.get("time_to_first_token_ms")
-            if isinstance(first_token, (int, float)) and first_token >= 0:
+            if isinstance(first_token, (int, float)) and not isinstance(first_token, bool) and math.isfinite(first_token) and first_token >= 0:
                 turn["first_token_ms"] = first_token
             event_type = typ
         elif typ in {"task_started", "thread_settings_applied"}:
@@ -123,32 +138,34 @@ def parse_record(state, record, offset, salt):
             if current:
                 reset = previous and current["total_tokens"] < previous["total_tokens"]
                 if reset:
-                    issue(state, "legacy_counter_reset")
+                    issue(state, "legacy_counter_reset", turn["id"])
                     delta = tokens(info.get("last_token_usage"))
                 else:
                     delta = {k: (current[k] - previous[k] if previous and current[k] is not None and previous[k] is not None
                                   else current[k]) for k in TOKEN_KEYS}
                 state["previous_tokens"] = current
-                if delta and delta["total_tokens"] and delta["total_tokens"] > 0:
+                delta = tokens(delta)
+                if delta and delta["total_tokens"] is not None:
                     state["usage"][opaque(salt, state["id"], "counter", offset)] = {
-                        "source": "legacy", "timestamp": ts, "turn_id": turn["id"], "usage": delta}
+                        "source": "legacy", "timestamp": ts, "turn_id": turn["id"], "usage": delta,
+                        "attribution": "explicit_turn" if explicit_turn else "sequence"}
     elif kind == "token_usage_record":
         owner = payload.get("thread_id") or payload.get("session_id")
-        if owner and state["raw_id"] and owner != state["raw_id"]:
-            issue(state, "foreign_usage_excluded")
-            return
         usage = tokens(payload.get("usage"))
         response_id = payload.get("response_id")
         if usage and response_id:
             key = opaque(salt, "request", owner or state["id"], response_id)
             existing = state["usage"].get(key)
-            item = {"source": "native", "timestamp": ts, "turn_id": turn["id"], "usage": usage}
-            if existing and (existing.get("conflict") or existing["usage"] != usage):
+            item = {"source": "native", "timestamp": ts, "turn_id": turn["id"], "usage": usage,
+                    "attribution": "explicit_turn" if explicit_turn else "sequence"}
+            if not explicit_turn:
+                issue(state, "implicit_usage_turn", turn["id"])
+            if existing and (existing.get("conflict") or existing["usage"] != usage or existing["turn_id"] != turn["id"]):
                 item["conflict"] = True
-                issue(state, "conflicting_native_usage")
+                issue(state, "conflicting_native_usage", turn["id"])
             state["usage"][key] = item
         elif usage:
-            issue(state, "unidentified_native_usage")
+            issue(state, "unidentified_native_usage", turn["id"])
     if event_type:
         state["events"].append({"id": opaque(salt, state["id"], "event", offset), "turn_id": turn["id"],
                                 "timestamp": ts, "type": event_type, "tool": tool})

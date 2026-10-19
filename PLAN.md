@@ -1,8 +1,12 @@
-# FBN plugin proof of concept — rapid project plan
+# FBN demo — skill follow-up and companion baseline
 
-Updated: 15 October 2026, Asia/Macau. Status: implementation slices 1–4 and the two-mode integration are built; current commands and verification are in `README.md` and `GOAL_STATE.md`. This document retains the design baseline and the integration scope below.
+Updated: 19 October 2026, Asia/Shanghai. Status: the one-task fingerprint skill and standalone helper are implemented in `FBN-summary-skill/`, with usage instructions and a portable archive. Companion slices 1–4 and the two-mode integration remain the existing baseline; commands and verification are in `README.md` and `GOAL_STATE.md`.
 
 ## Glossary
+
+- Skill: reusable instructions and supporting files loaded by an agent, using the host's existing tools and permissions.
+- Task fingerprint: a configuration fingerprint and usage footprint for exactly one user objective, kept as separate parts.
+- Harness: the application, instructions, tools, permissions and execution environment surrounding a model.
 
 - Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
 
@@ -33,6 +37,14 @@ Updated: 15 October 2026, Asia/Macau. Status: implementation slices 1–4 and th
 - CSS: style sheets that control the browser interface's layout and colors.
 - RDS: Robot Dispatching System, the earlier local warehouse replay prototype.
 - Kaggriculture: the earlier Kaggle project whose rapid experiment process is a reference here.
+
+## Current direction — 19 October
+
+The implemented follow-up is [the one-task fingerprint skill](FBN-summary-skill/README.md), based on [the build plan](docs/2026-10-19-fbn-task-fingerprint-skill-build-plan.md) and [the 19 October session summary](docs/2026-10-19-1602-fbn-session-summary-skill-direction.md). It supports explicit invocation in Codex, capture of one just-finished task, boundary review, optional outcome/experience feedback, and a local JSON summary with optional redacted file export. The receiving FBN service and interpretation across summaries remain future work.
+
+The helper proves exact chat selection, frozen task boundaries, explicit usage-turn attribution and exclusion of skill-control activity through focused tests. It reuses the parser and shared feedback validation without starting the background companion or CodexBar. See the skill guide for direct-path invocation, examples, limits and verification.
+
+Sections 1–13 below retain the companion's earlier design and implementation baseline. Their deferral of a usage skill in slice 5 is superseded by this implementation; native embedded panels and community infrastructure remain deferred. The skill bundle is saved locally and has not been installed into user-level discovery or connected to an upload service.
 
 ## 1. Captured request and intended experience
 

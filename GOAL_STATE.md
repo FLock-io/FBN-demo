@@ -2,6 +2,9 @@
 
 ## Glossary
 
+- Skill: reusable agent instructions and supporting files using the host's existing tools and permissions.
+- Task fingerprint: configuration and usage evidence for one user objective, retained separately.
+
 - Hosted demo: the Vercel website using fictional sessions and browser-saved visitor feedback.
 
 - Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
@@ -24,9 +27,11 @@
 - Loopback: a network address that stays on this computer.
 - Git: the repository's source version tracking tool.
 
-Updated: 15 October 2026, Asia/Macau.
+Updated: 19 October 2026, Asia/Shanghai. Skill verification is current; earlier companion observations are historical unless explicitly rechecked below.
 
 ## Current state
+
+The [one-task fingerprint skill](FBN-summary-skill/README.md) is implemented in `FBN-summary-skill/`, including a standalone Python helper, explicit-invocation metadata, examples, tests, usage instructions and portable archive. It captures/reviews one task, retains optional feedback and saves/exports locally. Receiving and interpreting submitted summaries remain future work. User-level installation and deployment were not changed.
 
 Implementation slices 1–4 and the integrated dashboard work end to end. Four tabs appear in 00–03 order: Overall workflow (`/workflow.html`), FBN plugin capability map (`/plugin.html`), Usage enrichment (`/`), and FBN dashboard (`/observatory/index.html`). The local server is at `http://127.0.0.1:8775`; the full Community Experience conceptual preview is available. The private GitHub origin is `https://github.com/FLock-io/FBN-demo.git`, with source branch `main`. Local personal data is excluded; the user has now authorized a permanent Vercel deployment using fictional data only.
 
@@ -42,6 +47,7 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 
 | Status | Task | Working evidence |
 |---|---|---|
+| Verified | One-task fingerprint skill | 28 behavior tests; extracted Python 3.9.6 flow; one real draft reconciled against 17 native records; direct-path use and local export |
 | Verified | Slice 1: actual source-to-screen | Real sessions, per-turn configurations/tokens, CodexBar quota/cost, source cards |
 | Verified | Slice 2: persistent feedback | Category/outcome/corrections/reuse, split/link/unlink, saved intent labels |
 | Verified | Slice 3: personal views | Companion, Atlas, Lens; project/category/difficulty/event filters |
@@ -56,6 +62,9 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 | Later | Multi-user community collection | Community preview remains fictional; local ratings represent one participant |
 
 ## Completion evidence
+
+- Skill verification, 19 October: 28 focused behavior tests, skill metadata validation and canonical/bundle checksum checks passed. The portable archive completed prepare/save/preview/export from an unrelated directory on Python 3.9.6. Feedback for the real-task comparison remained unknown.
+- Shared parser/feedback and demo regression checks, 19 October: all 26 existing tests passed (five HTTP tests required loopback binding permission). The workflow and skill card rendered without console errors or horizontal overflow; the isolated fictional-data server was stopped. Source logs and the original concept gallery were not modified.
 
 - `python3 -m unittest discover -s tests -v`: 22 focused tests passed, including two-mode routes, shared enrichment, ratings validation, mixed/excluded tasks, and private-field exclusion.
 - JavaScript syntax checks passed for tracking, shared navigation, bootstrap, personal model views, and the incorporated concept scripts.
@@ -93,4 +102,4 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 
 ## Next action
 
-Keep the complete conceptual preview as the dashboard default; never remove planned interactions because captured data is missing. Start at tab 00 for the workflow, tab 01 for evidence coverage and missing inputs, and tabs 02/03 for enrichment and model views. Implement a proposed capture or enrichment extension only when requested. Preserve local data, original gallery, and the unrelated user specification PDF.
+Invoke the saved skill by its `SKILL.md` path after a task, confirm its range and optionally answer feedback. Use the guide's fictional example for a standalone trial. Preserve the current companion and original gallery; receiving infrastructure, pooled analytics and other harness adapters require separate scope.

@@ -1,13 +1,15 @@
 import argparse
 import json
+import sys
 import threading
 from pathlib import Path
 
-from .engine import Engine
-from .server import make_server
-
-
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "task-summary":
+        from .task_summary_cli import main as summary_main
+        raise SystemExit(summary_main(sys.argv[2:], default_output=Path(__file__).resolve().parents[1]/"data/local/task-summaries"))
+    from .engine import Engine
+    from .server import make_server
     parser = argparse.ArgumentParser(description="FBN local Codex usage companion")
     parser.add_argument("command", choices=("serve", "import"), nargs="?", default="serve")
     parser.add_argument("--days", type=int, default=7)
