@@ -2,7 +2,7 @@
 
 Written 19 October 2026, 16:02 Asia/Shanghai (UTC+8). Findings were checked against the repository at commit `dda0266` and the hosted page `https://fbn-demo.vercel.app/workflow.html?source=demo&mode=synthetic&start=2026-10-13&end=2026-10-19` on the same day.
 
-Revision: revised 2026-10-19 16:09 Asia/Shanghai, per Yifan's scope correction. The skill covers one just-finished task per run. Collection and interpretation infrastructure is now future work.
+Revision: revised 2026-10-19 16:09 Asia/Shanghai, following the scope correction. The skill covers one just-finished task per run. Collection and interpretation infrastructure is now future work.
 
 ## Glossary
 
@@ -19,13 +19,13 @@ Revision: revised 2026-10-19 16:09 Asia/Shanghai, per Yifan's scope correction. 
 
 ## Background
 
-Yifan reviewed the FBN demo conceptual pages with Nick in the "Benchmark network catchup" on Monday 19 October 2026, 15:00–16:00 Asia/Shanghai.
+A product review of the FBN demo conceptual pages established the direction below.
 
 The demo today has three steps (`app/workflow.html`): 01 Capture (CodexBar + Codex session records), 02 Usage enrichment (review a finished task), 03 FBN dashboard (model-quality views). Capture works by reading local Codex logs in the background. Enrichment happens later, in a separate browser workspace. The hosted demo is fictional only; actual capture runs only locally (`README.md`, "Hosted deployment").
 
 ## New direction
 
-Next work focuses on an agent skill that the user invokes right after finishing using AI for a task, whether coding or any other model use. In Yifan's words, the skill should:
+Next work focuses on an agent skill that the user invokes right after finishing using AI for a task, whether coding or any other model use. The skill should:
 
 1. capture the key task fingerprint, as used in the demonstrator pages;
 2. capture the nature or type of the task and the "lens" of the task;
@@ -274,7 +274,7 @@ It then writes the JSON record above to a local file, one file per task (for exa
 
 ## Next steps
 
-1. Agree with Nick on the default task-boundary rule and the meaning of "lens".
+1. Agree on the default task-boundary rule and the meaning of "lens".
 2. Draft `SKILL.md` for Codex first. Back it with a small local CLI command that reuses `collector/sources.py` parsing and `save_feedback` validation (for example `python3 -m collector task-summary --since last-run`).
 3. Add the `fbn-task-summary-0` record and its tests, including a test that no text, path or argument leaks, and a test that boundaries pick only the turns of the just-finished task.
 4. Implement the local state file that records the last summarised turn per session.

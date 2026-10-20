@@ -118,7 +118,7 @@ Browser checks verified all six card links opened their matching pages, six illu
 
 ## Permanent Vercel production deployment
 
-The connected Vercel team created project `fbn-demo` (`prj_AnvA2XbvhadizHszsgGjRpN0oLEl`). Production deployment `dpl_8gqrmd4m1gqbpzbb6tQLQovZHfHG` is READY, with application commit `344700fbbcd0478d8779fa609cde94e4e03ec020` and stable alias `https://fbn-demo.vercel.app`. The native Vercel connector confirmed the project, commit, production target, ready state and alias. CLI upload was 271.8 KB across 44 files; its build generated 24 browser assets and packaged a Python 3.12 function. Local data, environment files, credentials and user documents were excluded explicitly.
+The connected Vercel team created project `fbn-demo`. The production deployment was verified READY, with application commit `344700fbbcd0478d8779fa609cde94e4e03ec020` and stable alias `https://fbn-demo.vercel.app`. The native Vercel connector confirmed the project, commit, production target, ready state and alias. CLI upload was 271.8 KB across 44 files; its build generated 24 browser assets and packaged a Python 3.12 function. Local data, environment files, credentials and user documents were excluded explicitly.
 
 Four hosted-adapter tests passed: feedback persists through independent requests, visitor state is isolated, split/link/interaction labels survive reconstruction, personal-source requests are rejected, and the static build contains browser assets only. The local hosted rehearsal exercised all four tabs, saved score 9, reloaded it, and showed it in the saved-enrichment dashboard.
 

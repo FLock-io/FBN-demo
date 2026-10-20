@@ -35,10 +35,10 @@ The [one-task fingerprint skill](FBN-summary-skill/README.md) is implemented in 
 
 Implementation slices 1–4 and the integrated dashboard work end to end. Four tabs appear in 00–03 order: Overall workflow (`/workflow.html`), FBN plugin capability map (`/plugin.html`), Usage enrichment (`/`), and FBN dashboard (`/observatory/index.html`). The local server is at `http://127.0.0.1:8775`; the full Community Experience conceptual preview is available. The private GitHub origin is `https://github.com/FLock-io/FBN-demo.git`, with source branch `main`. Local personal data is excluded; the user has now authorized a permanent Vercel deployment using fictional data only.
 
-Startup from any directory:
+Startup from the root of your repository clone:
 
 ```bash
-python3 /Users/yifanxie/playground/flock/FLock-Benchmark-Network/FBN-demo/run.py
+python3 run.py
 ```
 
 Python 3.9+ and its standard library are sufficient. Startup resumes the ignored `data/local/fbn.sqlite3` database, imports seven days by default, and refreshes every 60 seconds. The manual date-window control imports other selected periods. CodexBar cost keeps its own reported rolling scope.
@@ -87,7 +87,7 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 
 - Overview cards now use six distinct interface illustrations: task heatmap, event timeline/inspector, value scatterplot, setup comparison, chat/companion panel, and community bubbles/rating grid. These shared vector previews appear in conceptual and saved-data views. All six card destinations and five HTTP tests passed.
 
-- Hosted demo is live at `https://fbn-demo.vercel.app` (production READY; deployed application commit `344700f`) in Vercel project `fbn-demo` (`prj_AnvA2XbvhadizHszsgGjRpN0oLEl`) in the connected team. All four tabs and full concepts remain available; browser-saved fictional enrichment feeds a stateless Python calculation endpoint. Four focused hosted tests passed; the rehearsal saved score 9, preserved it on reload, displayed it in the dashboard, and showed all 25 plugin signals without browser errors. Live personal capture remains local.
+- Hosted demo is live at `https://fbn-demo.vercel.app` (production READY; deployed application commit `344700f`) in Vercel project `fbn-demo` in the connected team. All four tabs and full concepts remain available; browser-saved fictional enrichment feeds a stateless Python calculation endpoint. Four focused hosted tests passed; the rehearsal saved score 9, preserved it on reload, displayed it in the dashboard, and showed all 25 plugin signals without browser errors. Live personal capture remains local.
 
 ## Known limits and choices
 
@@ -98,7 +98,6 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 - Linked tasks keep all captured members/configurations under project filtering.
 - Only metadata is collected. Full enabled plugin/skill inventory, nested calls hidden in arguments, human active time, and provider attestation remain unknown.
 - Model dashboards refresh on page entry, Apply / refresh, or their own rating/label save. Community-preview ratings remain page-only; personal/demo ratings persist with task enrichment.
-- “Cargo” was provisionally interpreted as Kaggriculture/Kaggle; this affected process references only.
 
 ## Next action
 

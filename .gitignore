@@ -18,6 +18,9 @@ output/local/
 .vercel
 .env*
 
+# Private source documents and local installers
+specification/
+
 # Generated hosted build and Vercel checkout metadata
 public/
 .vercel/

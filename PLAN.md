@@ -35,8 +35,6 @@ Updated: 19 October 2026, Asia/Shanghai. Status: the one-task fingerprint skill 
 - MCP: Model Context Protocol, a way to expose tools to an agent; optional for later packaging.
 - MIT license: the permissive license used by CodexBar, requiring its notice when copying substantial code.
 - CSS: style sheets that control the browser interface's layout and colors.
-- RDS: Robot Dispatching System, the earlier local warehouse replay prototype.
-- Kaggriculture: the earlier Kaggle project whose rapid experiment process is a reference here.
 
 ## Current direction — 19 October
 
@@ -50,11 +48,9 @@ Sections 1–13 below retain the companion's earlier design and implementation b
 
 Create a working FBN plugin concept that uses CodexBar's information capture and the user's own Codex sessions. Preserve the complete conceptual preview with illustrative data, and provide separate captured-usage views connecting configuration, interactions, resources, and optional outcome feedback. Captured data availability must not gate conceptual features.
 
-The development process must be very rapid. Reuse the RDS approach of small complete flows and the Kaggriculture approach of a minimal experiment record. No repeated approval gates or heavyweight release machinery for local iteration. The subsequent goal objective explicitly authorized building and verifying slices 1–4.
+The development process must be very rapid. Use small complete flows and a minimal experiment record. No repeated approval gates or heavyweight release machinery for local iteration. The subsequent goal objective explicitly authorized building and verifying slices 1–4.
 
-Repository: `/Users/yifanxie/playground/flock/FLock-Benchmark-Network/FBN-demo`.
-
-Working interpretation: “Cargo project” means Kaggriculture/Kaggle. That naming assumption can be corrected without changing this first-build scope.
+Run repository commands from the root of your own clone.
 
 The target user journey is: open the local FBN page → see recent Codex sessions → inspect one session's configurations, interactions, tokens, timing, and source coverage → label its task and outcome → refresh without losing feedback → view personal patterns by task type and configuration.
 

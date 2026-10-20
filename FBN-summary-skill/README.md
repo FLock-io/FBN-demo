@@ -21,9 +21,9 @@ This folder is the complete skill. It needs Python's standard library only. It r
 
 Tell Codex:
 
-> Use the skill at `/Users/yifanxie/playground/flock/FLock-Benchmark-Network/FBN-demo/FBN-summary-skill/SKILL.md` to summarise the task I just finished. Save locally; I can skip satisfaction feedback.
+> Use the skill at `FBN-summary-skill/SKILL.md` to summarise the task I just finished. Save locally; I can skip satisfaction feedback.
 
-This uses the saved skill directly without changing user-level configuration. If you later install this folder in a skill-discovery location supported by your host, invoke it as `$fbn-task-summary`. Its metadata requests explicit invocation only. No custom `/fbn-task-summary` slash command or global installation is assumed.
+Use the path relative to the repository root; from another working directory, substitute the location of your own clone. This uses the saved skill directly without changing user-level configuration. If you later install this folder in a skill-discovery location supported by your host, invoke it as `$fbn-task-summary`. Its metadata requests explicit invocation only. No custom `/fbn-task-summary` slash command or global installation is assumed.
 
 The skill shows the proposed task range and asks for confirmation plus optional feedback in one exchange. Outcome, correction count, experience 1–10, reuse and a switch reason may all remain unknown. It then returns a task pulse and the saved file. Optional export has a separate exact-payload preview.
 
@@ -74,7 +74,7 @@ The exported file is under `exports/`; `uploaded` is always false. A changed rev
 Use the absolute helper path from any working directory. Choose a private output directory; the original checkout already ignores:
 
 ```text
-/Users/yifanxie/playground/flock/FLock-Benchmark-Network/FBN-demo/data/local/task-summaries
+data/local/task-summaries
 ```
 
 The helper uses `CODEX_THREAD_ID` when the host exposes it and respects `CODEX_HOME`. These variables are observed capabilities, not guaranteed on every surface. Inspect first:

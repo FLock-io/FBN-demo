@@ -27,6 +27,7 @@
 - Native request record: a Codex token-usage entry with a request identity.
 - Token: a unit of model input or output processing.
 - Git: the source version tracking tool used by this repository.
+- ZIP: a file format that packages multiple files into one archive.
 
 ## Purpose
 
@@ -50,14 +51,14 @@ Private GitHub repository: [FLock-io/FBN-demo](https://github.com/FLock-io/FBN-d
 - [GOAL_STATE.md](GOAL_STATE.md): short task board, current evidence, and exact next action.
 - [docs/SOURCE_NOTES.md](docs/SOURCE_NOTES.md): checked local capabilities and source links.
 
-Repository location: `/Users/yifanxie/playground/flock/FLock-Benchmark-Network/FBN-demo`.
+All commands below run from the root of your repository clone.
 
 ## Run
 
-Python 3.9 or later is sufficient; the application uses the standard library and needs no package installation. From a repository clone, run `python3 run.py`. On the original workstation, the absolute command works from any directory:
+Python 3.9 or later is sufficient; the application uses the standard library and needs no package installation. From the root of a repository clone, run:
 
 ```bash
-python3 /Users/yifanxie/playground/flock/FLock-Benchmark-Network/FBN-demo/run.py
+python3 run.py
 ```
 
 Open [the overall workflow](http://127.0.0.1:8775/workflow.html), [usage enrichment](http://127.0.0.1:8775), or [the FBN dashboard](http://127.0.0.1:8775/observatory/index.html). The four top tabs appear in 00–03 order on every page. Startup imports the last seven days and refreshes every 60 seconds. The first source capture runs in the background; last-good data appears immediately on later starts. Stop with Ctrl+C. Choose another local port with `--port 8777` if needed.
@@ -123,11 +124,17 @@ node --check app/observatory/assets/personal.js
 
 The HTTP checks use temporary loopback ports. [Verification notes](docs/VERIFICATION.md) describe the checked real-data and browser flows. Personal verification outputs and screenshots belong in ignored `output/local/`.
 
+## Repository privacy check
+
+Before publishing, run `python3 scripts/check_repository_privacy.py`. It checks tracked working files and embedded ZIP contents for personal home paths, email addresses, private hosting and conversation identifiers, common credential formats, and private configuration/state files. Findings show locations and categories without printing matched values. Review any flagged binary manually; pattern checks cannot establish that arbitrary content is safe to share.
+
+Private source specifications and local installers belong in ignored `specification/` or `data/local/`. Keep published instructions relative to the repository, and rebuild the skill archive after editing its guide. This check covers current working files; historical Git commits require a separate review and history rewrite to remove earlier disclosures.
+
 ## Hosted deployment
 
 Production: [fbn-demo.vercel.app](https://fbn-demo.vercel.app). Start at the [overall workflow](https://fbn-demo.vercel.app/workflow.html) or the [dashboard overview](https://fbn-demo.vercel.app/observatory/index.html). This production domain stays the same on future deployments.
 
-The Vercel project is `fbn-demo`, in `yifan's projects` (`team_Ex3GMksfXppIIPjIsHIeI0RZ`). Hosting is explicitly authorized for this fictional demo. The local application continues to capture actual usage independently.
+The Vercel project is `fbn-demo`. Select your authorized team when linking your clone with `vercel link`. Hosting is explicitly authorized for this fictional demo. The local application continues to capture actual usage independently.
 
 All four tabs and all six full concept pages remain available. `scripts/build_hosted.py` copies only browser assets into ignored `public/` and injects `app/hosted.js`; it does not alter the local HTML. The hosted adapter forces fictional mode and stores enrichment, boundaries, links and reviewed labels in browser storage. Those edits accompany requests to `api/demo.py` for calculation with the existing engine, in a temporary directory discarded after each request. Visitors do not share a server database. Actual personal capture is not available on the hosted site.
 
@@ -138,8 +145,8 @@ Build/check and update the linked production project from this repository:
 ```bash
 python3 scripts/build_hosted.py
 python3 -m unittest discover -s tests -p test_hosted.py -v
-vercel project inspect --non-interactive --scope team_Ex3GMksfXppIIPjIsHIeI0RZ
-vercel deploy --prod --yes --scope team_Ex3GMksfXppIIPjIsHIeI0RZ
+vercel project inspect --non-interactive
+vercel deploy --prod --yes
 ```
 
 Reset demo edits in the hosted banner clears this browser's fictional feedback and task edits. Original concept feedback remains page-only. Future code updates require another production deployment; Git auto-deployment is not configured by this change.

@@ -63,6 +63,7 @@ Small spacing issues, extra visualizations, optional native packaging, cloud int
 - Keep synthetic fixtures, actual personal usage, and user-entered feedback distinguishable throughout the display and calculations.
 - Display unavailable, partial, stale, excluded, and measured-zero states explicitly. Show sample size and known-outcome coverage.
 - Store personal datasets, local identity mappings, feedback, and parser offsets under ignored `data/local/`. Do not put raw prompts, credentials, tool arguments, emails, or account identifiers in tracked fixtures or reports.
+- Use portable repository-relative paths in published guides. Keep private source specifications and installers ignored. Before publishing, run `python3 scripts/check_repository_privacy.py` and review its findings, including the packaged skill archive; it checks current files, not historical commits.
 - Serve the personal demo on `127.0.0.1`. Export only allowlisted summaries. The hosted Vercel demo uses fictional fixtures only: `scripts/build_hosted.py` builds browser assets, `app/hosted.js` keeps demo edits in browser storage, and `api/demo.py` reuses the engine in a temporary request directory. Never invoke live collection in the hosted path. Keep `.vercelignore` exclusions for local data, environment files, credentials, output and user documents; `.gitignore` alone does not control uploads.
 - Preserve the source concept gallery and its complete feature set. The default dashboard and `source=demo` must show every original concept interaction with illustrative data. Missing captured data is never a reason to hide or simplify conceptual features. Keep measured-data exploration an explicit separate view; do not substitute it for the preview. Code lives here; leave the original gallery unchanged.
 - Keep both product modes connected to the same saved task enrichment. Task links must select the correct segment. Test a feedback save through tracking, dashboard display, and return to that task after shared-path changes.
@@ -82,7 +83,7 @@ At a milestone or handoff, update the board and short checkpoint in `GOAL_STATE.
 
 Every behavior-guiding file created or materially edited must have a near-top `## Glossary` defining its terms. Explain necessary technical terms in user-facing answers.
 
-Before work, inspect repository status and preserve unrelated changes. Keep artifacts in this repository and do not modify RDS or Kaggriculture. Follow existing user authorization for commits, pushes, deployment, or external sharing; do not infer that planning or local prototyping authorizes those actions.
+Before work, inspect repository status and preserve unrelated changes. Keep artifacts in this repository and do not modify unrelated projects. Follow existing user authorization for commits, pushes, deployment, or external sharing; do not infer that planning or local prototyping authorizes those actions.
 
 ## Handoff
 
