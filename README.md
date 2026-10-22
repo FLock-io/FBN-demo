@@ -4,6 +4,11 @@
 
 - Skill: reusable agent instructions and supporting tools loaded into the current conversation.
 - Task fingerprint: configuration and usage evidence for one user objective, retained separately.
+- Session: one saved Codex conversation, potentially containing multiple tasks.
+- Batch processing: one command processing multiple selected session files.
+- Deeplink: a `codex://threads/<thread-id>` link identifying one Codex conversation.
+- CSV: a text table with comma-separated columns, used alongside JSON for lists of thread links.
+- Incremental checkpoint: private state used to skip unchanged sources and revise changed summaries.
 
 - Hosted demo: the deployed website using fictional sessions, with each visitor's edits saved in their browser.
 - Vercel: the hosting service for the public demo.
@@ -31,7 +36,9 @@
 
 ## Purpose
 
-The current follow-up is the implemented [FBN task-summary skill](FBN-summary-skill/README.md), saved in `FBN-summary-skill/`. Invoke it after one task to capture its reported setup and usage, confirm its boundaries, optionally record outcome/experience feedback, and save a local JSON file. Redacted file export is optional; receiving uploads and interpreting submitted summaries are future work. The [follow-up plan](docs/2026-10-19-fbn-task-fingerprint-skill-build-plan.md) records the design and evidence limits.
+The current follow-up is the implemented [FBN task-summary skill](FBN-summary-skill/README.md), saved in `FBN-summary-skill/`. Version 0.2.0 captures detailed task conversation by default, alongside reported setup and usage: prompts, visible replies, reaction links, attachment references and recorded tool details. Simple rules remove recognized injected context, classify messages and suggest intent. The summary skill's own invocation/review/sharing dialogue is excluded by default. The active agent writes a task account from that captured work; optional outcome/experience feedback stays separate. Detailed records stay private locally; redacted file export omits their content. Receiving uploads and interpreting submitted summaries are future work. The [follow-up plan](docs/2026-10-19-fbn-task-fingerprint-skill-build-plan.md) records the earlier design and evidence limits.
+
+The skill also supports [offline session batch processing](FBN-summary-skill/README.md#offline-whole-session-batch-processing): `python3 FBN-summary-skill/scripts/fbn_batch_summary.py --input threads.csv --output-dir /path/to/private/summaries`. CSV or JSON lists of Codex thread deeplinks are the preferred input; lookup uses local saved and archived sessions. Explicit directory mode remains available with `--sessions-dir`. It saves detailed private JSON per session with explicit multiple-task scope and updates changed sources using a separate checkpoint. Acceptance remains unknown; the account uses local recorded extracts and rules without model calls.
 
 One local FBN demo connects capture, task enrichment, and model-quality exploration through four ordered tabs:
 

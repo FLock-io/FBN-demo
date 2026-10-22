@@ -1,11 +1,14 @@
 # FBN demo — skill follow-up and companion baseline
 
-Updated: 19 October 2026, Asia/Shanghai. Status: the one-task fingerprint skill and standalone helper are implemented in `FBN-summary-skill/`, with usage instructions and a portable archive. Companion slices 1–4 and the two-mode integration remain the existing baseline; commands and verification are in `README.md` and `GOAL_STATE.md`.
+Updated: 22 October 2026, Asia/Shanghai. Status: the one-task fingerprint skill and standalone helper are implemented in `FBN-summary-skill/`, with detailed conversation capture and simple message classification enabled by default. Companion slices 1–4 and the two-mode integration remain the existing baseline; commands and verification are in `README.md` and `GOAL_STATE.md`.
 
 ## Glossary
 
 - Skill: reusable instructions and supporting files loaded by an agent, using the host's existing tools and permissions.
 - Task fingerprint: a configuration fingerprint and usage footprint for exactly one user objective, kept as separate parts.
+- Batch processing: one offline command processing multiple saved session files with a separate incremental checkpoint.
+- Deeplink: a `codex://threads/<thread-id>` link identifying a saved Codex conversation.
+- CSV: comma-separated text columns, used alongside JSON for lists of thread links.
 - Harness: the application, instructions, tools, permissions and execution environment surrounding a model.
 
 - Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
@@ -36,7 +39,11 @@ Updated: 19 October 2026, Asia/Shanghai. Status: the one-task fingerprint skill 
 - MIT license: the permissive license used by CodexBar, requiring its notice when copying substantial code.
 - CSS: style sheets that control the browser interface's layout and colors.
 
-## Current direction — 19 October
+## Current direction — 22 October
+
+The offline batch extension processes explicitly selected saved sessions without a running app or model call. CSV/JSON lists of thread deeplinks are the preferred input, resolved against local saved/archived records; explicit directory mode remains available. It reuses rich extraction and control exclusions but emits `fbn-session-summary-1` with explicit potentially multiple-task scope. Changed sources rebuild their full eligible history; `.fbn-batch-state.sqlite3` keeps stable revisions/publication recovery separate from frozen single-task state. Active/incomplete sources are deferred, individual failures are reported, and outputs remain private. Generative accounts, task segmentation and dashboard ingestion remain outside this extension.
+
+The user authorized detailed conversation capture by default, simple proof-of-concept message classification and automatic exclusion of this skill's invocation/control dialogue. Version 0.2.0 adds those defaults to private local task summaries, with a task narrative based on captured work and a content-free redacted export. The companion's persistent metadata capture and fictional hosted path remain separate. No new observer, model call, global installation, receiving service or deployment is needed for this slice.
 
 The implemented follow-up is [the one-task fingerprint skill](FBN-summary-skill/README.md), based on [the build plan](docs/2026-10-19-fbn-task-fingerprint-skill-build-plan.md) and [the 19 October session summary](docs/2026-10-19-1602-fbn-session-summary-skill-direction.md). It supports explicit invocation in Codex, capture of one just-finished task, boundary review, optional outcome/experience feedback, and a local JSON summary with optional redacted file export. The receiving FBN service and interpretation across summaries remain future work.
 

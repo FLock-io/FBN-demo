@@ -1,0 +1,13 @@
+{"type":"session_meta","timestamp":"2026-10-22T09:00:00+08:00","payload":{"id":"fictional-batch-writing","originator":"codex_cli_rs","cli_version":"0.162.0","model_provider":"openai"}}
+{"type":"event_msg","timestamp":"2026-10-22T09:00:00+08:00","payload":{"type":"task_started","turn_id":"report"}}
+{"type":"turn_context","timestamp":"2026-10-22T09:00:00+08:00","payload":{"turn_id":"report","model":"gpt-6.1-sol","effort":"high"}}
+{"type":"response_item","timestamp":"2026-10-22T09:00:00+08:00","payload":{"type":"message","role":"user","content":"Write a fictional weekly progress report."}}
+{"type":"response_item","timestamp":"2026-10-22T09:01:00+08:00","payload":{"type":"message","role":"assistant","phase":"final_answer","content":"Prepared a fictional report describing the completed draft and remaining review."}}
+{"type":"token_usage_record","timestamp":"2026-10-22T09:01:00+08:00","payload":{"thread_id":"fictional-batch-writing","turn_id":"report","response_id":"writing-request","usage":{"input_tokens":80,"output_tokens":20,"total_tokens":100}}}
+{"type":"event_msg","timestamp":"2026-10-22T09:01:00+08:00","payload":{"type":"task_complete","turn_id":"report"}}
+{"type":"event_msg","timestamp":"2026-10-22T09:02:00+08:00","payload":{"type":"task_started","turn_id":"another-objective"}}
+{"type":"turn_context","timestamp":"2026-10-22T09:02:00+08:00","payload":{"turn_id":"another-objective","model":"gpt-6.1-sol","effort":"high"}}
+{"type":"response_item","timestamp":"2026-10-22T09:02:00+08:00","payload":{"type":"message","role":"user","content":"Now draft an agenda for a separate planning meeting."}}
+{"type":"response_item","timestamp":"2026-10-22T09:03:00+08:00","payload":{"type":"message","role":"assistant","phase":"final","content":"Drafted an agenda covering priorities, dependencies and next actions."}}
+{"type":"token_usage_record","timestamp":"2026-10-22T09:03:00+08:00","payload":{"thread_id":"fictional-batch-writing","turn_id":"another-objective","response_id":"agenda-request","usage":{"input_tokens":35,"output_tokens":15,"total_tokens":50}}}
+{"type":"event_msg","timestamp":"2026-10-22T09:03:00+08:00","payload":{"type":"task_complete","turn_id":"another-objective"}}

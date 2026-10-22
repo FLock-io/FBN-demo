@@ -1,10 +1,12 @@
 {
   "sha256": {
+    "batch_summary.py": "b07b9c37da2e3ba4f8e8041c055ad7d830cbd02450fcebc8c7f6bdab62a0b698",
+    "conversation.py": "0e3bfd38d1c0bb5038ba9b59f97d8ff93dfec4b552843a7679868861e7f6be9b",
     "feedback.py": "c7d98b4376aa16944553ff77982f704aee79030cac76d33d845b7b71953f41c4",
     "skill_state.py": "1d363fb64427f6f8015410911b69ad52673919142344a8bb29f3f7cd17fcd35c",
-    "sources.py": "b361df418addec5aff93749a33e0c88fae41672197ed59ae8ea270a0e32c964b",
-    "task_summary.py": "e1c504c06bf8dd9ab2aad3172d97b2b601acde48df67c39166fb22f5f11ff094",
-    "task_summary_cli.py": "bff755afe275f788a514e47b71ccc190db8f2c10d0bc4e0920ba6e867f8e2ea7"
+    "sources.py": "0d22a7264d2c51233a5d7497eeab51f364f50a316613b5c69426317751e785f2",
+    "task_summary.py": "f4b7cc2dfb120cc7f36d8e361d2f0f13987afa142085f67f6171f437531d9617",
+    "task_summary_cli.py": "224756665a0ba83c87ef2ad8566c845273d095fca894b3dc4328253a791f5936"
   },
   "source": "FBN-demo/collector"
 }

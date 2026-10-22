@@ -4,6 +4,10 @@
 
 - Skill: reusable agent instructions and supporting files using the host's existing tools and permissions.
 - Task fingerprint: configuration and usage evidence for one user objective, retained separately.
+- Session: one saved Codex conversation, potentially containing multiple tasks.
+- Batch processing: one offline command processing selected saved sessions with a separate incremental checkpoint.
+- Deeplink: a `codex://threads/<thread-id>` link identifying a saved conversation.
+- CSV: comma-separated text columns, used alongside JSON for lists of thread links.
 
 - Hosted demo: the Vercel website using fictional sessions and browser-saved visitor feedback.
 
@@ -26,12 +30,16 @@
 - Provider attestation: evidence signed by a provider about the model that served a request.
 - Loopback: a network address that stays on this computer.
 - Git: the repository's source version tracking tool.
+- Message classification: simple local rules separating task requests, assistant replies, injected context and summary-control dialogue.
+- Narrative: a task account generated from captured work, distinct from user feedback.
 
-Updated: 19 October 2026, Asia/Shanghai. Skill verification is current; earlier companion observations are historical unless explicitly rechecked below.
+Updated: 22 October 2026, Asia/Shanghai. Skill verification is current; earlier companion observations are historical unless explicitly rechecked below.
 
 ## Current state
 
-The [one-task fingerprint skill](FBN-summary-skill/README.md) is implemented in `FBN-summary-skill/`, including a standalone Python helper, explicit-invocation metadata, examples, tests, usage instructions and portable archive. It captures/reviews one task, retains optional feedback and saves/exports locally. Receiving and interpreting submitted summaries remain future work. User-level installation and deployment were not changed.
+The [one-task fingerprint skill](FBN-summary-skill/README.md) version 0.2.0 captures detailed conversation by default: substantive prompts, visible replies, reaction links, attachment references and recorded tool details. Local rules classify messages, deduplicate mirrors and exclude recognized summary invocation/review dialogue. Task narratives and suggested labels stay separate from reviewed feedback. The standalone helper and portable archive save detailed local JSON and export a content-free allowlist. Receiving and interpreting submitted summaries remain future work. User-level installation and deployment were not changed.
+
+Offline batch processing is also implemented in `collector/batch_summary.py` and the portable `scripts/fbn_batch_summary.py`. CSV/JSON lists of thread deeplinks are the preferred input; local saved/archived lookup and optional directory mode retain one stable session identity. It rebuilds full eligible history after changes and keeps `.fbn-batch-state.sqlite3` separate from single-task state. Active/incomplete sessions are deferred; interrupted terminal states are preserved. Accounts use recorded extracts/rules without model calls or inferred acceptance. See the [batch guide](FBN-summary-skill/README.md#offline-whole-session-batch-processing).
 
 Implementation slices 1–4 and the integrated dashboard work end to end. Four tabs appear in 00–03 order: Overall workflow (`/workflow.html`), FBN plugin capability map (`/plugin.html`), Usage enrichment (`/`), and FBN dashboard (`/observatory/index.html`). The local server is at `http://127.0.0.1:8775`; the full Community Experience conceptual preview is available. The private GitHub origin is `https://github.com/FLock-io/FBN-demo.git`, with source branch `main`. Local personal data is excluded; the user has now authorized a permanent Vercel deployment using fictional data only.
 
@@ -47,7 +55,8 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 
 | Status | Task | Working evidence |
 |---|---|---|
-| Verified | One-task fingerprint skill | 28 behavior tests; extracted Python 3.9.6 flow; one real draft reconciled against 17 native records; direct-path use and local export |
+| Verified | One-task fingerprint skill v0.2.0 | 36 skill checks, 17 core parser checks; extracted ZIP capture/save/export; real example recovers 3 instructions, 14 replies and 2 follow-ups with unchanged resources |
+| Verified | Offline session batch processing | 25 batch tests; 61 skill checks total, 17 core and 5 privacy tests; CSV/JSON link lists, directory compatibility and extracted distribution on Python 3.9.6 |
 | Verified | Slice 1: actual source-to-screen | Real sessions, per-turn configurations/tokens, CodexBar quota/cost, source cards |
 | Verified | Slice 2: persistent feedback | Category/outcome/corrections/reuse, split/link/unlink, saved intent labels |
 | Verified | Slice 3: personal views | Companion, Atlas, Lens; project/category/difficulty/event filters |
@@ -63,6 +72,9 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 
 ## Completion evidence
 
+- Batch extension, 22 October: `python3 FBN-summary-skill/scripts/fbn_batch_summary.py --sessions-dir FBN-summary-skill/examples/batch-sessions --output-dir data/local/batch-summary-example` creates two fictional session summaries (150 and 60 tokens; one interrupted). Their rerun is unchanged. Focused checks cover full-history revisions, failure isolation/recovery, rich capture, control exclusions, source/single-task preservation and redaction. The actual rebuilt ZIP ran from an unrelated directory with Codex environment variables removed. Bundle synchronization, skill validation and repository privacy checks passed with zero privacy findings.
+- Link-list extension, 22 October: `python3 FBN-summary-skill/scripts/fbn_batch_summary.py --input FBN-summary-skill/examples/threads.csv --sessions-dir FBN-summary-skill/examples/batch-sessions --output-dir data/local/batch-summary-links-example`. JSON arrays work too; without `--sessions-dir`, local saved and archived sessions are searched. Duplicate/invalid/missing links, selected-only recovery and extracted-bundle input forms are covered by focused checks.
+- Skill update, 22 October: 36 skill checks and 17 core parser checks passed. The extracted ZIP completed prepare/save/preview/export. Regenerated the selected real task under ignored `data/local/task-summary-v0.2-example/`: 3 substantive instructions, 14 assistant replies, 2 follow-ups and 90 typed operation records; original summary/source checksums and token totals unchanged. Skill-control dialogue is excluded; user acceptance remains unknown. The portable skill and schema guides describe the new defaults and rule limitations.
 - Skill verification, 19 October: 28 focused behavior tests, skill metadata validation and canonical/bundle checksum checks passed. The portable archive completed prepare/save/preview/export from an unrelated directory on Python 3.9.6. Feedback for the real-task comparison remained unknown.
 - Shared parser/feedback and demo regression checks, 19 October: all 26 existing tests passed (five HTTP tests required loopback binding permission). The workflow and skill card rendered without console errors or horizontal overflow; the isolated fictional-data server was stopped. Source logs and the original concept gallery were not modified.
 
@@ -96,9 +108,9 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 - Task boundaries start provisional; outcomes and correction intent require optional reviewed feedback.
 - Automated reviews stay visible in resource totals and are excluded from user-task quality metrics by default.
 - Linked tasks keep all captured members/configurations under project filtering.
-- Only metadata is collected. Full enabled plugin/skill inventory, nested calls hidden in arguments, human active time, and provider attestation remain unknown.
+- The companion still stores metadata only; the task-summary skill now stores detailed private conversation by default. Simple classification can misidentify unfamiliar wrappers or control replies; mixed work/control within one turn is excluded conservatively. Full enabled plugin/skill inventory, human active time and provider attestation remain unknown.
 - Model dashboards refresh on page entry, Apply / refresh, or their own rating/label save. Community-preview ratings remain page-only; personal/demo ratings persist with task enrichment.
 
 ## Next action
 
-Invoke the saved skill by its `SKILL.md` path after a task, confirm its range and optionally answer feedback. Use the guide's fictional example for a standalone trial. Preserve the current companion and original gallery; receiving infrastructure, pooled analytics and other harness adapters require separate scope.
+For whole saved sessions, prefer `--input threads.csv` or `threads.json` and a private `--output-dir`; local records must exist for each link. Directory mode remains available. No chat or questions are required. For one objective, invoke `SKILL.md` and retain existing boundary review and optional feedback. Private examples stay under `data/local/`. Task segmentation, generative batch accounts, dashboard import, receiving infrastructure and other harness adapters need separate scope.

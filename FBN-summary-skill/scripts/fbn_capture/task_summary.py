@@ -9,11 +9,12 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .conversation import ConversationCapture, describe
 from .feedback import CHOICES, INTENTS, validate_feedback
 from .sources import VERSION, TOKEN_KEYS, fresh_state, issue, opaque, parse_record, stamp
 
-SKILL_VERSION = "0.1.0"
-SCHEMA = "fbn-task-summary-0"
+SKILL_VERSION = "0.2.0"
+SCHEMA = "fbn-task-summary-1"
 ZONE = timezone(timedelta(hours=8), "Asia/Shanghai")
 UNAVAILABLE = ["task_cost", "active_time", "manual_repair_time", "regenerations", "hidden_retries",
                "complete_attempt_graph", "enabled_tool_bundle", "historical_instruction_versions",
@@ -64,7 +65,8 @@ def safe_runtime(value):
 
 def safe_permission(value):
     value = value if isinstance(value, dict) else {}
-    return {k: value.get(k) if value.get(k) in choices else "unknown" for k, choices in PERMISSIONS.items()}
+    return {k: value.get(k) if isinstance(value.get(k), str) and value.get(k) in choices else "unknown"
+            for k, choices in PERMISSIONS.items()}
 
 
 def safe_harness(state):
@@ -146,6 +148,7 @@ def load_snapshot(path, salt):
     size = path.stat().st_size
     offset = 0
     pending = False
+    conversation = ConversationCapture()
     with path.open("rb") as stream:
         while stream.tell() < size:
             start = stream.tell()
@@ -174,9 +177,16 @@ def load_snapshot(path, salt):
                 raw_turns[key] = raw
                 offsets.setdefault(key, start)
             parse_record(state, record, start, salt)
+            conversation.add(record, start)
     ordered = sorted(state["turns"], key=lambda key: (stamp(state["turns"][key].get("started_at")) or 0, offsets.get(key, 0)))
     return {"state": state, "ordered": ordered, "raw_turns": raw_turns, "identity": identity,
-            "path": str(path.resolve()), "offset": offset, "pending_line": pending, "captured_at": time_iso()}
+            "path": str(path.resolve()), "offset": offset, "pending_line": pending, "captured_at": time_iso(),
+            "conversation": conversation.finish()}
+
+
+def automatic_controls(snapshot):
+    capture = snapshot.get("conversation")
+    return set(capture.control_turns) if capture else set()
 
 
 def turn_key(snapshot, reference):
@@ -260,7 +270,7 @@ def apply_feedback(record, feedback=None, intents=None, suggestions=None, allow_
             followups[ref].update(reviewed_label=label, reviewed_source="user_feedback")
     if suggestions is not None:
         if not allow_suggestions:
-            raise ValueError("Suggestions require --allow-context-suggestions after the user enables this mode.")
+            raise ValueError("Pass --allow-context-suggestions when supplying active-agent suggestions.")
         if not isinstance(suggestions, dict) or set(suggestions)-{"category", "difficulty", "followups"}:
             raise ValueError("Unsupported suggestion fields.")
         targets = [(result["nature"][key], value, CHOICES[key]) for key, value in suggestions.items() if key in ("category", "difficulty")]
@@ -276,10 +286,14 @@ def apply_feedback(record, feedback=None, intents=None, suggestions=None, allow_
                 raise ValueError("Suggestion confidence must be null or a number between zero and one.")
             target.update(suggested_label=value["label"], confidence=confidence, label_source="agent_suggestion")
     result["nature"]["interaction_lens"] = {intent: sum(r["reviewed_label"] == intent for r in followups.values()) for intent in INTENTS}
+    if "suggested_interaction_lens" in result["nature"]:
+        result["nature"]["suggested_interaction_lens"] = {intent: sum(r["suggested_label"] == intent for r in followups.values()) for intent in INTENTS}
     return result
 
 
 def build_summary(snapshot, selected, summary_id, boundary_source, cutoff_at):
+    controls = automatic_controls(snapshot)
+    selected = [key for key in selected if snapshot.get("raw_turns", {}).get(key) not in controls]
     if not selected:
         raise ValueError("A task must contain at least one work turn.")
     state = snapshot["state"]
@@ -320,6 +334,15 @@ def build_summary(snapshot, selected, summary_id, boundary_source, cutoff_at):
     followups = [{"ref": "f%d" % (i+1), "turn": selected.index(e["turn_id"])+1,
                   "timestamp": time_iso(e.get("timestamp")), "suggested_label": None, "confidence": None,
                   "label_source": None, "reviewed_label": "unknown", "reviewed_source": None} for i, e in enumerate(user_events[1:])]
+    capture = snapshot.get("conversation")
+    conversation = capture.project([snapshot["raw_turns"].get(k) for k in selected], cutoff_at) if capture else None
+    if conversation is not None:
+        users = [m for m in conversation["messages"] if m["role"] == "user"]
+        followups = [{"ref": "f%d" % (i+1), "message_ref": m["ref"], "message_key": m["message_key"],
+                      "turn": m["turn"], "timestamp": time_iso(m["timestamp"]),
+                      "suggested_label": m["classification"]["label"], "confidence": None,
+                      "label_source": "rule_based_poc", "reviewed_label": "unknown", "reviewed_source": None}
+                     for i, m in enumerate(users[1:])]
     scoped = state.get("issue_scopes", [])
     task_issues = sorted({r["name"] for r in scoped if r["turn_id"] in selected})
     session_issues = sorted({r["name"] for r in scoped if r["turn_id"] is None})
@@ -359,12 +382,22 @@ def build_summary(snapshot, selected, summary_id, boundary_source, cutoff_at):
         "not_available": list(UNAVAILABLE),
     }
     record["nature"].update(followups=followups, interaction_lens={intent: len(followups) if intent == "unknown" else 0 for intent in INTENTS})
+    if conversation is not None:
+        conversation["coverage"]["source_pending_line"] = snapshot["pending_line"]
+        if snapshot["pending_line"]:
+            conversation["coverage"]["status"] = "partial"
+        record["capture"]["content_mode"] = "detailed"
+        record["conversation"] = conversation
+        record["nature"]["description"] = describe(conversation)
+        record["nature"]["suggested_interaction_lens"] = {intent: sum(f["suggested_label"] == intent for f in followups) for intent in INTENTS}
+        record["usage"].update(followup_count_scope="classified_substantive_user_instructions", human_message_coverage="rule_based_partial")
+        record["provenance"]["human_message_count"] = "rule_based_poc"
     validate_record(record)
     return record
 
 
 def validate_record(record):
-    if record.get("schema") != SCHEMA:
+    if record.get("schema") not in {SCHEMA, "fbn-task-summary-0"}:
         raise ValueError("Unsupported summary schema.")
     if not re.fullmatch(r"[0-9a-f-]{36}", record.get("summary_id", "")):
         raise ValueError("Invalid summary identity.")
@@ -395,7 +428,7 @@ def share_projection(record):
         confidence = number(value.get("confidence"))
         return {"suggested_label": choice(value.get("suggested_label"), choices, None),
                 "confidence": confidence if confidence is not None and confidence <= 1 else None,
-                "label_source": "agent_suggestion" if value.get("label_source") == "agent_suggestion" else None,
+                "label_source": choice(value.get("label_source"), {"agent_suggestion", "rule_based_poc"}, None),
                 "reviewed_label": choice(value.get("reviewed_label"), choices),
                 "reviewed_source": "user_feedback" if value.get("reviewed_source") == "user_feedback" else None}
     task, capture, usage, config = (record[k] for k in ("task", "capture", "usage", "configuration"))
@@ -433,8 +466,10 @@ def share_projection(record):
     allowed_issues = {"malformed_line", "legacy_counter_reset", "foreign_usage_excluded", "conflicting_native_usage",
                       "unidentified_native_usage", "implicit_usage_turn", "partial_resource_records", "usage_attribution_uses_sequence", "terminal_after_invocation"}
     result["usage"] = {"turns": number(usage.get("turns"), True), "user_followups": number(usage.get("user_followups"), True),
-        "tool_calls": number(usage.get("tool_calls"), True), "followup_count_scope": "logged_user_role_records",
-        "human_message_coverage": "unknown_injected_context_not_distinguishable", "resources": token_projection(usage.get("resources")),
+        "tool_calls": number(usage.get("tool_calls"), True),
+        "followup_count_scope": choice(usage.get("followup_count_scope"), {"logged_user_role_records", "classified_substantive_user_instructions"}),
+        "human_message_coverage": choice(usage.get("human_message_coverage"), {"unknown_injected_context_not_distinguishable", "rule_based_partial"}),
+        "resources": token_projection(usage.get("resources")),
         "resource_coverage": {"known_turns": number(coverage.get("known_turns"), True), "selected_turns": number(coverage.get("selected_turns"), True),
             "status": choice(coverage.get("status"), {"partial_lower_bound", "unavailable", "recorded_turns"}),
             "source_counts": {k: number(v, True) for k, v in coverage.get("source_counts", {}).items() if k in {"native_request", "legacy_counter", "unavailable"}},
@@ -455,7 +490,8 @@ def share_projection(record):
     result["feedback"].update(recorded_at=time_iso(feedback.get("recorded_at")), source="user_feedback" if feedback.get("source") == "user_feedback" else None)
     result["provenance"] = {"configuration": "unavailable" if capture.get("source") == "user_reported_only" else "observed_log",
         "usage": "unavailable" if capture.get("source") == "user_reported_only" else "derived_from_observed_log",
-        "human_message_count": "unverified", "boundary": boundary, "feedback": "explicit_answers_only"}
+        "human_message_count": choice(record["provenance"].get("human_message_count"), {"unverified", "rule_based_poc"}),
+        "boundary": boundary, "feedback": "explicit_answers_only"}
     result["not_available"] = list(UNAVAILABLE)
     canonical(result)
     return result
@@ -468,7 +504,7 @@ def task_pulse(record):
     return ("FBN task summary (local; not uploaded)\n"
             "Task: %s → %s · %s min elapsed (not active time) · %s\n"
             "Configuration: %s | Codex %s %s\n"
-            "Usage: %s turns · %s logged follow-ups (human count unverified) · %s top-level tool calls · %s tokens (%s/%s turns recorded; %s)\n"
+            "Usage: %s turns · %s follow-ups (see capture scope; classification can be wrong) · %s top-level tool calls · %s tokens (%s/%s turns recorded; %s)\n"
             "Nature: %s · %s | reviewed follow-ups: %s\n"
             "Feedback: %s · corrections %s · experience %s · would reuse %s\n"
             "Unavailable: task cost, active/repair time, retries, complete tool/skill manifest, served-model proof"

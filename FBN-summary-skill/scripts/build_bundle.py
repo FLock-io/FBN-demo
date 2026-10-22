@@ -7,7 +7,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-MODULES = ("sources.py", "feedback.py", "task_summary.py", "skill_state.py", "task_summary_cli.py")
+MODULES = ("sources.py", "feedback.py", "conversation.py", "task_summary.py", "skill_state.py", "task_summary_cli.py", "batch_summary.py")
 
 
 def main():

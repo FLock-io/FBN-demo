@@ -6,7 +6,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "fbn-local-4"
+VERSION = "fbn-local-5"
 TOKEN_KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens")
 
 
@@ -119,7 +119,7 @@ def parse_record(state, record, offset, salt):
             event_type = "tool_call"
             tool = str(payload.get("name") or "unknown")[:160]
             turn["tools"][tool] = turn["tools"].get(tool, 0) + 1
-        elif typ == "message" and payload.get("role") == "assistant" and payload.get("phase") == "final":
+        elif typ == "message" and payload.get("role") == "assistant" and payload.get("phase") in {"final", "final_answer"}:
             event_type = "assistant_final"
     elif kind == "event_msg":
         if typ in {"task_complete", "turn_aborted"}:

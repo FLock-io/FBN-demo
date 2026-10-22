@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 
 from .skill_state import SkillStore, atomic_write
-from .task_summary import (SKILL_VERSION, apply_feedback, build_summary, canonical, digest, discover,
+from .task_summary import (SKILL_VERSION, apply_feedback, automatic_controls, build_summary, canonical, digest, discover,
                            inspect_snapshot, load_snapshot, resolve_session, share_projection,
                            task_pulse, time_iso, turn_key)
 
@@ -76,7 +76,7 @@ class SummaryService:
                 controls = self.control(snapshot, invocation_turn or "current")
                 self.store.mark_controls(old, controls)
                 return self.envelope(old, snapshot, unchanged=True)
-        controls = self.store.controls(session)
+        controls = self.store.controls(session) | automatic_controls(snapshot)
         invocation = turn_key(snapshot, invocation_turn) if invocation_turn not in (None, "none") else None
         if invocation_turn is None and through_turn is None and not old:
             invocation = turn_key(snapshot, "current")
@@ -151,19 +151,21 @@ class SummaryService:
         record["feedback"] = copy.deepcopy(previous["feedback"])
         for key in ("category", "difficulty"):
             record["nature"][key] = copy.deepcopy(previous["nature"][key])
-        prior = {(r["turn"], r["timestamp"], r["ref"]): r for r in previous["nature"]["followups"]}
+        if previous["nature"].get("description", {}).get("source") == "agent_summary":
+            record["nature"]["description"] = copy.deepcopy(previous["nature"]["description"])
+        prior = {(r.get("message_key") or (r["turn"], r["timestamp"])): r for r in previous["nature"]["followups"]}
         for followup in record["nature"]["followups"]:
-            before = prior.get((followup["turn"], followup["timestamp"], followup["ref"]))
+            before = prior.get(followup.get("message_key")) or prior.get((followup["turn"], followup["timestamp"]))
             if before:
-                followup.update({k: before[k] for k in ("suggested_label", "confidence", "label_source", "reviewed_label", "reviewed_source")})
+                followup.update({k: before[k] for k in ("suggested_label", "confidence", "label_source", "reviewed_label", "reviewed_source") if before.get(k) is not None})
         return apply_feedback(record), snapshot
 
     def save(self, summary_id, confirm_boundary=False, feedback=None, intents=None, suggestions=None,
-             allow_suggestions=False, control_turn="current", amend=False):
+             allow_suggestions=False, control_turn="current", amend=False, narrative=None):
         self.store.recover()
         row = self.store.get(summary_id)
         if row["status"] == "saved" and not amend:
-            if any(v is not None for v in (feedback, intents, suggestions)):
+            if any(v is not None for v in (feedback, intents, suggestions, narrative)):
                 raise ValueError("Use amend to change a saved summary.")
             snapshot = self.source(row) if control_turn not in (None, "none") else None
             self.store.mark_controls(row, self.control(snapshot, control_turn))
@@ -174,6 +176,18 @@ class SummaryService:
             raise ValueError("Review the proposed range and pass --confirm-boundary before saving.")
         record, snapshot = self.refresh_record(row)
         record = apply_feedback(record, feedback, intents, suggestions, allow_suggestions)
+        if narrative is not None:
+            fields = {"objective", "requirements", "work_summary", "outputs", "unresolved"}
+            if not isinstance(narrative, dict) or set(narrative)-fields:
+                raise ValueError("Narrative supports objective, requirements, work_summary, outputs and unresolved only.")
+            for key, value in narrative.items():
+                if key in {"objective", "work_summary"}:
+                    valid = isinstance(value, str)
+                else:
+                    valid = isinstance(value, list) and all(isinstance(v, str) for v in value)
+                if not valid:
+                    raise ValueError("Narrative text/list fields have invalid types.")
+            record["nature"].setdefault("description", {}).update(copy.deepcopy(narrative), source="agent_summary")
         record["task"]["boundary_reviewed"] = True
         record["capture"]["state"] = "final"
         record["revision"] = row["record"]["revision"]+1
@@ -257,6 +271,7 @@ def main(argv=None, default_output=None):
             item.add_argument("--feedback", type=Path)
             item.add_argument("--intents", type=Path)
             item.add_argument("--suggestions", type=Path)
+            item.add_argument("--narrative", type=Path, help="Local task account written by the active agent; never included in redacted sharing.")
             item.add_argument("--allow-context-suggestions", action="store_true")
         if name in {"save", "amend", "preview-share", "export", "mark-control"}:
             item.add_argument("--control-turn", default="current", help="Current skill dialogue turn; use none only for offline operation.")
@@ -281,7 +296,7 @@ def main(argv=None, default_output=None):
                                          args.invocation_turn, args.summary_id, args.boundary_source)
             elif args.command in {"save", "amend"}:
                 result = service.save(args.summary_id, args.confirm_boundary, read_json(args.feedback), read_json(args.intents),
-                                      read_json(args.suggestions), args.allow_context_suggestions, args.control_turn, args.command == "amend")
+                                      read_json(args.suggestions), args.allow_context_suggestions, args.control_turn, args.command == "amend", read_json(args.narrative))
             elif args.command == "show":
                 result = service.envelope(service.store.get(args.summary_id))
             elif args.command in {"preview-share", "export"}:

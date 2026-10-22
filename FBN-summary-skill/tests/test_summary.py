@@ -263,7 +263,7 @@ class SummaryTests(unittest.TestCase):
         self.assertFalse(result["uploaded"])
         self.assertEqual(Path(result["export_path"]).stat().st_mode & 0o777, 0o600)
 
-    def test_source_free_form_values_cannot_leak_into_summary(self):
+    def test_private_content_is_local_and_configuration_labels_remain_allowlisted(self):
         rows = self.records()
         rows[0]["payload"].update(originator="PRIVATE_SENTINEL", model_provider="https://PRIVATE_SENTINEL", cli_version="PRIVATE_SENTINEL")
         for row in rows:
@@ -271,8 +271,13 @@ class SummaryTests(unittest.TestCase):
                 row["payload"].update(model="gpt-6-private-company-sentinel", effort="PRIVATE_SENTINEL", approval_policy="PRIVATE_SENTINEL")
         self.write(rows)
         record = self.saved()["summary"]
-        for private in ("PRIVATE_SENTINEL", "gpt-6-private-company-sentinel", "EXAMPLE_PRIVATE_TASK_TEXT", "EXAMPLE_PRIVATE_ARGUMENT", "PRIVATE_ROOT"):
+        for private in ("PRIVATE_SENTINEL", "gpt-6-private-company-sentinel", "PRIVATE_ROOT"):
             self.assertNotIn(private, canonical(record))
+        self.assertIn("EXAMPLE_PRIVATE_TASK_TEXT", canonical(record["conversation"]))
+        self.assertIn("EXAMPLE_PRIVATE_ARGUMENT", canonical(record["conversation"]))
+        shared = canonical(share_projection(record))
+        for private in ("EXAMPLE_PRIVATE_TASK_TEXT", "EXAMPLE_PRIVATE_ARGUMENT", "PRIVATE_ROOT", "conversation", "description"):
+            self.assertNotIn(private, shared)
 
     def test_offline_export_of_saved_summary_does_not_need_source_logs(self):
         saved = self.saved()

@@ -1,0 +1,7 @@
+{"type":"session_meta","timestamp":"2026-10-22T10:00:00+08:00","payload":{"id":"fictional-batch-interrupted","originator":"codex_cli_rs","cli_version":"0.162.0","model_provider":"openai"}}
+{"type":"event_msg","timestamp":"2026-10-22T10:00:00+08:00","payload":{"type":"task_started","turn_id":"analysis"}}
+{"type":"turn_context","timestamp":"2026-10-22T10:00:00+08:00","payload":{"turn_id":"analysis","model":"gpt-6.1-sol","effort":"high"}}
+{"type":"response_item","timestamp":"2026-10-22T10:00:00+08:00","payload":{"type":"message","role":"user","content":"Compare the fictional experiment options."}}
+{"type":"response_item","timestamp":"2026-10-22T10:01:00+08:00","payload":{"type":"message","role":"assistant","phase":"commentary","content":"The comparison is in progress; no final conclusion was recorded."}}
+{"type":"token_usage_record","timestamp":"2026-10-22T10:01:00+08:00","payload":{"thread_id":"fictional-batch-interrupted","turn_id":"analysis","response_id":"analysis-request","usage":{"input_tokens":45,"output_tokens":15,"total_tokens":60}}}
+{"type":"event_msg","timestamp":"2026-10-22T10:01:00+08:00","payload":{"type":"turn_aborted","turn_id":"analysis"}}
