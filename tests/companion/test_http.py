@@ -1,0 +1,90 @@
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from fbn.companion.engine import Engine
+from fbn.companion.server import make_server
+
+
+class HTTPTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.engine=Engine(Path(self.tmp.name)/"local",Path(self.tmp.name)/"none",Path(self.tmp.name)/"no-helper")
+        self.server=make_server(self.engine,port=0)
+        self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
+        self.url=f"http://127.0.0.1:{self.server.server_port}"
+
+    def tearDown(self):
+        self.server.shutdown();self.server.server_close();self.thread.join();self.tmp.cleanup()
+
+    def request(self,path,body=None,method="POST",headers=None):
+        args={"headers":headers or {}}
+        if body is not None:
+            args.update(data=json.dumps(body).encode(),method=method)
+            args["headers"]={"Content-Type":"application/json",**args["headers"]}
+        with urlopen(Request(self.url+path,**args)) as response:
+            return response.status,json.loads(response.read())
+
+    def test_browser_data_write_reload_and_export_contract(self):
+        code,data=self.request("/api/data?mode=synthetic")
+        self.assertEqual(code,200);self.assertEqual(len(data["sessions"]),6)
+        task=data["tasks"][0]
+        self.request(f'/api/tasks/{task["id"]}/feedback',{"mode":"synthetic","category":"coding","outcome":"accepted","corrections":0},method="PUT")
+        _,saved=self.request("/api/data?mode=synthetic")
+        self.assertEqual(saved["tasks"][0]["feedback"]["outcome"],"accepted")
+        _,export=self.request("/api/export?mode=synthetic")
+        self.assertEqual(export["mode"],"synthetic")
+        self.assertNotIn("project",json.dumps(export))
+        self.assertNotIn("events",json.dumps(export))
+
+    def test_cross_origin_and_private_file_access_rejected(self):
+        with self.assertRaises(HTTPError) as err:
+            self.request("/api/split",{},headers={"Origin":"https://example.org"})
+        self.assertEqual(err.exception.code,403)
+        with self.assertRaises(HTTPError) as err:
+            self.request("/../data/local/fbn.sqlite3")
+        self.assertEqual(err.exception.code,404)
+
+    def test_invalid_date_and_feedback_return_explained_errors(self):
+        with self.assertRaises(HTTPError) as err:
+            self.request("/api/refresh",{"start":"not-a-date"})
+        self.assertEqual(err.exception.code,400)
+        with self.assertRaises(HTTPError) as err:
+            self.request("/api/tasks/missing/feedback",{},method="PUT")
+        self.assertEqual(err.exception.code,400)
+
+    def test_observatory_http_reads_feedback_from_tracking_and_writes_back(self):
+        _,tracking=self.request("/api/data?mode=synthetic")
+        task=tracking["tasks"][0]
+        self.request(f'/api/tasks/{task["id"]}/feedback',{"mode":"synthetic","category":"research",
+                     "outcome":"accepted","corrections":1,"experience_score":8},method="PUT")
+        _,dashboard=self.request("/api/observatory?mode=synthetic")
+        row=next(t for t in dashboard["tasks"] if t["id"]==task["id"])
+        self.assertEqual(row["feedback"]["experience_score"],8)
+        self.assertEqual(row["feedback"]["outcome"],"accepted")
+        self.request(f'/api/tasks/{task["id"]}/feedback',dict(row["feedback"],mode="synthetic",experience_score=9),method="PUT")
+        _,reloaded=self.request("/api/data?mode=synthetic")
+        self.assertEqual(reloaded["tasks"][0]["feedback"]["experience_score"],9)
+        self.assertEqual(reloaded["tasks"][0]["feedback"]["category"],"research")
+        _,actual=self.request("/api/observatory")
+        self.assertEqual(actual["tasks"],[])
+
+    def test_both_modes_and_all_six_dashboard_pages_are_served(self):
+        for path in ("/","/workflow.html","/plugin.html","/observatory/index.html","/observatory/01-task-atlas.html",
+                     "/observatory/02-interaction-lens.html","/observatory/03-value-frontier.html",
+                     "/observatory/04-comparison-lab.html","/observatory/05-plugin-companion.html",
+                     "/observatory/06-community-experience.html"):
+            with urlopen(self.url+path) as response:
+                self.assertEqual(response.status,200)
+                self.assertIn(b'/modes.js',response.read())
+        for path in ("/modes.js","/modes.css","/workflow.css","/plugin.js","/plugin.css","/observatory/assets/dashboard.js","/observatory/assets/personal.js","/observatory/assets/community.js","/observatory/assets/app.js","/observatory/assets/previews.js"):
+            with urlopen(self.url+path) as response:
+                self.assertEqual(response.status,200)
+
+
+if __name__=="__main__":
+    unittest.main()

@@ -24,3 +24,4 @@ specification/
 # Generated hosted build and Vercel checkout metadata
 public/
 .vercel/
+FBN-summary-skill/dist/

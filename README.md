@@ -1,159 +1,195 @@
-# FBN demo
+# FBN task analytics workspace
 
 ## Glossary
 
-- Skill: reusable agent instructions and supporting tools loaded into the current conversation.
-- Task fingerprint: configuration and usage evidence for one user objective, retained separately.
-- Session: one saved Codex conversation, potentially containing multiple tasks.
-- Batch processing: one command processing multiple selected session files.
-- Deeplink: a `codex://threads/<thread-id>` link identifying one Codex conversation.
-- CSV: a text table with comma-separated columns, used alongside JSON for lists of thread links.
-- Incremental checkpoint: private state used to skip unchanged sources and revise changed summaries.
+- FBN: FLock Benchmark Network, the initiative explored by this prototype. The repository is named `FBN-demo`.
+- Codex: the agent environment supplying saved conversation records. CodexBar is a separate application supplying account usage and aggregate estimated cost.
+- Task / session / turn: one user objective / one conversation that may contain several objectives / one cycle of agent work.
+- Configuration fingerprint / usage footprint: the reported setup / its recorded interactions, resources and outcomes. These remain separate.
+- Companion: the local collection service and usage-enrichment interface. Observatory: the dashboard with six task/model exploration views.
+- Skill: reusable agent instructions and supporting tools. This repository's portable skill is `fbn-task-summary`.
+- Conceptual preview: the intended interface using illustrative data. Hosted demo: the fictional version served on Vercel, the hosting platform.
+- Reviewed feedback: explicit answers about outcome, corrections, experience or willingness to reuse; separate from automatic suggestions.
+- JSON / JSONL / CSV: structured text records / one JSON record per line / a comma-separated text table.
+- Schema: a record's named format and field rules. API: the web interface used by the browser. CLI: a command-line interface.
+- CI: continuous integration, automated checks for repository changes. URL: a web address.
+- SQLite: the local database format. Checkpoint: saved processing state used for safe reruns and recovery.
+- Deeplink: a `codex://threads/<thread-id>` link identifying a conversation; batch processing resolves it against local files.
+- Generated runtime: a copy built from maintained source code for use outside this repository. ZIP: its portable archive format.
 
-- Hosted demo: the deployed website using fictional sessions, with each visitor's edits saved in their browser.
-- Vercel: the hosting service for the public demo.
-- Production URL: a stable project address that stays the same across deployments.
+## What this repository contains
 
-- Conceptual preview: the full intended interface and interactions, demonstrated with illustrative data even when capture is unavailable.
+One workspace connects **capture → review → understand**. It currently has three working entry points sharing Python code, with different data and storage boundaries:
 
-- FBN: FLock Benchmark Network, the initiative this prototype explores.
-- Codex: the agent environment whose local usage is captured here.
-- CodexBar: the open-source application that collects AI account usage and local token-cost history.
-- Companion: a local collector and browser interface alongside Codex.
-- Observatory: the model-quality dashboard incorporating the six earlier FBN concepts.
-- Product mode: either usage tracking and enrichment, or the model dashboard; data source is a separate choice.
-- Product tab: one of the four numbered sections, from overall workflow (00) to FBN dashboard (03).
-- Experience score: an optional 1–10 task rating, separate from outcome and willingness to reuse.
-- Capability map: an inventory showing which dashboard inputs exist and which require feedback or further work.
-- Proof of concept: a small working demonstration used to learn whether an approach is useful.
-- SQLite: the local database format used to persist records and feedback.
-- JSON: structured text data used by the local interface and export.
-- CLI: the command-line executable and options used to start or import data.
-- Native request record: a Codex token-usage entry with a request identity.
-- Token: a unit of model input or output processing.
-- Git: the source version tracking tool used by this repository.
-- ZIP: a file format that packages multiple files into one archive.
+| Entry point | Use it for | Current behavior |
+|---|---|---|
+| [Local companion](fbn/__main__.py) | Collect usage, review tasks and explore saved feedback | Metadata-only capture into local SQLite; four connected interface tabs and six Observatory views |
+| [Portable summary skill](skills/fbn-task-summary/README.md) | Record one finished task, or process selected saved sessions offline | Detailed private conversation records, reported configuration and usage; independent summary checkpoints |
+| [Hosted demonstration](https://fbn-demo.vercel.app) | Explore the interface with fictional records | The same web assets, browser-saved fictional edits and a temporary calculation database per request |
 
-## Purpose
+The newest work is the **summary skill and offline batch workflow**. The companion and hosted site remain working demonstrations. A summary file does **not yet feed the dashboard**: its saved-data views still use the companion database. The “plugin component” tab is a capability map; it is not an installed native Codex plugin.
 
-The current follow-up is the implemented [FBN task-summary skill](FBN-summary-skill/README.md), saved in `FBN-summary-skill/`. Version 0.2.0 captures detailed task conversation by default, alongside reported setup and usage: prompts, visible replies, reaction links, attachment references and recorded tool details. Simple rules remove recognized injected context, classify messages and suggest intent. The summary skill's own invocation/review/sharing dialogue is excluded by default. The active agent writes a task account from that captured work; optional outcome/experience feedback stays separate. Detailed records stay private locally; redacted file export omits their content. Receiving uploads and interpreting submitted summaries are future work. The [follow-up plan](docs/2026-10-19-fbn-task-fingerprint-skill-build-plan.md) records the earlier design and evidence limits.
+Repository: [FLock-io/FBN-demo](https://github.com/FLock-io/FBN-demo), branch `main`. This overview was checked against source and local tests on **22 October 2026**; the recorded hosted address is not evidence that the latest source has been deployed.
 
-The skill also supports [offline session batch processing](FBN-summary-skill/README.md#offline-whole-session-batch-processing): `python3 FBN-summary-skill/scripts/fbn_batch_summary.py --input threads.csv --output-dir /path/to/private/summaries`. CSV or JSON lists of Codex thread deeplinks are the preferred input; lookup uses local saved and archived sessions. Explicit directory mode remains available with `--sessions-dir`. It saves detailed private JSON per session with explicit multiple-task scope and updates changed sources using a separate checkpoint. Acceptance remains unknown; the account uses local recorded extracts and rules without model calls.
+## Latest work and current progress
 
-One local FBN demo connects capture, task enrichment, and model-quality exploration through four ordered tabs:
+Recent feature commits added detailed conversation capture and offline session summaries. The 22 October reorganization separates maintained Python, web screens, portable skill packaging, grouped tests and historical documentation; earlier commands and browser routes retain compatibility wrappers. The summary skill is version **0.2.0**; the shared parser identifies itself as **fbn-local-5**.
 
-- **00 - Overall workflow** at `/workflow.html`: a three-step chart connecting plugin capture → usage enrichment → FBN dashboard.
-- **01 - FBN - plugin component** at `/plugin.html`: an interactive capability map of current capture, Usage enrichment, and further integrations required by the dashboard.
-- **02 Usage enrichment** at `/`: CodexBar and Codex session capture, task review, category, difficulty, outcome, corrections, reuse preference, and optional experience score.
-- **03 FBN dashboard** at `/observatory/index.html`: FLock Observatory overview plus Task Atlas, Interaction Lens, Value Frontier, Comparison Lab, Enrichment Companion, and Community Experience.
+| Area | Implemented | Remaining boundary |
+|---|---|---|
+| Source collection | Saved and archived Codex records; native-request deduplication; legacy counter differences; partial-record handling; last-good source snapshots | Source-format coverage is partial. No other agent environment adapter or complete retry/delegation history |
+| Local enrichment | Category, difficulty, outcome, corrections, reuse, switch reason and 1–10 experience; task splits/links and reviewed follow-up labels | No acceptance event history, repair minutes or later-defect tracking |
+| Single-task summaries | Exact chat selection, frozen work range, control-dialogue exclusion, detailed conversation, task narrative, optional feedback, recoverable save and reviewed redacted export | One task in one chat; no dashboard ingestion or receiving service |
+| Offline batch summaries | CSV/JSON thread lists or explicit directories; local lookup; stable identities/revisions; unchanged skips; failed-write recovery and source failure isolation | One session may contain multiple tasks. No task segmentation, generative batch account or batch feedback-input flow |
+| Conversation interpretation | Visible replies, substantive requests, reaction links, attachment references and recorded tool details; simple classification rules | Rules can miss unfamiliar injected context or misclassify mixed work/control turns. Suggestions are not reviewed feedback |
+| Observatory | Six complete concept views, plus actual and fictional saved-enrichment views sharing companion feedback | Personal observations are one participant's evidence. Summary-file import and community aggregation are absent |
+| Hosted demo | Fictional fixtures, browser-local saved edits, isolated request calculation and static-asset build | No personal capture, shared collection service or summary upload |
+| Packaging | Portable runtime copied from maintained modules, checksum manifest and distributable ZIP | Automated checks are configured; hosted workflow execution is not yet confirmed. `--check` verifies generated runtime, manifest and complete archive contents |
 
-The dashboard opens the full conceptual preview by default, with illustrative data supporting every original feature. Its optional saved-data views read the same enrichment as tab 02. Feedback, reviewed boundaries, cross-chat links, correction labels, ratings, and collector offsets persist in local SQLite storage. Native plugin packaging remains a later extension.
+## What to implement next
 
-Private GitHub repository: [FLock-io/FBN-demo](https://github.com/FLock-io/FBN-demo), using branch `main`. Private usage data, feedback, databases and local screenshots are excluded through `.gitignore`.
+These are recommendations from the repository walkthrough, not an approved expansion of product scope.
 
-## Start here
+1. **Connect saved summaries to local review and the dashboard.** Add an explicit local importer with schema validation, stable revision handling and visible source coverage. Start with a read-only summary list/detail view. Keep whole-session records separate from reviewed tasks, and prevent imported usage from being added again to the companion's capture of the same work.
+2. **Make record contracts explicit before that connection.** Define and test the supported task/session formats, private versus shareable projections, unknown values and revision conflicts. Existing task validation checks required groups and basic identity/serialization; it is not a complete external-input validator. Add a batch preview/export command only if session sharing is needed; today batch redaction is a Python function, not a CLI export workflow.
+3. **Use the consolidated structure and repeatable checks.** The organization below is implemented, with command/URL compatibility and one complete check command. The privacy scanner examines tracked files; review and stage new publication files before scanning them.
+4. **Align interface language with the latest workflow.** Explain task versus session scope, expose summary capture/import status in the capability map, and use consistent labels for actual data, saved fictional data and the full conceptual preview.
+5. **Add broader evidence only when its source exists.** Full configuration snapshots, attempt/retry links, attributable task prices, human active time, acceptance timestamps and other agent environments need additional capture. Receiving uploads, multi-user aggregation and independent proof of the served model remain later work.
 
-- [PLAN.md](PLAN.md): captured intent, first-build scope, implementation slices, data rules, and completion walkthrough.
-- [AGENTS.md](AGENTS.md): rapid development and repository maintenance instructions.
-- [GOAL_STATE.md](GOAL_STATE.md): short task board, current evidence, and exact next action.
-- [docs/SOURCE_NOTES.md](docs/SOURCE_NOTES.md): checked local capabilities and source links.
+The [architecture](docs/architecture.md) describes current owners and contracts. The [original proposal](docs/REPOSITORY_STRUCTURE.md) retains the migration rationale and functional backlog.
 
-All commands below run from the root of your repository clone.
+## Run the current workflows
 
-## Run
+Run these commands from the repository root. Python **3.9+** and its standard library are sufficient; no runtime package installation is required. The companion uses macOS/Unix file locking and defaults to the macOS CodexBar application; the standalone summary helpers do not require CodexBar.
 
-Python 3.9 or later is sufficient; the application uses the standard library and needs no package installation. From the root of a repository clone, run:
+### Local companion
 
 ```bash
 python3 run.py
 ```
 
-Open [the overall workflow](http://127.0.0.1:8775/workflow.html), [usage enrichment](http://127.0.0.1:8775), or [the FBN dashboard](http://127.0.0.1:8775/observatory/index.html). The four top tabs appear in 00–03 order on every page. Startup imports the last seven days and refreshes every 60 seconds. The first source capture runs in the background; last-good data appears immediately on later starts. Stop with Ctrl+C. Choose another local port with `--port 8777` if needed.
+Open [usage enrichment](http://127.0.0.1:8775), [the workflow](http://127.0.0.1:8775/workflow.html), or [the dashboard](http://127.0.0.1:8775/observatory/index.html). Startup imports seven days, then refreshes every 60 seconds. Personal service access is restricted to `127.0.0.1`. Stop with Ctrl+C; use `--port 8777` for another port or `--help` for source settings.
 
-From the repository directory, the equivalent command is `python3 -m collector serve`. A one-shot import is `python3 -m collector import --days 7`. The helper defaults to `/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI`; no system installation or symlink is needed. Optional local CLI settings are listed by `python3 run.py --help`.
+Current package commands: `python3 -m fbn serve` and `python3 -m fbn import --days 7` for a one-shot import. The default CodexBar helper is `/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI`.
 
-## Use
+Select a session, review its turns, and optionally save task feedback. Split or link work when objectives cross boundaries. **Review / enrich** from a saved-data dashboard returns to the matching task. Refreshing sources retains feedback; unavailable sources retain their last-good data. The companion stores event metadata, not conversation text or tool arguments.
 
-1. Select **Actual personal usage**, dates, and a project. **Apply window** imports the selected period. Account quota and CodexBar's rolling cost report keep their own scope and timestamps.
-2. In **Companion**, select a session to inspect turn-level reported model/effort, tokens, permissions, system state, and observed tool-call counts. Older chats can appear when they had activity during the chosen period.
-3. Optionally label category, difficulty, outcome, corrections, reuse preference, switch reason, and overall experience (1–10). Leave unknown answers blank or unknown. Save survives reload and restart.
-4. Split at a later turn to separate objectives. Link a segment to an existing task to connect work across chats. Linked task feedback is shared with the selected target; unlink restores the segment's own saved feedback. Removing a boundary keeps its previous feedback stored for a future split.
-5. **Task Atlas** shows category/configuration groups, known-outcome coverage, confirmed low-repair acceptance, correction counts, and reuse feedback. Mixed configurations stay separate. A linked task retains its captured members when a project is filtered.
-6. **Interaction Lens** filters observed events. Review a follow-up as correction, clarification, new requirement, exploration, or unknown. Text and tool arguments are not shown or stored by the collector.
-7. **Refresh sources** catches new complete records without replacing feedback. Expand source health to inspect stale/unavailable data, capture times, and token comparison. A failed source preserves its last-good snapshot while healthy sources continue.
-8. **Export summary** downloads an allowlisted JSON summary excluding identities, paths, conversation text, and tool arguments. **Synthetic demonstration** shows visibly fictional examples with separate feedback, suitable for a demonstration without personal records.
+### Single-task summary
 
-## Switch to the model dashboard
+Invoke the saved skill directly in an agent conversation:
 
-The top **03 FBN dashboard** link opens the complete conceptual preview by default. All six original concept pages and their interactions remain available, regardless of whether captured data exists. The Community Experience preview includes score bubbles, the full model-by-effort matrix, rating distributions, time/category filters, task outcome and correction/reuse metrics, and the complete rating form.
+> Use the skill at `skills/fbn-task-summary/SKILL.md` to summarise the task I just finished. Save locally; I can skip satisfaction feedback.
 
-The **Dashboard view** selector offers:
+The skill reviews the work boundary, writes a task account and saves optional feedback separately. See the [fictional prepare → save → preview → export example](skills/fbn-task-summary/README.md#try-the-complete-flow-with-fictional-records) for command-line use. This does not install a global skill or start a background observer.
 
-| View | What it shows |
+### Offline session batch
+
+Try the complete workflow using the supplied fictional thread list:
+
+```bash
+python3 skills/fbn-task-summary/scripts/fbn_batch_summary.py \
+  --input skills/fbn-task-summary/examples/threads.csv \
+  --sessions-dir skills/fbn-task-summary/examples/batch-sessions \
+  --output-dir data/local/batch-summary-example
+```
+
+The first run creates two session summaries, with **150** and **60** tokens; the second session retains its interrupted status. An unchanged rerun skips both without increasing usage. For personal work, supply your private CSV/JSON list and omit `--sessions-dir` to search locally saved/archived Codex records. Links do not download cloud chats. Active/incomplete sessions are deferred; feedback remains unknown. Keep output and redirected run reports private. See the [batch guide](skills/fbn-task-summary/README.md#offline-whole-session-batch-processing).
+
+## Interface and data sources
+
+The four tabs are one application flow, not separate demo generations:
+
+| Tab | Route | Responsibility |
+|---|---|---|
+| 00 Overall workflow | `/workflow.html` | Explain capture → enrichment → dashboard |
+| 01 FBN plugin component | `/plugin.html` | Map supported, reviewed and proposed signals to dashboard needs |
+| 02 Usage enrichment | `/` | Inspect captured sessions and review task boundaries/feedback |
+| 03 FBN dashboard | `/observatory/index.html` | Overview, Task Atlas, Interaction Lens, Value Frontier, Comparison Lab, Enrichment Companion and Community Experience |
+
+The two sets of existing query values describe different choices:
+
+| User-facing choice | Companion value | Dashboard value | Feedback storage |
+|---|---|---|---|
+| Actual personal usage | `mode=actual` | `source=personal` | Local companion database |
+| Saved fictional enrichment | `mode=synthetic` | `source=enriched` | Local database; browser storage in the hosted build |
+| Full conceptual preview, the dashboard default | No captured dataset required | `source=demo`; legacy `source=community` is an alias | Page memory only |
+
+The hosted build offers fictional data only. A missing personal dataset is never silently replaced by fictional evidence. All six concept pages remain available in preview mode independently of source coverage.
+
+## Current repository map
+
+| Location | Responsibility |
 |---|---|
-| Conceptual preview · full features | The full original concepts using illustrative cohorts; entered feedback is page-only |
-| My enriched usage · saved data | Actual locally captured tasks and saved feedback; one participant |
-| Saved enrichment demo · fictional | Fictional captured sessions using the persistent task-feedback pipeline |
+| [`fbn/capture/sources.py`](fbn/capture/sources.py), [`fbn/capture/conversation.py`](fbn/capture/conversation.py) | Shared metadata parsing and separate detailed-conversation extraction |
+| [`fbn/companion/engine.py`](fbn/companion/engine.py), [`fbn/feedback.py`](fbn/feedback.py) | Companion persistence, task boundaries, reviewed feedback and descriptive metrics |
+| [`fbn/summaries/task.py`](fbn/summaries/task.py), [`fbn/summaries/cli.py`](fbn/summaries/cli.py), [`fbn/summaries/state.py`](fbn/summaries/state.py), [`fbn/summaries/batch.py`](fbn/summaries/batch.py) | Task/session records, commands, recovery and private checkpoints |
+| [`fbn/companion/server.py`](fbn/companion/server.py), [`fbn/companion/dashboard.py`](fbn/companion/dashboard.py) | Local web routes and dashboard projection |
+| [`web/`](web/) | Shared tabs, enrichment interface and incorporated Observatory concepts; `hosted.js` adapts the hosted build |
+| [`api/demo.py`](api/demo.py), [`scripts/build_hosted.py`](scripts/build_hosted.py), [`vercel.json`](vercel.json) | Fictional hosted calculation, browser build and deployment configuration |
+| [`skills/fbn-task-summary/`](skills/fbn-task-summary/) | Portable instructions, reference and fictional examples; `scripts/fbn/` is generated from `fbn/` |
+| [`tests/`](tests/), [`data/fixtures/`](data/fixtures/) | Companion/hosted/privacy/loader checks and fictional companion input |
+| `data/local/`, `output/local/` | Ignored private state and verification artifacts; never source fixtures |
+| [`docs/`](docs/), [`docs/history/PLAN.md`](docs/history/PLAN.md), [`GOAL_STATE.md`](GOAL_STATE.md) | Evidence/design history, original implementation plan and current checkpoint |
 
-`source=demo` opens the full preview; old `source=community` links are aliases. `source=personal` and `source=enriched` explicitly select saved actual and fictional enrichment. Missing collected values do not restrict the conceptual preview. Preview fixtures use illustrative time periods; global capture date controls apply only to saved-data views.
+## Repository organization
 
-The six pages are served from `app/observatory/`; `../conceptual-design/` remains unchanged. Saved-data category, outcome, correction, and rating feedback flows from tab 02 into the model views; **Review / enrich** returns to the correct task. All four top tabs retain source/date context. **Apply / refresh**, reopening a saved-data dashboard, or switching pages reads current enrichment.
+The proposal is now applied. Source directories describe responsibilities; browser addresses remain unchanged.
 
+```text
+FBN-demo/
+├── fbn/                       # Maintained Python: capture/, summaries/, companion/
+├── web/                       # shared/, workflow/, capabilities/, enrichment/,
+│                              # observatory/, adapters/
+├── skills/fbn-task-summary/   # Instructions, examples and generated portable runtime
+├── api/demo.py                # Thin fictional-hosting entry point
+├── tests/                     # capture/, summaries/, companion/, hosted/, privacy/
+├── scripts/                   # Build, distribution and complete verification
+├── docs/                      # architecture.md, guides/, dated history/
+├── data/fixtures/             # Fictional inputs; data/local/ stays ignored
+├── dist/fbn-task-summary.zip  # Reproducible portable archive
+├── collector/                 # Earlier Python command/import aliases
+├── FBN-summary-skill/         # Earlier skill path and command forwarding
+└── README.md, AGENTS.md, GOAL_STATE.md, run.py, vercel.json
+```
 
-## Trace the plugin's evidence
+Edit `fbn/` and `web/` for implementation. `skills/fbn-task-summary/scripts/fbn/` and its `fbn_capture/` aliases are generated. The old `collector/` and `FBN-summary-skill/` paths contain only small forwarding files; new documentation uses current paths. [Architecture](docs/architecture.md) explains dependencies, stable browser routes and separate record scopes. [Maintenance](docs/guides/maintenance.md) covers builds, checks and releases.
 
-Tab **01** groups signals into current automatic capture, user enrichment, and further integrations. Choose any of the six dashboard views to see its required inputs; open an item for field names, scope and limits. The page distinguishes working enrichment from proposed additions such as acceptance time, repair minutes and later-defect follow-up. It also separates wiring existing CodexBar project breakdowns from creating new app/harness capture.
+## Verification
 
-The connected-source section reads actual collector health without exposing usage values or conversation content. It is separate from the dashboard's selected personal or fictional dataset. Source support is not a claim of complete coverage for every record. The optional indicator table records the earlier quality-measure proposals; it does not publish live benchmark scores or enable the planned capture.
+All Python tests now live under `tests/` and are included in standard recursive discovery. Run the complete local verification, including dashboard-loader checks, browser JavaScript syntax, generated-runtime/archive validation and tracked-file privacy:
 
-## What the numbers mean
+```bash
+python3 scripts/check.py
+```
 
-CodexBar provides aggregate token and estimated-cost history. Its installed JSON payload exposes daily/model/project data but no individual session rows, so the direct log adapter supplies session-level detail. These are two views of the same usage and are never added together. Estimated cost is a list-price equivalent; some model usage may be unpriced. Session/task costs remain unavailable rather than receiving proportional allocations.
-
-Native request records are deduplicated; legacy cumulative counters are differenced. Missing records, counter resets, and conflicts remain coverage notes. Current-day and active-session data is incomplete. Independent source snapshots can temporarily differ while work continues; the CodexBar bucket timezone is not exposed in this payload.
-
-System completion is not acceptance. Task outcomes remain unknown until feedback is entered. Automated-review usage stays visible in captured token totals and is excluded from user-task quality metrics by default. Tool names are observed top-level calls; nested operations and the complete enabled plugin/skill inventory are not inferred from arguments. Human active time, manual repair time, and served-model attestation are unavailable.
-
-## Local storage and verification
-
-Private state lives under ignored `data/local/`: database, local identifiers, file offsets, and source snapshots. The server binds to `127.0.0.1`; browser requests cannot select arbitrary source files. The original gallery in `../conceptual-design/` remains unchanged.
-
-Run focused checks from this repository:
+Or run individual checks:
 
 ```bash
 python3 -m unittest discover -s tests -v
-node --test tests/dashboard_preview.test.cjs
-node --check app/app.js
-node --check app/plugin.js
-node --check app/observatory/assets/dashboard.js
-node --check app/observatory/assets/personal.js
+node --test tests/companion/dashboard_preview.test.cjs
+python3 scripts/build_skill.py --check
+python3 scripts/check_repository_privacy.py
 ```
 
-The HTTP checks use temporary loopback ports. [Verification notes](docs/VERIFICATION.md) describe the checked real-data and browser flows. Personal verification outputs and screenshots belong in ignored `output/local/`.
+The local web-server tests need permission to bind temporary loopback ports. Python runtime needs no third-party packages; development checks also need Node.js. The repository CI workflow runs the same complete command on Python 3.9 and 3.12. Local success does not confirm a hosted CI run or production deployment. Dated results are in [GOAL_STATE.md](GOAL_STATE.md).
 
-## Repository privacy check
+When maintained summary code or packaged guides change, run `python3 scripts/build_skill.py`. It synchronizes the portable runtime and writes `dist/fbn-task-summary.zip`. `--check` verifies actual archive members and content, including stale/extra members. Do not hand-edit generated runtime files.
 
-Before publishing, run `python3 scripts/check_repository_privacy.py`. It checks tracked working files and embedded ZIP contents for personal home paths, email addresses, private hosting and conversation identifiers, common credential formats, and private configuration/state files. Findings show locations and categories without printing matched values. Review any flagged binary manually; pattern checks cannot establish that arbitrary content is safe to share.
+## Data meaning, storage and hosting
 
-Private source specifications and local installers belong in ignored `specification/` or `data/local/`. Keep published instructions relative to the repository, and rebuild the skill archive after editing its guide. This check covers current working files; historical Git commits require a separate review and history rewrite to remove earlier disclosures.
+- The companion exports `fbn-summary-1`; the single-task helper saves `fbn-task-summary-1`; batch output is `fbn-session-summary-1`. These formats have different scope and are not interchangeable imports. See [record formats and limits](skills/fbn-task-summary/references/record-and-limits.md).
+- Detailed summary files can contain prompts, replies and tool details. Private single-task and batch checkpoints are separate (`.fbn-state.sqlite3` and `.fbn-batch-state.sqlite3`); neither is the companion's `fbn.sqlite3`. Task export writes only the reviewed allowlist. Batch processing saves private records and has no export/upload command.
+- Native usage and CodexBar totals are views of overlapping activity; never add them together. Aggregate estimated cost is not an attributable task price. Unknown outcomes, missing resources and incomplete active periods remain explicit. Completion is not user acceptance; follow-ups are not automatically corrections.
+- The privacy scanner covers tracked working files and embedded archives, not arbitrary untracked files or historical commits; stage intended new files before the final publication check. Private source specifications belong in ignored `specification/` or `data/local/`. Keep personal source records out of fixtures and releases.
+- The recorded hosted preview is [fbn-demo.vercel.app](https://fbn-demo.vercel.app). `scripts/build_hosted.py` copies browser assets to ignored `public/` and injects the fictional adapter. `api/demo.py` rebuilds each visitor's fictional state in temporary storage; it does not collect personal sessions. `.vercelignore` controls upload exclusions separately from `.gitignore`.
+- The repository documents manual deployment, rather than automatic deployment on push. For an authorized release, build with `python3 scripts/build_hosted.py`, run the hosted tests, inspect the linked project with `vercel project inspect --non-interactive`, then use `vercel deploy --prod --yes`. Link the authorized team/project first if the clone is not linked.
 
-## Hosted deployment
+## Documentation guide
 
-Production: [fbn-demo.vercel.app](https://fbn-demo.vercel.app). Start at the [overall workflow](https://fbn-demo.vercel.app/workflow.html) or the [dashboard overview](https://fbn-demo.vercel.app/observatory/index.html). This production domain stays the same on future deployments.
-
-The Vercel project is `fbn-demo`. Select your authorized team when linking your clone with `vercel link`. Hosting is explicitly authorized for this fictional demo. The local application continues to capture actual usage independently.
-
-All four tabs and all six full concept pages remain available. `scripts/build_hosted.py` copies only browser assets into ignored `public/` and injects `app/hosted.js`; it does not alter the local HTML. The hosted adapter forces fictional mode and stores enrichment, boundaries, links and reviewed labels in browser storage. Those edits accompany requests to `api/demo.py` for calculation with the existing engine, in a temporary directory discarded after each request. Visitors do not share a server database. Actual personal capture is not available on the hosted site.
-
-`.vercelignore` excludes local records, databases, environment files, output, credentials, tests, documentation and user specification files from deployment uploads. No CodexBar executable or account credentials are deployed. The complete conceptual preview does not depend on the function or on having captured data.
-
-Build/check and update the linked production project from this repository:
-
-```bash
-python3 scripts/build_hosted.py
-python3 -m unittest discover -s tests -p test_hosted.py -v
-vercel project inspect --non-interactive
-vercel deploy --prod --yes
-```
-
-Reset demo edits in the hosted banner clears this browser's fictional feedback and task edits. Original concept feedback remains page-only. Future code updates require another production deployment; Git auto-deployment is not configured by this change.
+- [GOAL_STATE.md](GOAL_STATE.md): current board, verification and next functional slice.
+- [Architecture](docs/architecture.md): implemented ownership, dependencies, record formats and packaging.
+- [Local workflows](docs/guides/usage.md) and [maintenance](docs/guides/maintenance.md): operation, compatibility, builds and fictional hosted releases.
+- [Skill guide](skills/fbn-task-summary/README.md) and [record reference](skills/fbn-task-summary/references/record-and-limits.md): task/batch commands and evidence limits.
+- [AGENTS.md](AGENTS.md): working instructions for contributors and agents.
+- [Structure rationale](docs/REPOSITORY_STRUCTURE.md): accepted proposal, migration record and remaining implementation priorities.
+- [Original plan](docs/history/PLAN.md), [verification history](docs/history/VERIFICATION.md) and [source notes](docs/history/SOURCE_NOTES.md): dated evidence; older paths and version claims describe their original observations.

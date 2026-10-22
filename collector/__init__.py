@@ -1,1 +1,1 @@
-"""Local FBN usage companion."""
+"""Compatibility imports; maintained implementation lives in fbn/."""

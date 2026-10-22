@@ -1,18 +1,20 @@
 """Build only browser assets, injecting the fictional hosted-demo adapter."""
 import shutil
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "public"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from fbn.companion.assets import public_assets
 
 
 def build():
     if OUTPUT.exists():
         shutil.rmtree(OUTPUT)
-    for source in (ROOT / "app").rglob("*"):
-        if not source.is_file() or source.suffix not in {".html", ".css", ".js", ".svg"}:
-            continue
-        target = OUTPUT / source.relative_to(ROOT / "app")
+    for url, source in public_assets():
+        target = OUTPUT / url.lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.suffix == ".html":
             text = source.read_text()

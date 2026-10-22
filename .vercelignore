@@ -21,3 +21,8 @@ AGENTS.md
 GOAL_STATE.md
 PLAN.md
 README.md
+skills/
+dist/
+collector/
+FBN-summary-skill/
+.github/
