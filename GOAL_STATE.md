@@ -56,7 +56,7 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 | Status | Task | Working evidence |
 |---|---|---|
 | Verified | One-task fingerprint skill v0.2.0 | 36 skill checks, 17 core parser checks; extracted ZIP capture/save/export; real example recovers 3 instructions, 14 replies and 2 follow-ups with unchanged resources |
-| Verified | Offline session batch processing | 25 batch tests; 61 skill checks total, 17 core and 5 privacy tests; CSV/JSON link lists, directory compatibility and extracted distribution on Python 3.9.6 |
+| Verified | Offline session batch processing | 26 batch tests; 62 skill checks total, 17 core and 5 privacy tests; CSV/JSON link lists, directory compatibility and extracted distribution on Python 3.9.6 |
 | Verified | Slice 1: actual source-to-screen | Real sessions, per-turn configurations/tokens, CodexBar quota/cost, source cards |
 | Verified | Slice 2: persistent feedback | Category/outcome/corrections/reuse, split/link/unlink, saved intent labels |
 | Verified | Slice 3: personal views | Companion, Atlas, Lens; project/category/difficulty/event filters |
@@ -72,6 +72,7 @@ Python 3.9+ and its standard library are sufficient. Startup resumes the ignored
 
 ## Completion evidence
 
+- Compatibility fix, 22 October: legacy structured permission settings are retained as unknown instead of raising an error. Private and redacted records are covered by a focused regression test; 62 skill checks and 17 core checks passed, the portable bundle was rebuilt, and the repository privacy scan found zero issues.
 - Batch extension, 22 October: `python3 FBN-summary-skill/scripts/fbn_batch_summary.py --sessions-dir FBN-summary-skill/examples/batch-sessions --output-dir data/local/batch-summary-example` creates two fictional session summaries (150 and 60 tokens; one interrupted). Their rerun is unchanged. Focused checks cover full-history revisions, failure isolation/recovery, rich capture, control exclusions, source/single-task preservation and redaction. The actual rebuilt ZIP ran from an unrelated directory with Codex environment variables removed. Bundle synchronization, skill validation and repository privacy checks passed with zero privacy findings.
 - Link-list extension, 22 October: `python3 FBN-summary-skill/scripts/fbn_batch_summary.py --input FBN-summary-skill/examples/threads.csv --sessions-dir FBN-summary-skill/examples/batch-sessions --output-dir data/local/batch-summary-links-example`. JSON arrays work too; without `--sessions-dir`, local saved and archived sessions are searched. Duplicate/invalid/missing links, selected-only recovery and extracted-bundle input forms are covered by focused checks.
 - Skill update, 22 October: 36 skill checks and 17 core parser checks passed. The extracted ZIP completed prepare/save/preview/export. Regenerated the selected real task under ignored `data/local/task-summary-v0.2-example/`: 3 substantive instructions, 14 assistant replies, 2 follow-ups and 90 typed operation records; original summary/source checksums and token totals unchanged. Skill-control dialogue is excluded; user acceptance remains unknown. The portable skill and schema guides describe the new defaults and rule limitations.
