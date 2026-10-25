@@ -65,6 +65,5 @@ Summary-reader verification (25 October): the complete checker passed 117 Python
 
 Use [the architecture](docs/architecture.md) for current paths and [the guides](docs/guides/usage.md) for operations. Local selected-file inspection is now available in tab 01. Add task/dashboard projection only after record contracts, revision handling and overlap detection are established. Preserve session scope until task boundaries are reviewed.
 
-The 25 October [analytics proposal](docs/2026-10-25-batch-session-analytics-design.md) uses exactly `data/local/batch-summary-reextracted-20261025/` as its baseline. Its field inventory preserves all 35 input fingerprints. The proposed first slice produces automatic session annotations and a gap report, with explicit user statements distinguished from contextual inference; it adds no batch questionnaire. No model calls or dashboard changes were performed for this design.
 
 Earlier implementation and deployment observations are retained in [the previous checkpoint](docs/history/2026-10-22-checkpoint-before-restructure.md) and [verification history](docs/history/VERIFICATION.md). The unrelated private research brief remains outside this change.

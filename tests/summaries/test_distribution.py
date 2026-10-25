@@ -47,10 +47,14 @@ class DistributionTests(unittest.TestCase):
             env = dict(os.environ, PYTHONPATH="", PYTHONDONTWRITEBYTECODE="1")
             code = (
                 'import json,sys; '
+                # Python 3.12's stdlib may optionally import fcntl. Simulate its
+                # absence instead of treating that incidental import as a runtime
+                # dependency on the companion's Unix file locking.
+                'sys.modules["fcntl"]=None; '
                 'from fbn.summaries.cli import SummaryService; '
                 'from fbn_capture.task_summary_cli import SummaryService as Legacy; '
                 'assert Legacy is SummaryService; '
-                'assert "fcntl" not in sys.modules; '
+                'assert sys.modules["fcntl"] is None; '
                 'assert not any(k.startswith("fbn.companion") for k in sys.modules); '
                 'service=SummaryService(sys.argv[2]); '
                 'draft=service.prepare(session_file=sys.argv[1],from_turn="t1",invocation_turn="t3"); '
