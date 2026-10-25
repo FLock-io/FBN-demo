@@ -1,0 +1,74 @@
+[
+  {
+    "case": "plugin-and-instructions-01",
+    "text": "<recommended_plugins>\n- Fictional Service 0 (fictional-0)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 0.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-02",
+    "text": "<recommended_plugins>\n- Fictional Service 1 (fictional-1)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 1.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-03",
+    "text": "<recommended_plugins>\n- Fictional Service 2 (fictional-2)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 2.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-04",
+    "text": "<recommended_plugins>\n- Fictional Service 3 (fictional-3)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 3.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-05",
+    "text": "<recommended_plugins>\n- Fictional Service 4 (fictional-4)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 4.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-06",
+    "text": "<recommended_plugins>\n- Fictional Service 5 (fictional-5)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 5.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-07",
+    "text": "<recommended_plugins>\n- Fictional Service 6 (fictional-6)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 6.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-08",
+    "text": "<recommended_plugins>\n- Fictional Service 7 (fictional-7)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 7.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-09",
+    "text": "<recommended_plugins>\n- Fictional Service 8 (fictional-8)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 8.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-10",
+    "text": "<recommended_plugins>\n- Fictional Service 9 (fictional-9)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 9.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-11",
+    "text": "<recommended_plugins>\n- Fictional Service 10 (fictional-10)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 10.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-12",
+    "text": "<recommended_plugins>\n- Fictional Service 11 (fictional-11)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 11.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-and-instructions-13",
+    "text": "<recommended_plugins>\n- Fictional Service 12 (fictional-12)\n</recommended_plugins>\n# AGENTS.md instructions\n<INSTRUCTIONS>\nFictional host guidance 12.\n</INSTRUCTIONS>"
+  },
+  {
+    "case": "plugin-list-01",
+    "text": "<recommended_plugins>\n- Fictional Connector 0 (fictional-0)\n</recommended_plugins>"
+  },
+  {
+    "case": "plugin-list-02",
+    "text": "<recommended_plugins>\n- Fictional Connector 1 (fictional-1)\n</recommended_plugins>"
+  },
+  {
+    "case": "plugin-list-03",
+    "text": "<recommended_plugins>\n- Fictional Connector 2 (fictional-2)\n</recommended_plugins>"
+  },
+  {
+    "case": "plugin-list-04",
+    "text": "<recommended_plugins>\n- Fictional Connector 3 (fictional-3)\n</recommended_plugins>"
+  },
+  {
+    "case": "loaded-skill-body",
+    "text": "<skill>\n<name>fictional-table-helper</name>\n<path>/fictional/SKILL.md</path>\n<file>\n# Fictional skill\n<table><td><span>Fake markup</span>\n</skill>"
+  }
+]

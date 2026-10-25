@@ -1,12 +1,13 @@
 """Conversation behavior on fictional records, exercising the portable runtime."""
 import copy
+import base64
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from fbn.capture.conversation import ConversationCapture, skill_invocation
+from fbn.capture.conversation import ConversationCapture, compact_content, skill_invocation
 from fbn.capture.sources import fresh_state, parse_record
 from fbn.summaries.task import canonical, load_snapshot, share_projection
 from fbn.summaries.cli import SummaryService
@@ -146,6 +147,56 @@ class ConversationTests(unittest.TestCase):
         self.assertNotIn("revised report", canonical(share_projection(amended["summary"])))
         with self.assertRaises(ValueError):
             self.service.save(saved["summary_id"], amend=True, narrative={"objective": []}, control_turn="none")
+
+    def test_new_summary_omits_images_and_duplicate_output_but_keeps_evidence(self):
+        rows = turn("work", "Check this chart", 100, 0)
+        rows[2]["payload"]["content"].append({"type": "input_image", "image_url": {"url": "data:image/png;base64,ATTACHMENT_BYTES"}})
+        rows.insert(3, row("event_msg", {"type": "item_completed", "turn_id": "work", "item": {
+            "type": "CommandExecution", "id": "cmd", "stdout": "test passed", "aggregated_output": "test passed",
+            "formatted_output": "wrapper: test passed", "stderr": "test passed", "exit_code": 0}}))
+        rows.insert(4, row("event_msg", {"type": "item_completed", "turn_id": "work", "item": {
+            "type": "McpToolCall", "id": "screen", "result": {"content": [
+                {"type": "image", "mimeType": "image/png", "data": "SCREEN_BYTES"},
+                {"type": "text", "text": "Useful chart description"},
+                {"image_url": {"url": "data:image/png;base64,URL_BYTES"}}]}}}))
+        rows += turn("summary", "$fbn-task-summary", 900, 2)
+        self.write(rows)
+        record = self.prepare(invocation_turn="t2")["summary"]
+        content = canonical(record)
+        for omitted in ("ATTACHMENT_BYTES", "SCREEN_BYTES", "URL_BYTES", "data:image/"):
+            self.assertNotIn(omitted, content)
+        self.assertIn("Useful chart description", content)
+        cmd = record["conversation"]["tool_events"][0]["detail"]
+        self.assertEqual(cmd["stdout"], "test passed")
+        self.assertEqual(cmd["stderr"], "test passed")
+        self.assertEqual(cmd["formatted_output"], "wrapper: test passed")
+        self.assertEqual(cmd["output_aliases"], {"aggregated_output": "stdout"})
+        self.assertNotIn("aggregated_output", cmd)
+        self.assertEqual(record["usage"]["resources"]["total_tokens"], 100)
+
+    def test_nested_raw_tool_json_is_compacted_idempotently_without_changing_source(self):
+        raw = {"output": json.dumps({"images": [{"type": "base64", "media_type": "image/png", "data": "RAW_BYTES"}],
+            "stdout": "different", "aggregated_output": "different", "stderr": "error"}),
+            "arguments": {"path": "/fictional/chart.png"}}
+        before = copy.deepcopy(raw)
+        result = compact_content(raw)
+        self.assertEqual(raw, before)
+        self.assertEqual(compact_content(result), result)
+        self.assertNotIn("RAW_BYTES", canonical(result))
+        self.assertEqual(json.loads(result["output"])["stderr"], "error")
+        self.assertEqual(result["arguments"], raw["arguments"])
+        self.assertEqual(compact_content({"stdout": "one", "aggregated_output": "two"}),
+                         {"stdout": "one", "aggregated_output": "two"})
+
+    def test_bare_encoded_images_and_images_inside_text_are_omitted(self):
+        for header in (b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'GIF89a', b'RIFF1234WEBP'):
+            image = base64.b64encode(header+b'x'*100).decode()
+            self.assertEqual(compact_content(image), '[image bytes omitted]')
+            self.assertEqual(compact_content('image="'+image+'"; done'), 'image="[image bytes omitted]"; done')
+        text = base64.b64encode(b'ordinary command output '*10).decode()
+        self.assertEqual(compact_content(text), text)
+        self.assertEqual(compact_content('iVBORw0KGgo is a PNG prefix'), 'iVBORw0KGgo is a PNG prefix')
+        self.assertEqual(compact_content('CiVBORw0KGgoAAAANSUhEUgAA'+'A'*16+'...'), 'C[image bytes omitted]...')
 
     def test_old_schema_can_still_be_exported(self):
         self.write(turn("work", "Build a report", 100, 0)+turn("summary", "$fbn-task-summary", 900, 2))

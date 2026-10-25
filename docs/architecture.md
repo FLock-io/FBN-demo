@@ -2,6 +2,10 @@
 
 ## Glossary
 
+- Content policy: the versioned storage rules for summary content; `text-tools-v1` omits image bytes and repeated output.
+- Embedded image bytes: image contents encoded inside a summary, rather than a reference to an image file.
+- Output alias: a field name pointing to an identical retained output; stored in `output_aliases`.
+
 - FBN: FLock Benchmark Network. Task / session: one user objective / one conversation that may contain several objectives.
 - Companion: local usage capture and task enrichment. Observatory: the six task/model dashboard views.
 - Skill: reusable instructions and tools; its generated runtime works outside this repository.
@@ -11,7 +15,7 @@
 - Checkpoint: private state used for revisions, attribution and recoverable writes.
 - Vercel: the fictional-demo hosting platform. ZIP: the portable archive format.
 
-Updated 22 October 2026. This describes the implemented organization; [the original structure proposal](REPOSITORY_STRUCTURE.md) records the rationale and remaining functional backlog.
+Updated 25 October 2026. This describes the implemented organization; [the original structure proposal](REPOSITORY_STRUCTURE.md) records the rationale and remaining functional backlog.
 
 ## Owners and dependencies
 
@@ -43,6 +47,8 @@ Updated 22 October 2026. This describes the implemented organization; [the origi
 
 Source directory names are not additional public routes. The resolver rejects paths outside each allowed source boundary. The hosted build outputs the same paths under ignored `public/`; HTML gains the fictional adapter without altering local source pages. The Vercel entry remains `api/demo.py` and its configuration packages `fbn/` plus the fictional fixture. Skill files, archives and private state are excluded from deployment.
 
+The existing `/plugin.html` route is now **01 / Summary skill**. Its file/drop reader uses the browser File API; a paste fallback uses the same parser/rendering path. It recognizes task-summary-0/1 and session-summary-1, warns about missing optional groups, and rejects malformed JSON or unsupported/conflicting scope. Imported strings are rendered through text nodes. No file contents enter network requests, URLs, browser storage, the companion database or dashboard totals. A page Content Security Policy blocks connections, embedded images/frames and form submissions. Reset, reload and navigation clear page content, including restored history pages. Files are limited to 64 MB; messages/long text are progressively displayed, tables show up to 500 rows, and very long text is limited to 100,000 displayed characters. The existing enrichment behavior and source adapters are unchanged.
+
 ## Data flow and contracts
 
 The companion parses local metadata into `data/local/fbn.sqlite3`, preserving feedback, splits, links, labels and last-good source snapshots. `/api/observatory` projects that data into six saved-data dashboard views. The detailed summary path reads the same supported log shapes plus visible conversation content, saving files with independent checkpoints. No summary-file importer exists.
@@ -58,6 +64,18 @@ Task and batch outputs use `.fbn-state.sqlite3` and `.fbn-batch-state.sqlite3`, 
 
 Detailed task content and its redacted projection share a format name; a future importer must validate field presence, scope and coverage. Whole-session records must not become a single task by assumption. Summary/log overlap needs explicit identity joins before aggregation. These remain functional follow-ups.
 
+### Summary storage
+
+The `text-tools-v1` content policy omits embedded image bytes recursively from tool results and keeps attachment references. It stores identical command-output fields once; `output_aliases` maps omitted field names to the retained field within the same object. Distinct output and standard error remain intact. The policy is included in the batch pipeline identity so older outputs are refreshed when their source logs remain available. Saved-snapshot re-extraction applies the same policy. Original inputs remain untouched; no `prior-revisions/` directory is created.
+
+### Instruction extraction
+
+`fbn/capture/instructions.py` separates real instructions, injected context and mixed records using structured `content_item_kinds` when available, then recognized envelopes. It never excludes a request merely for mentioning plugins or skills. Unknown source kinds and unclosed envelopes remain explicit uncertainty. Fenced and blockquoted examples are retained. The rule version is `rules-v3`, included in the batch pipeline identity so changed rules invalidate unchanged-source skips.
+
+Detailed conversation records retain an `extraction_records` audit, including excluded/unknown decisions. Character ranges and hashes refer to the joined source-message text; byte offsets and record identities refer to the unchanged source log. Mirrored message representations retain their source references. Raw context bodies are not copied into this audit. User-message text contains only the retained instruction portions, and initial descriptions select the earliest nonempty instruction. Attachments alone do not establish a textual objective. The share allowlist continues to omit detailed conversation and extraction provenance.
+
+`fbn/summaries/reextract.py` and `scripts/reextract_sessions.py` support local re-extraction of saved session snapshots when original logs are unavailable. Inputs and checkpoints are unchanged; a separate output directory holds the latest incremented interpretations without copying previous revisions. References point to the previous summary/revision/message key, and capture metadata labels this as saved-message processing, not fresh source capture. Usage resources, configuration, session intervals and explicit feedback are preserved. Relative message/follow-up refs are rebuilt; reviewed intent is joined by stable message key. Old text that was already discarded and absent source metadata cannot be recovered. These re-extracted records are a separate local derivative, not a migration of the original batch checkpoint.
+
 ## Packaging and verification
 
 `scripts/build_skill.py` copies the allowlisted capture/summary package hierarchy into `skills/fbn-task-summary/scripts/fbn/`. Generated `fbn_capture/` aliases preserve older Python imports. The source and portable launchers use the same package namespace. The manifest hashes generated runtime files. The archive at `dist/fbn-task-summary.zip` has fixed metadata for repeatable builds and contains only instructions, reference, fictional examples, launchers and selected runtime files.
@@ -71,3 +89,5 @@ All tests live in importable groups under `tests/`; normal recursive discovery s
 The root README is the entry point; GOAL_STATE is the current board; this file describes implemented dependencies. `docs/guides/` owns operating instructions; `docs/history/` preserves dated plans and evidence. History paths describe earlier layouts and do not override current guides.
 
 The next functional slice is validated local summary inspection, then reviewed task/dashboard import with duplicate-usage protection. Session segmentation, generative batch accounts, receiving infrastructure, other agent environments, fuller configuration history and attributable task cost remain separate work. A directory move does not establish those features.
+
+The [batch session analytics proposal](2026-10-25-batch-session-analytics-design.md) defines a separate model analysis layer over the user-selected saved-session baseline, with source quotes, independent acceptance/satisfaction/iteration/success labels, and a session dashboard projection. Its interfaces and metrics are proposed; no analysis package, model run, or summary-to-dashboard importer is implemented by that document. Automatic annotations must remain separate from reviewed feedback and original usage.

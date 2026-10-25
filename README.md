@@ -2,6 +2,9 @@
 
 ## Glossary
 
+- Embedded image bytes: image contents encoded inside a summary, rather than a reference to an image file.
+- Output alias: a field name pointing to an identical retained output; stored in `output_aliases`.
+
 - FBN: FLock Benchmark Network, the initiative explored by this prototype. The repository is named `FBN-demo`.
 - Codex: the agent environment supplying saved conversation records. CodexBar is a separate application supplying account usage and aggregate estimated cost.
 - Task / session / turn: one user objective / one conversation that may contain several objectives / one cycle of agent work.
@@ -27,7 +30,7 @@ One workspace connects **capture → review → understand**. It currently has t
 | [Portable summary skill](skills/fbn-task-summary/README.md) | Record one finished task, or process selected saved sessions offline | Detailed private conversation records, reported configuration and usage; independent summary checkpoints |
 | [Hosted demonstration](https://fbn-demo.vercel.app) | Explore the interface with fictional records | The same web assets, browser-saved fictional edits and a temporary calculation database per request |
 
-The newest work is the **summary skill and offline batch workflow**. The companion and hosted site remain working demonstrations. A summary file does **not yet feed the dashboard**: its saved-data views still use the companion database. The “plugin component” tab is a capability map; it is not an installed native Codex plugin.
+The newest work is the **summary skill and offline batch workflow**. Tab **01 / Summary skill** explains extraction and opens task/session JSON as readable evidence in the browser. Choose or drop a file, or use the paste fallback. Content stays in page memory and clears on reset/reload/navigation. A summary file does **not yet feed enrichment or the dashboard**: those saved-data views still use the companion database. This is not an installed native Codex plugin.
 
 Repository: [FLock-io/FBN-demo](https://github.com/FLock-io/FBN-demo), branch `main`. This overview was checked against source and local tests on **22 October 2026**; the recorded hosted address is not evidence that the latest source has been deployed.
 
@@ -45,6 +48,16 @@ Recent feature commits added detailed conversation capture and offline session s
 | Observatory | Six complete concept views, plus actual and fictional saved-enrichment views sharing companion feedback | Personal observations are one participant's evidence. Summary-file import and community aggregation are absent |
 | Hosted demo | Fictional fixtures, browser-local saved edits, isolated request calculation and static-asset build | No personal capture, shared collection service or summary upload |
 | Packaging | Portable runtime copied from maintained modules, checksum manifest and distributable ZIP | Automated checks are configured; hosted workflow execution is not yet confirmed. `--check` verifies generated runtime, manifest and complete archive contents |
+
+The 25 October extraction update uses **rules-v3**: structured source kinds where available, then recognized context envelopes. Mixed records retain their real requests; ambiguous sections are marked unknown. Private extraction decisions include character ranges, content hashes and source references without duplicating injected bodies. Initial requests use the earliest retained substantive text, or null when none is established. Follow-up intent suggestions still use simple keyword rules and remain unreviewed.
+
+To re-extract **saved batch snapshots** without refreshing source logs:
+
+```bash
+python3 scripts/reextract_sessions.py --input-dir data/local/my-batch --output-dir data/local/my-batch-reextracted
+```
+
+Use separate input/output directories. The command writes incremented revisions and a private report without creating prior-version copies, and skips an unchanged rerun. Embedded image bytes are omitted; identical command-output fields are stored once with `output_aliases` pointing to the retained field. Original inputs and batch checkpoints remain untouched. Saved text cannot recover missing original messages or metadata; the output explicitly records that limit and retains the original usage ledger. Fresh batch processing uses rules-v3 directly and its existing version-aware checkpoint behavior.
 
 ## What to implement next
 
@@ -102,7 +115,7 @@ The four tabs are one application flow, not separate demo generations:
 | Tab | Route | Responsibility |
 |---|---|---|
 | 00 Overall workflow | `/workflow.html` | Explain capture → enrichment → dashboard |
-| 01 FBN plugin component | `/plugin.html` | Map supported, reviewed and proposed signals to dashboard needs |
+| 01 Summary skill | `/plugin.html` | Explain extraction and read a selected summary JSON locally in the browser |
 | 02 Usage enrichment | `/` | Inspect captured sessions and review task boundaries/feedback |
 | 03 FBN dashboard | `/observatory/index.html` | Overview, Task Atlas, Interaction Lens, Value Frontier, Comparison Lab, Enrichment Companion and Community Experience |
 

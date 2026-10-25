@@ -2,6 +2,9 @@
 
 ## Glossary
 
+- Embedded image bytes: image contents encoded inside a summary, rather than a reference to an image file.
+- Output alias: a field name pointing to an identical retained output; stored in `output_aliases`.
+
 - FBN: FLock Benchmark Network.
 - Task footprint: the configuration, interactions, resources and outcomes associated with one user objective.
 - Task attempt: one effort to solve an objective using a configuration; not necessarily one conversation turn.
@@ -34,6 +37,8 @@
 Skill version 0.2.0 captures detailed local task conversation by default: substantive user prompts, visible assistant replies, reaction links, attachment references, recorded tool inputs/results and a task narrative. It also captures reported configuration, token resources, elapsed time and source coverage. Simple rules classify messages and suggest follow-up intent; the skill's own invocation, review and sharing dialogue is excluded.
 
 The conceptual dashboard proposes a broader task footprint. Its illustrative examples do not establish that every displayed signal is implemented or available in a particular summary. The tables below distinguish missing capture from supported fields that still need an answer.
+
+Embedded image bytes are omitted, including screenshots nested in tool results; attachment references and distinct text remain. Identical command-output fields use `output_aliases` to point to one retained field in the same object. Saved-summary re-extraction leaves original inputs unchanged and does not create prior-version copies.
 
 ## Gaps compared with the conceptual task footprint
 
@@ -87,7 +92,7 @@ The version is `fbn-task-summary-1`, introduced with skill version 0.2.0. Earlie
 | `task` | Boundary source/review status, one-chat/manual scope, start/end, elapsed interval and execution status. |
 | `configuration` | Reported Codex host/runtime/provider, model/effort setups, coarse permissions including reviewer, and ordered configuration segments. Unknown/custom private labels are redacted to unknown. |
 | `usage` | Selected turns, classified substantive follow-ups, top-level observed calls, recorded token categories, field/turn coverage, optional first-token latency, scoped issues and unavailable cost. Classification coverage remains partial. |
-| `conversation` | Detailed local messages with relative references, roles, origins, source timestamps, attachment references, response links, suggested reaction intents and recorded tool details. Recognized injected/control records are excluded. |
+| `conversation` | Detailed local messages with relative references, roles, origins, source timestamps, attachment references, response links, suggested reaction intents and recorded tool details. Recognized injected/control records are excluded. Rules-v3 uses structured source kinds and context envelopes; mixed requests survive and unclear sections stay unknown. Private extraction decisions retain source references, text ranges and hashes without copying injected bodies. |
 | `nature` | Task description/narrative, category/difficulty suggestions, separate reviewed labels, follow-ups with `f1`/`f2` and message references, suggested and reviewed Interaction Lens counts. |
 | `feedback` | Outcome, exact corrective-follow-up count, 1–10 experience, yes/maybe/no reuse, task-level switch reason, exclusion and answer source/time. All answers are optional. |
 | `provenance`, `not_available` | Measurement source and explicit missing capabilities. |

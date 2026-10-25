@@ -8,8 +8,9 @@
 - JSON / CSV / SQLite: structured records / comma-separated tables / local database format.
 - CI: automated checks on repository changes. Vercel: the fictional-demo hosting platform.
 - Checkpoint: private processing state for frozen task ranges or whole-session revisions.
+- Content policy: storage rules; `text-tools-v1` omits encoded image contents and repeated command output.
 
-Updated 22 October 2026, Asia/Shanghai. The repository organization is implemented; functional summary ingestion remains future work.
+Updated 25 October 2026, UTC. Source-aware instruction extraction is implemented; functional summary ingestion remains future work.
 
 ## Current state
 
@@ -24,8 +25,12 @@ Updated 22 October 2026, Asia/Shanghai. The repository organization is implement
 | Implemented | Local companion | Persistent capture, task splits/links, reviewed feedback and six connected dashboard views |
 | Implemented | Task summary v0.2.0 | Detailed private capture, frozen task boundary, narrative, optional feedback and reviewed redacted export |
 | Implemented | Offline batch | CSV/JSON links or explicit directories, local saved/archived lookup, stable revisions and isolated recovery; sessions may contain multiple tasks |
+| Implemented | Instruction extraction rules-v3 | Structured source kinds and context envelopes; mixed requests preserved; excluded/unknown decisions retain source references, ranges and hashes |
+| Implemented | Saved-snapshot re-extraction | Separate output directory, no prior-version copies, stable identities and incremented revisions; original usage and checkpoints preserved |
 | Existing demo | Fictional hosted application | Recorded URL `https://fbn-demo.vercel.app`; current source/deployment parity not claimed by this reorganization |
-| Next | Local summary inspection/import | Validate task/session records, display scope/coverage, then join reviewed tasks without duplicate usage or overwriting feedback |
+| Implemented | 01 Summary skill & JSON reader | Existing `/plugin.html` route; local file/drop/paste reader, text-safe detail rendering, field notices, source/revision/coverage, reset and navigation clearing; no database import |
+| Proposed | Batch session analytics | [Pipeline design](docs/2026-10-25-batch-session-analytics-design.md), fictional input/output contract, and private field inventory of the user-selected 35-session baseline; model execution and dashboard integration remain future work |
+| Next | Reviewed task/dashboard import | Establish record contracts and overlap detection before joining reviewed tasks without duplicate usage or overwriting feedback |
 | Later | Broader evidence and service | Task segmentation, generative batch accounts, fuller configuration/attempt history, attributable billing, receiving service and other environments |
 
 ## Run and check
@@ -33,6 +38,7 @@ Updated 22 October 2026, Asia/Shanghai. The repository organization is implement
 ```bash
 python3 run.py
 python3 -m fbn batch-summary --help
+python3 scripts/reextract_sessions.py --help
 python3 scripts/build_skill.py
 python3 scripts/check.py
 ```
@@ -47,8 +53,18 @@ The companion stores metadata; detailed task/session files may include private c
 
 The new skill invocation path and earlier path are both recognized as summary-control dialogue. The rule-processing version changes so batch checkpoints can reprocess changed classification behavior; parser format and saved identities remain intact.
 
+25 October sample verification: all 35 saved session snapshots re-extracted to revision 2 under ignored local storage; 18 known injected records excluded, 188 → 170 user records, and initial requests corrected in all 17 affected sessions. Original input snapshots remain intact; the redundant archived copies were later removed at the user's request. Usage totals stay 367,524,361 tokens across 152 work turns, including the existing partial-coverage session. This reprocesses saved text: 28 original source logs are no longer available locally, so it does not establish fresh capture or recover missing metadata. All 17 affected initial requests and five unaffected sessions were inspected; genuine retained requests/order are unchanged.
+
+Current verification: `python3 scripts/check.py` passed 113 Python tests, 23 dashboard checks, all web JavaScript syntax checks, portable runtime/archive validation and tracked-file privacy (zero findings). Its five HTTP tests required local loopback permission; the initial sandbox-only run could not bind ports. The seven new task files also passed a separate privacy scan. No dedicated lint/type-check configuration exists; `git diff --check` passed. No push, deployment, model/API run or upload was performed.
+
+Latest storage update (25 October): `text-tools-v1` omits embedded images and stores identical command-output fields once with aliases. Re-extraction creates no prior-version copies. The 35 current saved summaries were compacted and 35 verified archived copies removed: 310,218,023 → 38,380,433 bytes (about 88% smaller). All fields outside conversation, including usage, configuration, reviewed feedback and revisions, remained equal; token total stays 367,524,361. Capture/summary checks passed 84 tests; skill validation, an extracted portable-runtime check, archive synchronization, privacy checks and whitespace checks passed.
+
+Summary-reader verification (25 October): the complete checker passed 117 Python tests and 31 JavaScript checks (including eight reader tests), syntax/archive validation and tracked privacy with zero findings. All 35 current actual summaries rendered in the network/storage-blocked test environment, with no field notices. Mac Chrome verified sanitized paste/display and desktop/mobile layout without horizontal overflow. At the user's direction, the Mac Codex in-app browser completed real file selection/display for the sanitized fixture and an actual rules-v3 session, invalid JSON/schema, missing fields, repeated file selection, reset, and navigation/history clearing; no application console errors occurred. Escape during selection retained the existing view. The earlier Chrome extension configuration blocker required no permission change. Native OS drag-drop was not exercised; its handlers and empty-selection cancellation passed focused tests. Preview: `http://127.0.0.1:8775/plugin.html`, using isolated preview data; it depends on the running Mac Python process. Enrichment source files were unchanged; no publication or external upload occurred.
+
 ## Next action
 
-Use [the architecture](docs/architecture.md) for current paths and [the guides](docs/guides/usage.md) for operations. The next functional slice is a validated, local read-only summary list/detail view. Add task/dashboard projection only after record contracts, revision handling and overlap detection are established. Preserve session scope until task boundaries are reviewed.
+Use [the architecture](docs/architecture.md) for current paths and [the guides](docs/guides/usage.md) for operations. Local selected-file inspection is now available in tab 01. Add task/dashboard projection only after record contracts, revision handling and overlap detection are established. Preserve session scope until task boundaries are reviewed.
+
+The 25 October [analytics proposal](docs/2026-10-25-batch-session-analytics-design.md) uses exactly `data/local/batch-summary-reextracted-20261025/` as its baseline. Its field inventory preserves all 35 input fingerprints. The proposed first slice produces automatic session annotations and a gap report, with explicit user statements distinguished from contextual inference; it adds no batch questionnaire. No model calls or dashboard changes were performed for this design.
 
 Earlier implementation and deployment observations are retained in [the previous checkpoint](docs/history/2026-10-22-checkpoint-before-restructure.md) and [verification history](docs/history/VERIFICATION.md). The unrelated private research brief remains outside this change.

@@ -2,6 +2,9 @@
 
 ## Glossary
 
+- Embedded image bytes: image contents encoded inside a summary, rather than a reference to an image file.
+- Output alias: a field name pointing to an identical retained output; stored in `output_aliases`.
+
 - FBN: FLock Benchmark Network.
 - Codex: the agent environment supplying local session records.
 - CodexBar: the earlier demo's account-usage monitor, not a runtime dependency here.
@@ -23,6 +26,8 @@
 - Narrative: a readable account of the task objective, requirements, work and outputs, separate from user-confirmed feedback.
 
 This folder is the complete skill. Version 0.2.0 captures detailed conversation by default: substantive user prompts, visible assistant updates/final replies, user reactions, attachment references, and recorded tool inputs/results. Simple local rules classify messages and suggest follow-up intent. The skill's own invocation, review and sharing dialogue is excluded by default. No extra capture flag or separate user enablement is required. It needs Python's standard library only and does not start another model session, contact a service, run CodexBar or require the dashboard.
+
+Capture keeps image references rather than embedded image bytes. Identical command-output fields are stored once, with `output_aliases` identifying the retained field. Re-extraction does not create prior-version copies; original input summaries remain in place.
 
 Detailed summaries are private local files and may contain confidential task content. Redacted export remains a separate allowlisted projection without conversation, narrative, attachment paths or tool arguments/results. Reasoning events and injected system/developer context are not captured as task conversation.
 

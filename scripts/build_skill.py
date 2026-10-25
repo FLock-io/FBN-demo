@@ -12,7 +12,7 @@ SKILL = ROOT / "skills/fbn-task-summary"
 ARCHIVE = ROOT / "dist/fbn-task-summary.zip"
 MODULES = (
     "__init__.py", "feedback.py", "capture/__init__.py", "capture/sources.py",
-    "capture/conversation.py", "summaries/__init__.py", "summaries/task.py",
+    "capture/conversation.py", "capture/instructions.py", "summaries/__init__.py", "summaries/task.py",
     "summaries/state.py", "summaries/cli.py", "summaries/batch.py",
 )
 LEGACY = {

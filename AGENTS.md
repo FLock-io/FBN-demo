@@ -14,7 +14,7 @@
 - Companion: the local collector and browser interface alongside Codex.
 - Observatory: the model dashboard and six integrated concept views.
 - Product mode: usage tracking and enrichment, or model dashboard; source selection is separate.
-- Product tab: 00 Overall workflow, 01 FBN plugin component, 02 Usage enrichment, or 03 FBN dashboard.
+- Product tab: 00 Overall workflow, 01 Summary skill, 02 Usage enrichment, or 03 FBN dashboard.
 - Experience score: optional task feedback from 1 to 10, separate from acceptance and reuse.
 - Capability map: a visual inventory separating implemented capture, reviewed feedback, and proposed integrations.
 - Vertical slice: one complete user flow through input, processing, display, and a focused check.
@@ -29,7 +29,7 @@
 
 ## Mission and source of truth
 
-Build the smallest useful local FBN workspace quickly. Keep its top tabs in 00–03 order: Overall workflow, FBN plugin component, Usage enrichment, FBN dashboard. The workflow explains capture → enrich → understand; the plugin tab maps current capture, user enrichment, and further integrations to dashboard needs. Usage enrichment and the FLock Observatory dashboard are the working data views. Read `README.md`, `GOAL_STATE.md`, and the relevant part of `docs/architecture.md` when starting or resuming. Current code, actual source output, and focused checks establish what works; plans and old notes do not prove implementation.
+Build the smallest useful local FBN workspace quickly. Keep its top tabs in 00–03 order: Overall workflow, Summary skill, Usage enrichment, FBN dashboard. The workflow explains capture → enrich → understand; the Summary skill tab explains extraction and reads selected task/session JSON entirely inside the browser. Usage enrichment and the FLock Observatory dashboard remain the saved-data views. Read `README.md`, `GOAL_STATE.md`, and the relevant part of `docs/architecture.md` when starting or resuming. Current code, actual source output, and focused checks establish what works; plans and old notes do not prove implementation.
 
 The working local application implements plan slices 1–4. The goal objective explicitly authorized application implementation, local source reads, local servers, and focused browser checks. Maintain the existing working flow and complete authorized changes through verification without approval pauses for routine decisions. Native plugin packaging remains later work. The user authorized the fictional Vercel deployment at `https://fbn-demo.vercel.app`; actual personal capture stays local.
 
@@ -75,7 +75,7 @@ Small spacing issues, extra visualizations, optional native packaging, cloud int
 
 Ownership: `fbn/capture/` parses sources; `fbn/summaries/` owns task/session records; `fbn/companion/` owns local persistence, routes and dashboard projection; `web/` renders tracking and shared mode navigation; `web/observatory/` contains incorporated concepts and personal model views; `tests/` contains all grouped checks; `skills/fbn-task-summary/scripts/fbn/` is generated, never hand-edited; `data/fixtures/` contains fictional examples; `data/local/` contains ignored private state. `fbn/companion/dashboard.py` exposes allowlisted metadata through `/api/observatory`; reuse existing feedback/label writes rather than maintaining a second feedback store.
 
-`web/shared/modes.js` and `web/shared/modes.css` own the four shared tabs. `web/workflow/index.html` and `web/workflow/workflow.css` own the three-step chart. `web/capabilities/index.html`, `web/capabilities/plugin.js`, and `web/capabilities/plugin.css` own the capability map. Maintain explicit distinctions between current capture, working enrichment fields, proposed enrichment fields, available source data needing adapter work, and integrations that need new capture. Live source health is not complete field coverage. Do not mark a proposed field implemented until its input-to-dashboard flow exists. Carry source/date context through all four tabs.
+`web/shared/modes.js` and `web/shared/modes.css` own the four shared tabs. `web/workflow/index.html` and `web/workflow/workflow.css` own the three-step chart. `web/capabilities/index.html`, `web/capabilities/plugin.js`, and `web/capabilities/plugin.css` own the Summary skill explanation and browser-only JSON reader at the existing `/plugin.html` route. Render imported strings as text, keep private content out of requests/storage/URLs, and clear it on reset or navigation. Preserve unknown versus measured zero/false. Reading a file does not import it into enrichment or dashboard totals. Carry source/date context through all four tabs.
 
 Keep one active slice by default. Subagents are optional when the user or applicable instructions authorize delegation; they are not required. When delegating, assign disjoint files, clear inputs, and focused checks. Tell workers they are not alone and must preserve others' edits. Do not create worktrees or specialist sequences for a small change just to satisfy process.
 

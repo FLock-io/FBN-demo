@@ -1,12 +1,77 @@
 """Private task conversation capture and deliberately simple, inspectable rules."""
 import collections
+import base64
 import copy
 import hashlib
 import json
 import re
 from datetime import datetime
+from .instructions import extract_user_content
 
-METHOD = "rules-v2"
+METHOD = "rules-v3"
+CONTENT_POLICY = "text-tools-v1"
+IMAGE_OMITTED = "[image bytes omitted]"
+IMAGE_DATA = re.compile(r"data:image/[^\s\"'<>\\)]+", re.I)
+IMAGE_PREFIX = re.compile(r"(?:iVBORw0KGgo|/9j/|R0lGODlh|R0lGODdh)[A-Za-z0-9+/_-]{12,}={0,2}")
+ENCODED_DATA = re.compile(r"[A-Za-z0-9+/_-]{80,}={0,2}")
+OUTPUT_FIELDS = ("stdout", "aggregated_output", "formatted_output", "output")
+
+
+def omit_encoded_image(match):
+    """Recognize image file signatures even in bare or truncated encoded output."""
+    header = base64.urlsafe_b64decode(match.group()[:32])
+    image = header.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"II*\x00", b"MM\x00*"))
+    image = image or header.startswith(b"RIFF") and header[8:12] == b"WEBP"
+    return IMAGE_OMITTED if image else match.group()
+
+
+def compact_content(value):
+    """Keep image references and distinct output; never copy encoded image bytes."""
+    if isinstance(value, str):
+        # Raw tool outputs can themselves be serialized JSON containing image blocks.
+        if value.lstrip().startswith(("{", "[")):
+            try:
+                parsed = json.loads(value)
+            except (ValueError, RecursionError):
+                pass
+            else:
+                cleaned = compact_content(parsed)
+                if cleaned != parsed:
+                    return json.dumps(cleaned, ensure_ascii=False, separators=(",", ":"))
+        value = IMAGE_PREFIX.sub(IMAGE_OMITTED, IMAGE_DATA.sub(IMAGE_OMITTED, value))
+        return ENCODED_DATA.sub(omit_encoded_image, value)
+    if isinstance(value, list):
+        return [compact_content(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    image = value.get("type") in ("image", "input_image", "output_image", "image_url", "localImage", "local_image")
+    image = image or "b64_json" in value or any(str(value.get(k, "")).startswith("image/") for k in ("mimeType", "mime_type", "media_type"))
+    result = {k: IMAGE_OMITTED if image and k in {"data", "base64", "bytes", "b64_json"} else compact_content(v)
+              for k, v in value.items()}
+    # Keep stderr separately even when it happens to equal stdout.
+    kept, aliases = [], dict(result["output_aliases"]) if isinstance(result.get("output_aliases"), dict) else {}
+    for key in OUTPUT_FIELDS:
+        if key not in result or not isinstance(result[key], str):
+            continue
+        match = next((prior for prior in kept if result[prior] == result[key]), None)
+        if match:
+            aliases[key] = match
+            del result[key]
+        else:
+            kept.append(key)
+    if aliases:
+        result["output_aliases"] = aliases
+    return result
+
+
+def compact_conversation(conversation):
+    result = compact_content(conversation)
+    result["content_policy"] = CONTENT_POLICY
+    limit = "Embedded image bytes are omitted; identical command-output fields use output_aliases."
+    limitations = result.setdefault("coverage", {}).setdefault("limitations", [])
+    if limit not in limitations:
+        limitations.append(limit)
+    return result
 FINAL_PHASES = {"final", "final_answer"}
 TOOL_TYPES = {"CommandExecution", "McpToolCall", "FileChange", "Extension", "WebSearch"}
 SKILL = r"(?:\$?fbn-task-summary\b|(?:FBN-summary-skill|skills[/\\]fbn-task-summary)(?:[/\\]SKILL\.md)?|fbn\s+(?:task\s+)?summary\s+skill|fbn_summary\.py)"
@@ -33,25 +98,9 @@ def plain_content(content):
 
 
 def user_content(text):
-    """Return substantive text/origin; host-injected bodies never become prompts."""
-    if '<codex_internal_context source="goal">' in text:
-        objective = re.search(r"<objective>\s*(.*?)\s*</objective>", text, re.S)
-        return (objective.group(1), "user_provided_goal") if objective else ("", "injected_context")
-    if text.lstrip().startswith("<send_user_message_question_reply>"):
-        try:
-            body = re.search(r"<send_user_message_question_reply>\s*(.*?)\s*</send_user_message_question_reply>", text, re.S).group(1)
-            replies = json.loads(body)
-            return "\n".join("Question: %s\nAnswer: %s" % (r.get("question", ""), r.get("answer", "")) for r in replies), "question_answer"
-        except (ValueError, AttributeError, TypeError):
-            return text, "question_answer"
-    if "## My request:" in text:
-        text = text.split("## My request:", 1)[1]
-    elif text.lstrip().startswith(("# AGENTS.md instructions", "<environment_context>", "<INSTRUCTIONS>")):
-        return "", "injected_context"
-    for tag in ("in-app-browser-context", "external_codex_apps_open_page", "environment_context"):
-        text = re.sub(r"<%s\b[^>]*>.*?</%s>" % (tag, tag), "", text, flags=re.S)
-    text = re.sub(r"<image\b[^>]*>\s*</image>", "", text, flags=re.S)
-    return text.strip(), "user_message" if text.strip() else "injected_context"
+    """Compatibility wrapper; detailed extraction decisions live on captured records."""
+    result = extract_user_content(text)
+    return result["text"], result["origin"]
 
 
 def skill_invocation(text):
@@ -119,23 +168,29 @@ class ConversationCapture:
                           "changes", "server", "tool", "arguments", "result", "duration", "kind", "query", "action", "results")
                 self.tools.append({"turn_id": turn, "timestamp": ts, "offset": offset, "representation": "typed_operation",
                                    "identity": item.get("id"), "started_at_ms": p.get("started_at_ms"),
-                                   "completed_at_ms": p.get("completed_at_ms"), "detail": {k: item[k] for k in fields if k in item}})
+                                   "completed_at_ms": p.get("completed_at_ms"), "detail": compact_content({k: item[k] for k in fields if k in item})})
         elif kind == "response_item" and typ in {"function_call", "custom_tool_call", "function_call_output", "custom_tool_call_output"}:
             fields = ("type", "name", "namespace", "arguments", "input", "output", "status")
             self.tools.append({"turn_id": turn, "timestamp": ts, "offset": offset, "representation": "raw_tool_record",
-                               "identity": p.get("call_id") or p.get("id"), "detail": {k: p[k] for k in fields if k in p}})
+                               "identity": p.get("call_id") or p.get("id"), "detail": compact_content({k: p[k] for k in fields if k in p})})
 
     def message(self, data, turn, ts, offset, representation):
         text, attachments = plain_content(data.get("content", data.get("text", "")))
         origin = "assistant_message"
+        extraction = None
         if data["role"] == "user":
-            text, origin = user_content(text)
+            extraction = extract_user_content(text, data)
+            text, origin = extraction.pop("text"), extraction.pop("origin")
         else:
             # Host memory-citation bookkeeping is not another assistant response.
             text = re.sub(r"<oai-mem-citation>.*?</oai-mem-citation>", "", text, flags=re.S).strip()
         self.messages.append({"turn_id": turn, "timestamp": ts, "offset": offset, "role": data["role"], "text": text,
                               "attachments": attachments, "origin": origin, "phase": data.get("phase"),
-                              "representation": representation, "identity": data.get("id")})
+                              "representation": representation, "identity": data.get("id"),
+                              "extraction": extraction, "source_records": [{
+                                  "representation": representation, "byte_offset": offset,
+                                  "record_id": data.get("id")}],
+                              "message_key": data.get("_message_key")})
 
     def finish(self):
         # Goal-event updates and goal wrappers are two views of one user objective.
@@ -146,7 +201,12 @@ class ConversationCapture:
             next_turn = next((turn for offset, turn in self.starts if offset > goal["offset"]), goal["previous_turn"])
             self.messages.append({"turn_id": next_turn, "timestamp": goal["timestamp"], "offset": goal["offset"], "role": "user",
                                   "text": goal["text"].strip(), "attachments": [], "origin": "user_provided_goal", "phase": None,
-                                  "representation": "goal_event", "identity": None})
+                                  "representation": "goal_event", "identity": None,
+                                  "extraction": {"classification": "user_instruction", "source_kinds": ["goal.internal_context"],
+                                      "source_text_sha256": hashlib.sha256(goal["text"].encode()).hexdigest(),
+                                      "segments": [{"start": 0, "end": len(goal["text"]), "kind": "user_instruction", "rule": "goal_event_objective"}],
+                                      "transformation": None},
+                                  "source_records": [{"representation": "goal_event", "byte_offset": goal["offset"], "record_id": None}]})
         result, mirrors, identities = [], {}, {}
         for message in sorted(self.messages, key=lambda m: m["offset"]):
             identity = (message["turn_id"], message["representation"], message["identity"])
@@ -157,6 +217,7 @@ class ConversationCapture:
             mirror = next((m for m in mirrors.get(signature, []) if message["representation"] not in m["representations"]), None)
             if mirror is not None:
                 mirror["representations"].append(message["representation"])
+                mirror["source_records"].extend(message.get("source_records", []))
                 for attachment in message["attachments"]:
                     if attachment not in mirror["attachments"]:
                         mirror["attachments"].append(attachment)
@@ -168,7 +229,7 @@ class ConversationCapture:
         self.messages = result
         controls, controlling = set(), False
         for message in result:
-            if message["role"] != "user" or message["origin"] == "injected_context":
+            if message["role"] != "user" or message["origin"] in {"injected_context", "unknown"}:
                 continue
             if skill_invocation(message["text"]):
                 controlling = True
@@ -191,13 +252,18 @@ class ConversationCapture:
                 except (ValueError, TypeError):
                     pass
             return True
-        messages, excluded, users, finals = [], collections.Counter(), [], []
+        messages, excluded, users, finals, extraction_records = [], collections.Counter(), [], [], []
         last_assistant, last_user = None, None
         for source in self.messages:
             if not included(source):
                 continue
-            if source["origin"] == "injected_context":
-                excluded["injected_context"] += 1
+            stable = source.get("message_key") or hashlib.sha256((str(source["turn_id"])+"\0"+str(source["offset"])).encode()).hexdigest()[:24]
+            if source["role"] == "user":
+                extraction_records.append(dict(copy.deepcopy(source.get("extraction") or {}),
+                    message_key=stable, turn=selected[source["turn_id"]],
+                    source_records=copy.deepcopy(source.get("source_records", []))))
+            if source["origin"] in {"injected_context", "unknown"}:
+                excluded[source["origin"]] += 1
                 continue
             if source["role"] == "assistant" and source["phase"] not in FINAL_PHASES | {"commentary", None}:
                 continue
@@ -206,11 +272,13 @@ class ConversationCapture:
             ref = "m%d" % (len(messages)+1)
             classification = intent(source["text"]) if source["role"] == "user" and users else None
             kind = ("followup" if users else "task_request") if source["role"] == "user" else "assistant_final" if source["phase"] in FINAL_PHASES else "assistant_update"
-            stable = hashlib.sha256((str(source["turn_id"])+"\0"+str(source["offset"])).encode()).hexdigest()[:24]
             message = {"ref": ref, "message_key": stable, "turn": selected[source["turn_id"]], "timestamp": source["timestamp"],
                        "role": source["role"], "kind": kind, "origin": source["origin"], "text": source["text"],
                        "attachments": copy.deepcopy(source["attachments"]), "classification": classification,
-                       "responds_to": last_assistant if source["role"] == "user" else last_user}
+                       "responds_to": last_assistant if source["role"] == "user" else last_user,
+                       "source_records": copy.deepcopy(source.get("source_records", []))}
+            if source.get("extraction"):
+                message["extraction"] = copy.deepcopy(source["extraction"])
             messages.append(message)
             if source["role"] == "user":
                 users.append(message)
@@ -230,16 +298,18 @@ class ConversationCapture:
             seen.add(key)
             tools.append(dict({k: copy.deepcopy(v) for k, v in row.items() if k not in {"turn_id", "identity", "offset"}},
                               ref="e%d" % (len(tools)+1), turn=selected[row["turn_id"]]))
-        return {"mode": "detailed", "classification_method": METHOD, "messages": messages, "tool_events": tools,
+        return compact_conversation({"mode": "detailed", "classification_method": METHOD, "messages": messages, "tool_events": tools,
+                "extraction_records": extraction_records,
                 "user_reactions": [{"message_ref": m["ref"], "responds_to": m["responds_to"], "suggested_intent": m["classification"], "user_reviewed": False} for m in users[1:]],
                 "coverage": {"status": "recorded_messages", "user_instructions": len(users), "assistant_messages": len(messages)-len(users),
                              "assistant_finals": len(finals), "attachment_references": sum(len(m["attachments"]) for m in messages),
                              "tool_event_scope": "typed_operations_with_raw_fallback", "excluded_context_records": sum(excluded.values()),
-                             "limitations": ["Rule-based origin and intent classification can be wrong.", "Only retained local records are available; attachments are references, not extracted contents.", "Tool details retain source truncation and do not establish complete nested or delegated coverage."]}}
+                             "uncertain_user_records": excluded["unknown"],
+                             "limitations": ["Rule-based origin and intent classification can be wrong.", "Only retained local records are available; attachments are references, not extracted contents.", "Tool details retain source truncation and do not establish complete nested or delegated coverage."]}})
 
 
 def describe(conversation):
-    users = [m for m in conversation["messages"] if m["role"] == "user"]
+    users = [m for m in conversation["messages"] if m["role"] == "user" and m["text"].strip()]
     finals = [m for m in conversation["messages"] if m["kind"] == "assistant_final"]
     return {"source": "recorded_messages", "objective": users[0]["text"] if users else None,
             "requirements": [m["text"] for m in users[1:]], "work_summary": "\n\n".join(m["text"] for m in finals) or None,

@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ..capture.conversation import METHOD
+from ..capture.conversation import CONTENT_POLICY, METHOD
 from .state import atomic_write
 from ..capture.sources import VERSION, stamp
 from .task import (SCHEMA as TASK_SCHEMA, SKILL_VERSION, automatic_controls,
@@ -24,7 +24,7 @@ from .task import (SCHEMA as TASK_SCHEMA, SKILL_VERSION, automatic_controls,
 
 SCHEMA = "fbn-session-summary-1"
 BATCH_VERSION = "2"
-PIPELINE = "/".join((BATCH_VERSION, VERSION, SKILL_VERSION, METHOD))
+PIPELINE = "/".join((BATCH_VERSION, VERSION, SKILL_VERSION, METHOD, CONTENT_POLICY))
 BOUNDARY = "explicit_session_selection"
 SCOPE = {"type": "session", "may_contain_multiple_tasks": True,
          "task_segmentation": "not_performed", "task_count": None}
@@ -111,7 +111,7 @@ def session_summary(snapshot, selected, summary_id, checksum):
     record["usage"]["followup_count_scope"] = "subsequent_session_instructions_may_cross_tasks"
     record["conversation"]["coverage"]["status"] = "partial"
     messages = record["conversation"]["messages"]
-    requests = [m for m in messages if m["role"] == "user"]
+    requests = [m for m in messages if m["role"] == "user" and m["text"].strip()]
     finals = [m for m in messages if m["kind"] == "assistant_final"]
     record["nature"]["description"] = {
         "source": "recorded_messages", "scope": "session_may_contain_multiple_tasks",

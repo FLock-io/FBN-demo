@@ -5,7 +5,7 @@
   const root = document.querySelector('.shell');
   const nav = document.createElement('nav');
   nav.className = 'product-modes'; nav.setAttribute('aria-label', 'FBN sections');
-  const tabs=[['workflow','00','Overall workflow','/workflow.html'],['plugin','01','FBN - plugin component','/plugin.html'],['tracking','02','Usage enrichment','/'],['dashboard','03','FBN dashboard','/observatory/index.html']];
+  const tabs=[['workflow','00','Overall workflow','/workflow.html'],['plugin','01','Summary skill','/plugin.html'],['tracking','02','Usage enrichment','/'],['dashboard','03','FBN dashboard','/observatory/index.html']];
   nav.innerHTML=tabs.map(([id,number,label,href])=>`<a href="${href}" data-section="${id}" ${page===id?'aria-current="page"':''}><b>${number}</b><span>${id==='workflow'||id==='plugin'?'- ':''}${label}</span></a>`).join('');
   root.prepend(nav);
   document.body.dataset.productMode = page;

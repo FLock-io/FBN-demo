@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FBN - plugin component · FBN</title>
-  <meta name="description" content="What FBN can capture today, what users enrich, and what further integrations the model dashboard needs.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'none'; frame-src 'none'">
+  <title>Summary skill &amp; JSON reader · FBN</title>
+  <meta name="description" content="Extract session information with the FBN summary skill, then read a saved JSON file privately in your browser.">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/modes.css">
   <link rel="stylesheet" href="/plugin.css">
@@ -13,41 +14,36 @@
 </head>
 <body>
 <div class="shell">
-  <header class="top"><a class="brand" href="/workflow.html">FBN<span> / plugin component</span></a><span class="muted small">Capture capabilities → dashboard evidence</span></header>
-  <main id="plugin-capabilities" class="plugin-page">
+  <header class="top"><a class="brand" href="/workflow.html">FBN<span> / summary skill</span></a><span class="badge observed">01 / Extract &amp; inspect</span></header>
+  <main class="summary-page">
     <section class="intro">
-      <p class="eyebrow">What we know. What we ask. What we build.</p>
-      <h1>What can the plugin know?</h1>
-      <p class="lede">The local FBN task-summary skill captures one finished task inside Codex, with optional human feedback and file export. The earlier companion and the six dashboard concepts show the broader evidence needs.</p>
-      <p class="plugin-baseline"><span class="badge observed">Local skill available</span> Explicit invocation · one task · local save/export · no upload service</p>
-      <p class="plugin-baseline"><span class="badge observed">Current local companion</span> CodexBar 0.73.0 + Codex session records · capability check: 15 October 2026</p>
+      <p class="eyebrow">From saved conversation to readable evidence</p>
+      <h1>Your session, made readable.</h1>
+      <p class="lede">The FBN summary skill extracts recorded requests, replies, reported setups and usage into a local JSON file. Open that file here to see what happened and what remains unknown.</p>
     </section>
-    <section class="plugin-map" aria-labelledby="map-title">
-      <div class="plugin-section-head"><div><p class="eyebrow">Follow the evidence</p><h2 id="map-title">What does each dashboard need?</h2></div><p class="muted small">Choose a view to trace its inputs.<br>Open any signal for its scope and limits.</p></div>
-      <div id="plugin-view-picker" class="plugin-view-picker" role="group" aria-label="Dashboard evidence view"></div>
-      <p id="plugin-selection" class="plugin-selection" role="status" aria-live="polite"></p>
-      <div id="plugin-lanes" class="plugin-lanes"></div>
-      <div class="plugin-merge" aria-hidden="true"><i></i><span>Captured usage + reviewed task context + additional evidence</span><i></i></div>
-      <section class="plugin-destination" aria-labelledby="plugin-output-title">
-        <div class="plugin-output-heading"><div><span class="eyebrow">03 / FBN dashboard</span><h2 id="plugin-output-title"></h2></div><a id="plugin-dashboard-link" class="button" href="/observatory/index.html">Open dashboard →</a></div>
-        <div class="plugin-output-columns"><div><h3>Can show today</h3><p id="plugin-output-now"></p></div><div><h3>Still needs evidence</h3><p id="plugin-output-next"></p></div></div>
-        <p id="plugin-output-definition" class="plugin-definition"></p>
-      </section>
+    <section class="skill-steps" aria-label="Summary skill workflow">
+      <article><span class="eyebrow">01 / Extract</span><h2>Run the summary skill</h2><p>Summarise one finished task, or process selected saved sessions in an offline batch.</p></article>
+      <article><span class="eyebrow">02 / Separate</span><h2>Keep the real requests</h2><p>Rules-v3 separates injected context from instructions, preserves mixed-message requests, and records its decisions.</p></article>
+      <article><span class="eyebrow">03 / Inspect</span><h2>Read the saved evidence</h2><p>Review scope, conversation, setup, usage and coverage. A completed turn does not establish acceptance.</p></article>
     </section>
-    <div class="plugin-principle"><span class="eyebrow">The quality question</span><p>Was the task accepted with little corrective work?</p><span>Keep “would use again” and experience ratings as separate satisfaction signals.</span></div>
-    <section class="plugin-connections" aria-labelledby="connection-title">
-      <div class="plugin-section-head"><div><p class="eyebrow">On this computer</p><h2 id="connection-title">Connected capture sources</h2></div><p class="muted small">Live connection checks for the actual collector.<br>Availability for individual records can be partial.</p></div>
-      <div class="plugin-source-grid" id="plugin-source-health"><p class="muted" role="status">Checking local source health…</p></div>
+    <section class="reader" aria-labelledby="reader-title">
+      <div class="reader-heading"><div><p class="eyebrow">Local JSON reader</p><h2 id="reader-title">Open a summary</h2></div><button type="button" id="reader-reset">Reset reader</button></div>
+      <div id="summary-drop" class="summary-drop">
+        <span class="file-symbol" aria-hidden="true">{ }</span>
+        <h3>Drop one summary JSON here</h3>
+        <p>or choose a file from this computer</p>
+        <label class="file-label" for="summary-file">Choose summary JSON<input type="file" id="summary-file" accept=".json,application/json" aria-describedby="reader-privacy reader-limits"></label>
+        <p id="reader-limits" class="small muted">Task and whole-session summaries · one file at a time · up to 64 MB</p>
+      </div>
+      <details class="reader-paste"><summary>Or paste summary JSON</summary><label for="summary-paste">Summary JSON text<textarea id="summary-paste" rows="7" spellcheck="false" autocomplete="off" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false" placeholder="Paste one FBN task or session summary object"></textarea></label><button id="reader-paste-open" type="button">Read pasted JSON</button></details>
+      <p id="reader-privacy" class="reader-privacy">Read in this browser only. File contents are not sent to a server or saved in browser storage. Reset, reload, or leave this page to clear the reader.</p>
+      <p id="reader-status" class="notice" role="status" aria-live="polite">No file selected.</p>
+      <div id="reader-error" class="alert" role="alert" hidden></div>
+      <div id="reader-result" hidden></div>
     </section>
-    <details class="plugin-measures"><summary>Ideal quality indicators and the evidence still needed</summary><div class="table-wrap"><table><caption>Proposed indicators from the earlier quality discussion; these are not live benchmark scores.</caption><thead><tr><th>Indicator</th><th>Available foundation</th><th>Remaining capture or review</th></tr></thead><tbody id="plugin-indicators"></tbody></table></div></details>
-    <details class="plugin-notes"><summary>Evidence, definitions and source boundaries</summary>
-      <div class="plugin-notes-grid"><div><h3>Setup and usage stay distinct</h3><p>A configuration fingerprint describes the model, reasoning effort and harness—the agent’s tools, instructions and working environment. A usage footprint describes tasks, interactions, resources and reviewed outcomes. The current fingerprint is partial.</p><p>A task can span chats and configurations. Turns are recorded; a complete attempt history with delegated work and retries needs further instrumentation. Mixed configurations remain separate in current comparisons.</p></div><div><h3>What the current capture establishes</h3><p>Installed helper version and local parser fields were checked on 15 October. CodexBar account quota is separate from local token/cost history. FBN does not add the two token readings or convert quota percentages into dollars.</p><p>The current FBN adapter retains aggregate cost; individual task prices are unavailable. Missing fields stay unknown. Local model labels do not independently verify which model served a request. Conversation text and tool arguments are not retained by this collector.</p></div></div>
-      <p class="small muted">Design input: the referenced “Identify AI usage quality indicators” discussion. Current behavior is checked against the local collector and saved enrichment. Future capabilities below are proposals, not implemented capture.</p>
-      <div class="plugin-reference-links"><a href="https://github.com/steipete/CodexBar/blob/main/docs/codex.md" target="_blank" rel="noreferrer">CodexBar source coverage ↗</a><a href="https://github.com/steipete/CodexBar/blob/main/docs/cli.md" target="_blank" rel="noreferrer">CodexBar CLI reference ↗</a></div>
-      <p class="small muted">Upstream documentation can describe features outside the installed adapter. Connection health does not establish complete usage coverage or model identity.</p>
-    </details>
+    <details class="reader-help"><summary>How do I create a summary file?</summary><p>Invoke <code>fbn-task-summary</code> in the task's Codex chat. The skill saves one task summary locally and keeps optional human feedback separate from extracted evidence.</p><p>For a batch, use the portable skill's <code>scripts/fbn_batch_summary.py --input threads.csv --output-dir …</code> with a private CSV or JSON list of Codex thread links. It reads locally available sessions and saves one JSON per session. A session can contain several tasks.</p><p>This page reads existing files. It does not run extraction, edit a summary, import it into enrichment, or add it to dashboard totals. Partial and redacted records show only their available fields.</p></details>
+    <footer class="reader-footer"><span>Reported model labels are not independent proof of the served model. Elapsed span includes waiting and idle gaps.</span><a href="/">Continue to usage enrichment →</a></footer>
   </main>
-  <footer class="plugin-footer"><span>Local capture today · reviewed quality context · planned integrations clearly labelled</span><a href="/">Open Usage enrichment →</a></footer>
 </div>
 </body>
 </html>
