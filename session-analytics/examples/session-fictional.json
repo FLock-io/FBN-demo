@@ -1,0 +1,114 @@
+{
+  "schema": "fbn-session-summary-1",
+  "summary_id": "fictional-report",
+  "revision": 2,
+  "scope": {
+    "type": "session",
+    "task_segmentation": "not_performed"
+  },
+  "capture": {
+    "state": "final",
+    "source": "fictional_fixture",
+    "source_pending_line": false
+  },
+  "conversation": {
+    "mode": "detailed",
+    "messages": [
+      {
+        "ref": "m1",
+        "message_key": "example-key-0",
+        "role": "user",
+        "text": "Create a weekly usage report.",
+        "kind": "task_request",
+        "origin": "user_message",
+        "turn": 1,
+        "timestamp": "2026-10-25T09:00:00+08:00",
+        "attachments": []
+      },
+      {
+        "ref": "m2",
+        "message_key": "example-key-1",
+        "role": "assistant",
+        "text": "The report is ready.",
+        "kind": "assistant_final",
+        "origin": "assistant_message",
+        "turn": 1,
+        "timestamp": "2026-10-25T09:01:00+08:00",
+        "attachments": []
+      },
+      {
+        "ref": "m3",
+        "message_key": "example-key-2",
+        "role": "user",
+        "text": "The dates are wrong. Please fix them.",
+        "kind": "followup",
+        "origin": "user_message",
+        "turn": 2,
+        "timestamp": "2026-10-25T09:02:00+08:00",
+        "attachments": []
+      },
+      {
+        "ref": "m4",
+        "message_key": "example-key-3",
+        "role": "assistant",
+        "text": "The dates are corrected.",
+        "kind": "assistant_final",
+        "origin": "assistant_message",
+        "turn": 2,
+        "timestamp": "2026-10-25T09:03:00+08:00",
+        "attachments": []
+      },
+      {
+        "ref": "m5",
+        "message_key": "example-key-4",
+        "role": "user",
+        "text": "I will use this report. Getting here was frustrating.",
+        "kind": "followup",
+        "origin": "user_message",
+        "turn": 3,
+        "timestamp": "2026-10-25T09:04:00+08:00",
+        "attachments": []
+      },
+      {
+        "ref": "m6",
+        "message_key": "example-key-5",
+        "role": "assistant",
+        "text": "Understood; we will keep this version.",
+        "kind": "assistant_final",
+        "origin": "assistant_message",
+        "turn": 3,
+        "timestamp": "2026-10-25T09:05:00+08:00",
+        "attachments": []
+      }
+    ],
+    "tool_events": [],
+    "coverage": {
+      "status": "partial"
+    },
+    "classification_method": "rules-v3"
+  },
+  "session": {
+    "started_at": "2026-10-25T09:00:00+08:00",
+    "ended_at": "2026-10-25T09:05:00+08:00",
+    "elapsed_minutes": 5
+  },
+  "configuration": {
+    "configurations": [
+      "fictional-model"
+    ],
+    "config": "fictional-model"
+  },
+  "usage": {
+    "resources": {
+      "total_tokens": 9000
+    },
+    "resource_coverage": {
+      "status": "recorded_turns"
+    },
+    "cost": null
+  },
+  "feedback": {
+    "acceptance": "unknown",
+    "satisfaction": "unknown"
+  }
+}
