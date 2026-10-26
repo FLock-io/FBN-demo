@@ -1,0 +1,242 @@
+{
+  "schema": "fbn-session-analytics-1",
+  "data_origin": "fictional",
+  "source": {
+    "summary_id": "fictional-report-session",
+    "revision": 2,
+    "file_sha256": "f810306c97b07d5d8a1554bc114c729fb7386d9b70219d7b16b5c1262c6d9b53",
+    "source_schema": "fbn-session-summary-1",
+    "extraction_method": "rules-v3",
+    "content_policy": "text-tools-v1",
+    "snapshot_end": "2026-10-25T09:07:30+08:00"
+  },
+  "scope": {
+    "unit": "session",
+    "session_proxy": true,
+    "task_segmentation": "not_performed",
+    "multiple_objectives": false
+  },
+  "provenance": {
+    "method": "fictional_expected_output",
+    "reviewed": false,
+    "pipeline_version": "proposed-v1",
+    "rules_version": "proposed-v1",
+    "taxonomy_version": "proposed-v1",
+    "evidence_prompt_version": "proposed-v1",
+    "assessment_prompt_version": "proposed-v1",
+    "evaluator": {
+      "provider": null,
+      "model": null,
+      "settings": {}
+    },
+    "analysis_time": null,
+    "input_packet_sha256": null,
+    "note": "Expected semantics for a fictional fixture; no LLM was called."
+  },
+  "classification": {
+    "objective": "Create a weekly usage report from supplied data.",
+    "primary_category": {
+      "label": "data",
+      "basis": "contextual_inference",
+      "evidence_ids": [
+        "q1"
+      ],
+      "target_output_keys": [],
+      "confidence": "high",
+      "unknown_reasons": []
+    },
+    "secondary_categories": [],
+    "task_type": "report_generation",
+    "difficulty": {
+      "label": "unknown",
+      "basis": "none",
+      "evidence_ids": [],
+      "target_output_keys": [],
+      "confidence": "unknown",
+      "unknown_reasons": [
+        "difficulty_not_established"
+      ]
+    }
+  },
+  "evidence": [
+    {
+      "id": "q1",
+      "source_kind": "user_statement",
+      "message_key": "example-message-1",
+      "message_ref": "m1",
+      "field_pointer": "/conversation/messages/0/text",
+      "start": 0,
+      "end": 52,
+      "quote": "Create a weekly usage report from the supplied data.",
+      "offset_unit": "unicode_code_point",
+      "verbatim_validated": true
+    },
+    {
+      "id": "q2",
+      "source_kind": "user_statement",
+      "message_key": "example-message-3",
+      "message_ref": "m3",
+      "field_pointer": "/conversation/messages/2/text",
+      "start": 0,
+      "end": 58,
+      "quote": "The date filter includes an incomplete day. Please fix it.",
+      "offset_unit": "unicode_code_point",
+      "verbatim_validated": true
+    },
+    {
+      "id": "q3",
+      "source_kind": "user_statement",
+      "message_key": "example-message-5",
+      "message_ref": "m5",
+      "field_pointer": "/conversation/messages/4/text",
+      "start": 0,
+      "end": 38,
+      "quote": "That fixes it; I will use this report.",
+      "offset_unit": "unicode_code_point",
+      "verbatim_validated": true
+    },
+    {
+      "id": "q4",
+      "source_kind": "user_statement",
+      "message_key": "example-message-5",
+      "message_ref": "m5",
+      "field_pointer": "/conversation/messages/4/text",
+      "start": 39,
+      "end": 68,
+      "quote": "Getting here was frustrating.",
+      "offset_unit": "unicode_code_point",
+      "verbatim_validated": true
+    }
+  ],
+  "events": [
+    {
+      "id": "g1",
+      "user_message_key": "example-message-3",
+      "timestamp": "2026-10-25T09:04:00+08:00",
+      "target_output_keys": [
+        "example-message-2"
+      ],
+      "evidence_ids": [
+        "q2"
+      ],
+      "event_types": [
+        "iteration_request",
+        "failure_report"
+      ],
+      "followup_intent": "correction",
+      "supersedes": []
+    },
+    {
+      "id": "g2",
+      "user_message_key": "example-message-5",
+      "timestamp": "2026-10-25T09:07:00+08:00",
+      "target_output_keys": [
+        "example-message-4"
+      ],
+      "evidence_ids": [
+        "q3",
+        "q4"
+      ],
+      "event_types": [
+        "acceptance",
+        "negative_experience",
+        "success_report"
+      ],
+      "followup_intent": "other",
+      "supersedes": []
+    }
+  ],
+  "assessment": {
+    "acceptance": {
+      "label": "accepted",
+      "basis": "explicit_user_statement",
+      "evidence_ids": [
+        "q3"
+      ],
+      "target_output_keys": [
+        "example-message-4"
+      ],
+      "confidence": "high",
+      "unknown_reasons": [],
+      "applies_to_latest_scope": true
+    },
+    "satisfaction": {
+      "label": "negative",
+      "basis": "explicit_user_statement",
+      "evidence_ids": [
+        "q4"
+      ],
+      "target_output_keys": [],
+      "confidence": "high",
+      "unknown_reasons": []
+    },
+    "task_success": {
+      "label": "unknown",
+      "basis": "none",
+      "evidence_ids": [
+        "q3"
+      ],
+      "target_output_keys": [
+        "example-message-4"
+      ],
+      "confidence": "unknown",
+      "unknown_reasons": [
+        "success_report_covers_filter_fix_not_entire_report"
+      ]
+    },
+    "iteration": {
+      "ever_requested": true,
+      "kind": "correction",
+      "evidence_ids": [
+        "q2"
+      ],
+      "latest_state": "closed_by_user",
+      "closing_event_id": "g2"
+    },
+    "trajectory": [
+      "acceptance_after_observed_correction"
+    ]
+  },
+  "signals": {
+    "correction_message_lower_bound": 1,
+    "unknown_intent_messages": 0,
+    "substantive_followup_messages": 2,
+    "correction_count_complete_for_retained_messages": true,
+    "explicit_acceptance_timestamp": "2026-10-25T09:07:00+08:00",
+    "explicit_acceptance_delay_minutes": 7.0,
+    "success_observations": [
+      {
+        "kind": "user_success_report",
+        "scope": "date_filter_fix",
+        "evidence_ids": [
+          "q3"
+        ],
+        "independently_verified": false
+      }
+    ],
+    "recorded_check_observations": []
+  },
+  "quality": {
+    "processing_status": "example_only",
+    "source_coverage": "partial",
+    "analysis_coverage": "all_retained_messages",
+    "input_truncated": false,
+    "selected_tool_events": 0,
+    "omitted_tool_events": 0,
+    "quote_validation": "passed",
+    "schema_validation": "not_run",
+    "limitations": [
+      "Fictional expected labels, not measured LLM performance.",
+      "No evidence establishes whole-report correctness or manual repair time."
+    ]
+  },
+  "dashboard_eligibility": {
+    "view": "fictional_preview_only",
+    "actual_personal_data": false,
+    "configuration_cohort": "single_reported_configuration",
+    "acceptance_with_observed_corrections": true,
+    "confirmed_low_manual_repair": false,
+    "task_cost": false,
+    "community_rating": false
+  }
+}

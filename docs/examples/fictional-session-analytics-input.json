@@ -1,0 +1,155 @@
+{
+  "schema": "fbn-session-summary-1",
+  "summary_id": "fictional-report-session",
+  "revision": 2,
+  "created_at": "2026-10-25T09:08:00+08:00",
+  "scope": {
+    "type": "session",
+    "may_contain_multiple_tasks": true,
+    "task_count": null,
+    "task_segmentation": "not_performed"
+  },
+  "capture": {
+    "state": "final",
+    "source": "fictional_fixture",
+    "content_mode": "detailed",
+    "source_pending_line": false,
+    "source_coverage": {
+      "status": "partial",
+      "extent": "full_available_file_eligible_history",
+      "source_turns": 3,
+      "eligible_turns": 3,
+      "excluded_control_turns": 0
+    }
+  },
+  "session": {
+    "boundary_source": "whole_session",
+    "boundary_established": true,
+    "started_at": "2026-10-25T09:00:00+08:00",
+    "ended_at": "2026-10-25T09:07:30+08:00",
+    "elapsed_minutes": 7.5,
+    "interval_complete": true,
+    "final_status": "completed"
+  },
+  "configuration": {
+    "config": "fictional-model · example-effort",
+    "configurations": ["fictional-model · example-effort"],
+    "manifest_coverage": "partial_reported_configuration"
+  },
+  "conversation": {
+    "mode": "detailed",
+    "classification_method": "rules-v3",
+    "content_policy": "text-tools-v1",
+    "messages": [
+      {
+        "ref": "m1",
+        "message_key": "example-message-1",
+        "turn": 1,
+        "timestamp": "2026-10-25T09:00:00+08:00",
+        "role": "user",
+        "kind": "task_request",
+        "origin": "user_message",
+        "text": "Create a weekly usage report from the supplied data.",
+        "responds_to": null,
+        "attachments": [],
+        "source_records": [{"representation": "fictional_fixture"}]
+      },
+      {
+        "ref": "m2",
+        "message_key": "example-message-2",
+        "turn": 1,
+        "timestamp": "2026-10-25T09:03:00+08:00",
+        "role": "assistant",
+        "kind": "assistant_final",
+        "origin": "assistant_message",
+        "text": "The weekly report is ready.",
+        "responds_to": "m1",
+        "attachments": [],
+        "source_records": [{"representation": "fictional_fixture"}]
+      },
+      {
+        "ref": "m3",
+        "message_key": "example-message-3",
+        "turn": 2,
+        "timestamp": "2026-10-25T09:04:00+08:00",
+        "role": "user",
+        "kind": "followup",
+        "origin": "user_message",
+        "text": "The date filter includes an incomplete day. Please fix it.",
+        "responds_to": "m2",
+        "attachments": [],
+        "source_records": [{"representation": "fictional_fixture"}]
+      },
+      {
+        "ref": "m4",
+        "message_key": "example-message-4",
+        "turn": 2,
+        "timestamp": "2026-10-25T09:06:00+08:00",
+        "role": "assistant",
+        "kind": "assistant_final",
+        "origin": "assistant_message",
+        "text": "I corrected the date filter and updated the report.",
+        "responds_to": "m3",
+        "attachments": [],
+        "source_records": [{"representation": "fictional_fixture"}]
+      },
+      {
+        "ref": "m5",
+        "message_key": "example-message-5",
+        "turn": 3,
+        "timestamp": "2026-10-25T09:07:00+08:00",
+        "role": "user",
+        "kind": "followup",
+        "origin": "user_message",
+        "text": "That fixes it; I will use this report. Getting here was frustrating.",
+        "responds_to": "m4",
+        "attachments": [],
+        "source_records": [{"representation": "fictional_fixture"}]
+      },
+      {
+        "ref": "m6",
+        "message_key": "example-message-6",
+        "turn": 3,
+        "timestamp": "2026-10-25T09:07:30+08:00",
+        "role": "assistant",
+        "kind": "assistant_final",
+        "origin": "assistant_message",
+        "text": "Understood. We will keep this report version.",
+        "responds_to": "m5",
+        "attachments": [],
+        "source_records": [{"representation": "fictional_fixture"}]
+      }
+    ],
+    "tool_events": [],
+    "coverage": {
+      "status": "partial",
+      "user_instructions": 3,
+      "assistant_messages": 3,
+      "assistant_finals": 3,
+      "attachment_references": 0,
+      "uncertain_user_records": 0
+    }
+  },
+  "nature": {
+    "category": {"reviewed_label": "unknown", "suggested_label": null},
+    "difficulty": {"reviewed_label": "unknown", "suggested_label": null}
+  },
+  "usage": {
+    "turns": 3,
+    "user_followups": 2,
+    "tool_calls": 0,
+    "resources": {"total_tokens": 9000},
+    "resource_coverage": {"status": "recorded_turns", "known_turns": 3, "selected_turns": 3},
+    "cost": null
+  },
+  "feedback": {
+    "acceptance": "unknown",
+    "satisfaction": "unknown",
+    "outcome": "unknown",
+    "experience_score": null,
+    "reuse": "unknown",
+    "source": null
+  },
+  "provenance": {"account": "fictional_example_only", "feedback": "explicit_answers_only"},
+  "not_available": ["task_cost", "active_time", "manual_repair_time", "artifact_adoption", "later_defects"]
+}
