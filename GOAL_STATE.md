@@ -30,6 +30,7 @@ Updated 25 October 2026, UTC. Source-aware instruction extraction is implemented
 | Existing demo | Fictional hosted application | Recorded URL `https://fbn-demo.vercel.app`; current source/deployment parity not claimed by this reorganization |
 | Implemented | 01 Summary skill & JSON reader | Existing `/plugin.html` route; local file/drop/paste reader, text-safe detail rendering, field notices, source/revision/coverage, reset and navigation clearing; no database import |
 | Proposed | Batch session analytics | [Pipeline design](docs/2026-10-25-batch-session-analytics-design.md), fictional input/output contract, and private field inventory of the user-selected 35-session baseline; model execution and dashboard integration remain future work |
+| Implemented | Folder session review | Usage enrichment integrates local folder review; hosted browser reader exports ratings without uploading session files |
 | Next | Reviewed task/dashboard import | Establish record contracts and overlap detection before joining reviewed tasks without duplicate usage or overwriting feedback |
 | Later | Broader evidence and service | Task segmentation, generative batch accounts, fuller configuration/attempt history, attributable billing, receiving service and other environments |
 
@@ -67,3 +68,5 @@ Use [the architecture](docs/architecture.md) for current paths and [the guides](
 
 
 Earlier implementation and deployment observations are retained in [the previous checkpoint](docs/history/2026-10-22-checkpoint-before-restructure.md) and [verification history](docs/history/VERIFICATION.md). The unrelated private research brief remains outside this change.
+
+26 October: Usage enrichment includes Session review · local folder, sharing validation and review files with `scripts/review_batch.py`. Local use saves directly beside summaries. Hosted use reads a browser-selected folder in memory and downloads ratings; selecting a folder containing the downloaded review file resumes saved answers. Questions: use Yes/No, satisfaction Positive/Neutral/Negative, worked score 1–5. Folder sessions remain separate from captured-usage and dashboard totals.

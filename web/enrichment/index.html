@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/modes.css">
   <script src="/modes.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/session-review.js" defer></script>
 </head>
 <body>
 <div class="shell">
@@ -23,6 +24,7 @@
   </section>
   <div id="error" class="alert" role="alert" hidden></div>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  <div id="captured-context">
   <div class="toolbar">
     <label>Data source<select id="mode"><option value="actual">Actual personal usage</option><option value="synthetic">Synthetic demonstration</option></select></label>
     <label>From<input id="start" type="date"></label><label>Through<input id="end" type="date"></label>
@@ -32,14 +34,20 @@
   </div>
   <div class="grid metrics-row" id="metrics"></div>
   <details class="sources"><summary id="source-summary">Source health · collecting…</summary><div id="sources" class="grid three"></div></details>
+  </div>
   <nav aria-label="Usage views" class="views">
     <button data-view="companion" class="active" aria-pressed="true">Companion</button>
+    <button data-view="session-review" id="session-review-tab" aria-pressed="false" hidden>Session review · local folder</button>
     <button data-view="atlas" aria-pressed="false">Task Atlas</button>
     <button data-view="lens" aria-pressed="false">Interaction Lens</button>
   </nav>
   <section id="companion" class="view">
     <div class="section-head"><div><h2>Recent sessions</h2><p class="muted small">Each session starts as a provisional task. Review its boundaries when several objectives share a chat.</p></div><label>Filter sessions<input type="search" id="search" placeholder="Project, model, or status"></label></div>
     <div class="grid companion-layout"><aside class="panel session-panel"><div id="session-list"></div></aside><div id="session-detail" class="grid"></div></div>
+  </section>
+  <section id="session-review" class="view" hidden>
+    <p class="notice">Local folder sessions · Saved reviews stay in the selected folder. These sessions are separate from captured-usage totals and filters.</p>
+    <div id="batch-review-root" class="batch-review"><p role="status">Loading session review…</p></div>
   </section>
   <section id="atlas" class="view" hidden>
     <div class="section-head"><div><h2>Task Atlas</h2><p class="muted small">Confirmed outcomes by category and configuration. Unknown outcomes remain in the denominator.</p></div></div>

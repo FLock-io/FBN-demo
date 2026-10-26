@@ -97,7 +97,7 @@ function renderDetail(){
   $("#session-detail").querySelectorAll("[data-turn]").forEach(b=>b.onclick=()=>{const ev=s.events.find(e=>e.turn_id===b.dataset.turn);eventId=ev?.id;setView("lens");});
 }
 async function mutate(path,body,message,method){try{await api(path,body,method);await load(true);tell(message);}catch(e){error(e);}}
-function setView(name){view=name;rememberTracking();document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name);document.querySelectorAll("[data-view]").forEach(b=>{b.classList.toggle("active",b.dataset.view===name);b.setAttribute("aria-pressed",String(b.dataset.view===name));});if(name==="lens")renderLens();if(name==="atlas")renderAtlas();}
+function setView(name){view=name;const context=document.getElementById("captured-context");if(context)context.hidden=name==="session-review";for(const el of document.querySelectorAll(".top-actions,#notice"))el.hidden=name==="session-review";if(name==="session-review")window.ensureSessionReview?.();rememberTracking();document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name);document.querySelectorAll("[data-view]").forEach(b=>{b.classList.toggle("active",b.dataset.view===name);b.setAttribute("aria-pressed",String(b.dataset.view===name));});if(name==="lens")renderLens();if(name==="atlas")renderAtlas();}
 function renderAtlas(){
   const category=$("#atlas-category").value,difficulty=$("#atlas-difficulty").value,threshold=Number($("#threshold").value||0);
   const tasks=data.tasks.filter(t=>!t.feedback.excluded&&(!category||t.feedback.category===category)&&(!difficulty||t.feedback.difficulty===difficulty));
@@ -145,7 +145,7 @@ let savedTracking={};try{savedTracking=JSON.parse(sessionStorage.getItem('fbn-tr
 const launchQuery=new URLSearchParams(location.search);
 for(const key of ['mode','start','end','project']){const value=launchQuery.get(key)??savedTracking[key];if(value&&key!=='project')$('#'+key).value=value;}
 selected=launchQuery.get('session')||savedTracking.selected||null;member=savedTracking.member||null;
-view=launchQuery.get('view')||savedTracking.view||'companion';if(!['companion','atlas','lens'].includes(view))view='companion';
+view=launchQuery.get('view')||savedTracking.view||'companion';if(!['companion','atlas','lens','session-review'].includes(view))view='companion';
 launchTask=launchQuery.get('task');
 if(savedTracking.project&&!launchQuery.get('session')){$('#project').append(new Option(savedTracking.project,savedTracking.project));$('#project').value=savedTracking.project;}
 window.addEventListener('pagehide',rememberTracking);
@@ -153,7 +153,7 @@ $("#atlas-category").innerHTML=options(["unknown","coding","research","writing",
 $("#mode").onchange=()=>{selected=null;member=null;atlasCell=null;$("#project").value="";$("#mode-badge").textContent="Switching data source…";$("#metrics").innerHTML="";$("#sources").innerHTML="";$("#session-list").innerHTML="";$("#session-detail").innerHTML="";$("#timeline").innerHTML="";$("#event-detail").innerHTML="";$("#atlas-content").innerHTML="";load();};
 $("#apply").onclick=async()=>{selected=null;await load();if(data?.mode==="actual"){try{await api("/api/refresh",{start:$("#start").value,end:$("#end").value});tell("Importing the selected window. Healthy sources stay visible.");}catch(e){error(e);}}};$("#project").onchange=()=>{selected=null;load();};
 $("#search").oninput=()=>data&&renderList();
-document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>data&&setView(b.dataset.view));
+document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>(data||b.dataset.view==="session-review")&&setView(b.dataset.view));
 for(const id of ["atlas-category","atlas-difficulty","threshold"])$("#"+id).onchange=()=>{atlasCell=null;if(data)renderAtlas();};
 $("#threshold").oninput=()=>{atlasCell=null;if(data)renderAtlas();};
 $("#lens-session").onchange=()=>selectSession($("#lens-session").value);$("#event-filter").onchange=()=>{eventId=null;renderLens();};

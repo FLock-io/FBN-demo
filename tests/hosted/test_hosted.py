@@ -50,8 +50,11 @@ class HostedDemoTests(unittest.TestCase):
     def test_hosted_build_only_publishes_browser_assets(self):
         build()
         html = list(OUTPUT.rglob("*.html"))
-        self.assertEqual(len(html), 10)
+        self.assertEqual(len(html), 11)
         for page in html:
+            if page.name == 'panel.html':
+                self.assertNotIn('<script', page.read_text())
+                continue
             self.assertIn('<head><script src="/hosted.js"></script>', page.read_text())
         self.assertTrue((OUTPUT / "observatory/assets/previews.js").is_file())
         self.assertTrue((OUTPUT / "observatory/assets/community.js").is_file())

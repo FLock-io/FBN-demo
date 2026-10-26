@@ -30,7 +30,7 @@ One workspace connects **capture → review → understand**. It currently has t
 | [Portable summary skill](skills/fbn-task-summary/README.md) | Record one finished task, or process selected saved sessions offline | Detailed private conversation records, reported configuration and usage; independent summary checkpoints |
 | [Hosted demonstration](https://fbn-demo.vercel.app) | Explore the interface with fictional records | The same web assets, browser-saved fictional edits and a temporary calculation database per request |
 
-The newest work is the **summary skill and offline batch workflow**. Tab **01 / Summary skill** explains extraction and opens task/session JSON as readable evidence in the browser. Choose or drop a file, or use the paste fallback. Content stays in page memory and clears on reset/reload/navigation. A summary file does **not yet feed enrichment or the dashboard**: those saved-data views still use the companion database. This is not an installed native Codex plugin.
+The newest work is the **summary skill and offline batch workflow**. Tab **01 / Summary skill** explains extraction and opens task/session JSON as readable evidence in the browser. Choose or drop a file, or use the paste fallback. Content stays in page memory and clears on reset/reload/navigation. The local **02 / Usage enrichment → Session review · local folder** view now opens summary folders and saves session-by-session reviews. Folder sessions remain separate from captured-usage and dashboard totals. This is not an installed native Codex plugin.
 
 Repository: [FLock-io/FBN-demo](https://github.com/FLock-io/FBN-demo), branch `main`. This overview was checked against source and local tests on **22 October 2026**; the recorded hosted address is not evidence that the latest source has been deployed.
 
@@ -206,3 +206,19 @@ When maintained summary code or packaged guides change, run `python3 scripts/bui
 - [AGENTS.md](AGENTS.md): working instructions for contributors and agents.
 - [Structure rationale](docs/REPOSITORY_STRUCTURE.md): accepted proposal, migration record and remaining implementation priorities.
 - [Original plan](docs/history/PLAN.md), [verification history](docs/history/VERIFICATION.md) and [source notes](docs/history/SOURCE_NOTES.md): dated evidence; older paths and version claims describe their original observations.
+
+## Local batch review
+
+On the main local companion (`http://127.0.0.1:8775/`), choose **Session review · local folder**. Browse or paste a folder, read each session, answer Yes/No for use, Positive/Neutral/Negative for satisfaction, and 1–5 for whether it worked, then save and advance. This is a native view in Usage enrichment, using the same review files as the standalone page. On the hosted site, choose a folder through the browser and download review results before closing. To resume, place that review file in the summary folder and select the folder again; no file contents are uploaded. The selected folder is remembered for reload in the current browser session. Local files are read by the local companion; they are not uploaded to the hosted demonstration.
+
+Run from this repository to review a folder of saved summaries:
+
+```bash
+python3 scripts/review_batch.py
+```
+
+Open `http://127.0.0.1:8786`. The local HTML page shows each session's request, recorded outputs, expandable conversation and full JSON. Answer **Will I use this result?**, **Was I happy with the work?**, and **Did the result actually work? (1–5)**, then choose **Save & next unreviewed**. Previous/next and the session selector let you revisit answers. Reload resumes at the first unreviewed file.
+
+Each save atomically updates `batch-review-result.json` inside the selected folder. This separate review file records the summary filename, identity, revision, content hash, review time and three answers. Source summaries remain unchanged. These session reviews are separate from companion task feedback and its 1–10 experience score. The page supports a result download; the local server must be running to write to the folder. Use another folder argument or `--port` to change the batch or listening port. Only supported summary files enter the queue; comparison and extraction reports are excluded.
+
+The default batch is `data/local/batch-summary-sample-test-v3-20261026`. Use **Browse folders…** to navigate local folders and **Use this folder** to open one, or paste a folder path and click **Load folder**. Folder switches keep their review results separate; concurrent tabs retain their own batch selection. Unsaved answers require confirmation before switching. Reload opens the server default batch.

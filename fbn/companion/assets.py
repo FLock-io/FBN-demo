@@ -5,6 +5,12 @@ WEB = Path(__file__).resolve().parents[2] / "web"
 FILES = {
     "/index.html": "enrichment/index.html",
     "/app.js": "enrichment/app.js",
+    "/session-review.js": "enrichment/session-review.js",
+    "/batch-review/panel.html": "batch-review/panel.html",
+    "/batch-review/review.js": "batch-review/review.js",
+    "/batch-review/review.css": "batch-review/review.css",
+    "/batch-review/browser.js": "batch-review/browser.js",
+
     "/style.css": "shared/style.css",
     "/modes.js": "shared/modes.js",
     "/modes.css": "shared/modes.css",

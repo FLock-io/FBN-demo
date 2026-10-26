@@ -73,6 +73,32 @@ class HTTPTests(unittest.TestCase):
         _,actual=self.request("/api/observatory")
         self.assertEqual(actual["tasks"],[])
 
+    def test_folder_review_persists_without_importing_usage(self):
+        folder=Path(self.tmp.name)/"summaries"
+        folder.mkdir()
+        source=folder/"session-one.json"
+        original=json.dumps({"schema":"fbn-session-summary-1","summary_id":"one","revision":1})
+        source.write_text(original)
+        _,config=self.request('/api/batch-review/config')
+        headers={'X-Review-Token':config['token']}
+        with self.assertRaises(HTTPError) as err:
+            self.request('/api/batch-review/open-folder',{'folder':str(folder)})
+        self.assertEqual(err.exception.code,403)
+        _,batch=self.request('/api/batch-review/open-folder',{'folder':str(folder)},headers=headers)
+        _,document=self.request('/api/batch-review/document/session-one.json?batch_id='+batch['batch_id'])
+        self.request('/api/batch-review/review',dict(batch_id=batch['batch_id'],file=source.name,
+                     source_sha256=document['sha256'],will_use=True,happy_with_work='neutral',worked_score=4),headers=headers)
+        _,again=self.request('/api/batch-review/open-folder',{'folder':str(folder)},headers=headers)
+        self.assertEqual(again['result']['reviews'][source.name]['happy_with_work'],'neutral')
+        self.assertEqual(source.read_text(),original)
+        self.assertEqual(self.request('/api/data')[1]['sessions'],[])
+        with self.assertRaises(HTTPError) as err:
+            self.request('/api/batch-review/review',{},headers={**headers,'Origin':'https://example.org'})
+        self.assertEqual(err.exception.code,403)
+        for path in ('/batch-review/panel.html','/batch-review/review.js','/batch-review/review.css','/session-review.js'):
+            with urlopen(self.url+path) as response:
+                self.assertEqual(response.status,200)
+
     def test_both_modes_and_all_six_dashboard_pages_are_served(self):
         for path in ("/","/workflow.html","/plugin.html","/observatory/index.html","/observatory/01-task-atlas.html",
                      "/observatory/02-interaction-lens.html","/observatory/03-value-frontier.html",

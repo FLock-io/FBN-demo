@@ -8,11 +8,14 @@ from urllib.parse import parse_qs, urlparse
 from .engine import redacted_export, window
 from .dashboard import dashboard_data
 from .assets import asset_path
+from .batch_review import ReviewService, PAGE
 
 
 def make_server(engine, port=8775, host="127.0.0.1"):
     if host != "127.0.0.1":
         raise ValueError("The personal dashboard must bind to 127.0.0.1.")
+
+    reviews = ReviewService()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -48,6 +51,14 @@ def make_server(engine, port=8775, host="127.0.0.1"):
                 return self.send({"error": "Invalid local host."}, 403)
             path, opts = self.query()
             try:
+                if path.startswith('/api/batch-review/'):
+                    return self.send(reviews.get(self.path.replace('/api/batch-review/', '/api/', 1)))
+                if path.startswith('/batch-review/'):
+                    name = path[len('/batch-review/'):]
+                    if name not in {'panel.html', 'review.js', 'review.css', 'browser.js'}:
+                        return self.send({'error': 'Not found'}, 404)
+                    target = PAGE.parent / name
+                    return self.send(target.read_bytes(), mime=mimetypes.guess_type(target)[0])
                 if path == "/api/status":
                     return self.send(engine.status())
                 if path == "/api/health":
@@ -95,6 +106,10 @@ def make_server(engine, port=8775, host="127.0.0.1"):
                 if mode not in {"actual", "synthetic"}:
                     raise ValueError("Unknown data mode.")
                 path = urlparse(self.path).path
+                if path.startswith('/api/batch-review/'):
+                    if self.headers.get('X-Review-Token') != reviews.token:
+                        return self.send({'error': 'Reload the session review page.'}, 403)
+                    return self.send(reviews.post(path.replace('/api/batch-review/', '/api/', 1), body))
                 if path == "/api/refresh":
                     window(engine.days, body.get("start"), body.get("end"))
                     if not engine.refreshing:
