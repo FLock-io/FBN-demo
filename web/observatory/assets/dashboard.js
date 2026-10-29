@@ -1,5 +1,10 @@
 /* Product shell for the incorporated Observatory pages. */
 (() => {
+  // Old concept addresses now lead to the consolidated dashboard.
+  if (document.body.dataset.view !== 'index') {
+    location.replace('/observatory/index.html' + location.search + (location.hash || ''));
+    return;
+  }
   const pages=[['index','Overview'],['01-task-atlas','Task atlas'],['02-interaction-lens','Interaction lens'],['03-value-frontier','Value frontier'],['04-comparison-lab','Comparison lab'],['05-plugin-companion','Enrichment companion'],['06-community-experience','Community experience']];
   const page=document.body.dataset.view, query=new URLSearchParams(location.search);
   // Preview is the default product experience, independent of local data availability.

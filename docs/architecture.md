@@ -7,7 +7,7 @@
 - Output alias: a field name pointing to an identical retained output; stored in `output_aliases`.
 
 - FBN: FLock Benchmark Network. Task / session: one user objective / one conversation that may contain several objectives.
-- Companion: local usage capture and task enrichment. Observatory: the six task/model dashboard views.
+- Companion: local usage capture and task enrichment. Observatory: the consolidated model dashboard.
 - Skill: reusable instructions and tools; its generated runtime works outside this repository.
 - Projection: selected fields derived from a record. Schema: a record format and its field rules.
 - API / CLI / CI: web interface / command-line interface / automated repository checks.
@@ -52,7 +52,7 @@ The existing `/plugin.html` route is now **01 / Summary skill**. Its file/drop r
 
 ## Data flow and contracts
 
-The companion parses local metadata into `data/local/fbn.sqlite3`, preserving feedback, splits, links, labels and last-good source snapshots. `/api/observatory` projects that data into six saved-data dashboard views. The detailed summary path reads the same supported log shapes plus visible conversation content, saving files with independent checkpoints. No summary-file importer exists.
+The companion parses local metadata into `data/local/fbn.sqlite3`, preserving feedback, splits, links, labels and last-good source snapshots. `/api/observatory` projects captured tasks into the dashboard’s separate task-category comparison. The detailed summary path reads the same supported log shapes plus visible conversation content, saving files with independent checkpoints. No summary-file importer exists.
 
 | Format | Scope | Current producer |
 |---|---|---|
@@ -100,3 +100,7 @@ Within that package, `configuration_activity.py` expands ordered configuration s
 `fbn/companion/batch_review.py` owns local folder loading, validation and review persistence. The companion serves `/api/batch-review/*`; `scripts/review_batch.py` remains a standalone entry point. Both use the browser component in `web/batch-review/`. Saves atomically update `batch-review-result.json` alongside inputs, preserving source summaries. Records retain source identity, revision, content hash, timestamp, `will_use` (boolean), `happy_with_work` (positive/neutral/negative; legacy booleans display as positive/negative), and `worked_score` (1–5). These session ratings are separate from companion task scores and usage totals.
 
 The hosted view uses a browser-only folder adapter: selected files remain in page memory, not network requests or browser storage. Users download review results before closing and reselect the folder with the review file to resume. Only the local view remembers its folder path in session storage and writes files directly. Hosted server routes never read local folders.
+
+## Consolidated dashboard
+
+The dashboard reads the latest local session analytics and its source-matched reviews, and separately reads captured-task enrichment for the category comparison. A configuration is the recorded model and reasoning setting. The aggregate defaults to 50% relative work-turn activity in the chosen rolling window and 50% the reviewed worked-as-intended mean normalized from 1–5 to 0–100. Both inputs must be available; users can change weights and view either input. This descriptive score is not a quality benchmark. Feedback covers selected sessions, while usage covers the chosen time window; mixed-configuration session groups overlap. No community data or work-turn reviews are connected. Fictional examples are explicitly labeled, and old dashboard addresses redirect to the one-page view.

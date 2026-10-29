@@ -9,7 +9,7 @@ class AssetTests(unittest.TestCase):
     def test_local_and_hosted_assets_share_all_existing_routes(self):
         build()
         assets = dict(public_assets())
-        self.assertEqual(len(assets), 29)
+        self.assertEqual(len(assets), 31)
         self.assertEqual(asset_path("/"), assets["/index.html"])
         for url, source in assets.items():
             target = OUTPUT/url.lstrip("/")

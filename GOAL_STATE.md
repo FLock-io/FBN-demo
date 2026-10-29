@@ -3,7 +3,7 @@
 ## Glossary
 
 - FBN: FLock Benchmark Network. Task / session: one user objective / one conversation potentially containing several objectives.
-- Companion: local metadata capture and reviewed enrichment. Observatory: six task/model dashboard views.
+- Companion: local metadata capture and reviewed enrichment. Observatory: the consolidated model dashboard.
 - Skill: reusable summary instructions and portable tools. Generated runtime: code copied from maintained modules for standalone use.
 - JSON / CSV / SQLite: structured records / comma-separated tables / local database format.
 - CI: automated checks on repository changes. Vercel: the fictional-demo hosting platform.
@@ -13,6 +13,10 @@
 - Content policy: storage rules; `text-tools-v1` omits encoded image contents and repeated command output.
 
 Updated 25 October 2026, UTC. Source-aware instruction extraction is implemented; functional summary ingestion remains future work.
+
+## Dashboard consolidation · 29 October
+
+The one-page dashboard combines rolling configuration usage, reviewed session feedback, a transparent adjustable aggregate, and comparison of up to three configurations. Captured-task category outcomes remain a separate cohort. Individual source values, missing data, sample counts and mixed-session overlap are visible; the community example is fictional. Legacy dashboard routes lead to the consolidated page. Run `python3 run.py` and open `/observatory/index.html`. This local change is not deployed.
 
 ## Current state
 

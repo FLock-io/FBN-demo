@@ -9,7 +9,7 @@
 - Codex: the agent environment supplying saved conversation records. CodexBar is a separate application supplying account usage and aggregate estimated cost.
 - Task / session / turn: one user objective / one conversation that may contain several objectives / one cycle of agent work.
 - Configuration fingerprint / usage footprint: the reported setup / its recorded interactions, resources and outcomes. These remain separate.
-- Companion: the local collection service and usage-enrichment interface. Observatory: the dashboard with six task/model exploration views.
+- Companion: the local collection service and usage-enrichment interface. Observatory: the consolidated model dashboard.
 - Skill: reusable agent instructions and supporting tools. This repository's portable skill is `fbn-task-summary`.
 - Conceptual preview: the intended interface using illustrative data. Hosted demo: the fictional version served on Vercel, the hosting platform.
 - Reviewed feedback: explicit answers about outcome, corrections, experience or willingness to reuse; separate from automatic suggestions.
@@ -26,7 +26,7 @@ One workspace connects **capture → review → understand**. It currently has t
 
 | Entry point | Use it for | Current behavior |
 |---|---|---|
-| [Local companion](fbn/__main__.py) | Collect usage, review tasks and explore saved feedback | Metadata-only capture into local SQLite; four connected interface tabs and six Observatory views |
+| [Local companion](fbn/__main__.py) | Collect usage, review tasks and explore saved feedback | Metadata-only capture into local SQLite; four connected interface tabs and one consolidated dashboard |
 | [Portable summary skill](skills/fbn-task-summary/README.md) | Record one finished task, or process selected saved sessions offline | Detailed private conversation records, reported configuration and usage; independent summary checkpoints |
 | [Hosted demonstration](https://fbn-demo.vercel.app) | Explore the interface with fictional records | The same web assets, browser-saved fictional edits and a temporary calculation database per request |
 
@@ -45,7 +45,7 @@ Recent feature commits added detailed conversation capture and offline session s
 | Single-task summaries | Exact chat selection, frozen work range, control-dialogue exclusion, detailed conversation, task narrative, optional feedback, recoverable save and reviewed redacted export | One task in one chat; no dashboard ingestion or receiving service |
 | Offline batch summaries | CSV/JSON thread lists or explicit directories; local lookup; stable identities/revisions; unchanged skips; failed-write recovery and source failure isolation | One session may contain multiple tasks. No task segmentation, generative batch account or batch feedback-input flow |
 | Conversation interpretation | Visible replies, substantive requests, reaction links, attachment references and recorded tool details; simple classification rules | Rules can miss unfamiliar injected context or misclassify mixed work/control turns. Suggestions are not reviewed feedback |
-| Observatory | Six complete concept views, plus actual and fictional saved-enrichment views sharing companion feedback | Personal observations are one participant's evidence. Summary-file import and community aggregation are absent |
+| Observatory | One dashboard combining saved session analytics, reviewed feedback and a separate captured-task comparison | Personal observations are one participant's evidence. No community aggregation is connected |
 | Hosted demo | Fictional fixtures, browser-local saved edits, isolated request calculation and static-asset build | No personal capture, shared collection service or summary upload |
 | Packaging | Portable runtime copied from maintained modules, checksum manifest and distributable ZIP | Automated checks are configured; hosted workflow execution is not yet confirmed. `--check` verifies generated runtime, manifest and complete archive contents |
 
@@ -117,7 +117,7 @@ The four tabs are one application flow, not separate demo generations:
 | 00 Overall workflow | `/workflow.html` | Explain capture → enrichment → dashboard |
 | 01 Summary skill | `/plugin.html` | Explain extraction and read a selected summary JSON locally in the browser |
 | 02 Usage enrichment | `/` | Inspect captured sessions and review task boundaries/feedback |
-| 03 FBN dashboard | `/observatory/index.html` | Overview, Task Atlas, Interaction Lens, Value Frontier, Comparison Lab, Enrichment Companion and Community Experience |
+| 03 FBN dashboard | `/observatory/index.html` | Aggregate experience, configuration comparison, usage and feedback |
 
 The two sets of existing query values describe different choices:
 
@@ -127,7 +127,7 @@ The two sets of existing query values describe different choices:
 | Saved fictional enrichment | `mode=synthetic` | `source=enriched` | Local database; browser storage in the hosted build |
 | Full conceptual preview, the dashboard default | No captured dataset required | `source=demo`; legacy `source=community` is an alias | Page memory only |
 
-The hosted build offers fictional data only. A missing personal dataset is never silently replaced by fictional evidence. All six concept pages remain available in preview mode independently of source coverage.
+The hosted build offers fictional data only. A missing personal dataset is never silently replaced by fictional evidence. Legacy dashboard addresses lead to the consolidated page. The default aggregate gives equal weight to relative work-turn activity and the reviewed worked-as-intended score; the weights and individual inputs are visible and adjustable. Activity is not a measure of quality. The task-category comparison uses separately captured task feedback; it is not merged with session-review counts.
 
 ## Current repository map
 
