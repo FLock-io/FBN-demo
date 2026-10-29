@@ -17,7 +17,7 @@ def implementation_identity():
                         for p in sorted(list(directory.glob("*.py")) + list(PROMPTS.glob("*.md")))})
 
 
-def prepare_preview(input_dir, output_dir, model, expect_count=None, tool_limit=12, reasoning="medium", provider="codex"):
+def prepare_preview(input_dir, output_dir, model, expect_count=None, tool_limit=0, reasoning="medium", provider="codex"):
     """Create an exact local payload preview without starting a model or network operation."""
     input_dir, output_dir = Path(input_dir).resolve(), Path(output_dir).resolve()
     if input_dir == output_dir or input_dir in output_dir.parents or output_dir in input_dir.parents:
@@ -29,8 +29,9 @@ def prepare_preview(input_dir, output_dir, model, expect_count=None, tool_limit=
                 "destination": "OpenAI Responses API" if provider == "openai-responses" else "OpenAI through the existing authenticated Codex CLI",
                 "model": model, "reasoning": reasoning, "provider": provider,
                 "input_dir": str(input_dir), "sessions": [],
-                "stages": ["evidence: complete retained dialogue and selected tool excerpts",
-                           "assessment: the same dialogue/excerpts plus extracted quotes and proposed events"],
+                "analysis_mode": "conversation_only" if tool_limit == 0 else "conversation_with_optional_tool_excerpts",
+                "stages": ["evidence: complete retained dialogue" + (" and selected tool excerpts" if tool_limit else ""),
+                           "assessment: the same dialogue plus extracted quotes and proposed events"],
                 "excluded_fields": ["original raw files", "attachment contents", "original token/cost ledger", "configuration metadata"],
                 "sensitive_content_notice": "Message text and selected tool output may include private project, personal, or financial information."}
     inventory = {"schema": "fbn-session-input-availability-1", "llm_analysis_performed": False,
@@ -99,6 +100,15 @@ def analyze_one(normalized, judge, directory, implementation, attempts=2):
     if result_path.exists():
         previous = json.loads(result_path.read_text())
         if previous.get("cache_identity") == signature and file_digest(normalized["source_path"]) == normalized["file_sha256"]:
+            # A companion run may use a new immutable library snapshot after
+            # an old snapshot was removed.  Reuse the semantic result only
+            # when the current source hash matches, but point the retained
+            # record at the current source so later validation never relies on
+            # deleted snapshot content.
+            previous_source = previous.get("source")
+            if isinstance(previous_source, dict) and previous_source.get("path") != normalized["source_path"]:
+                previous["source"] = dict(previous_source, path=normalized["source_path"])
+                write_json(result_path, previous)
             return previous, True
     calls = []
     call_root = directory / "calls" / identity
@@ -121,7 +131,7 @@ def analyze_one(normalized, judge, directory, implementation, attempts=2):
     return result, False
 
 
-def run_batch(input_dir, output_dir, judge, workers=2, attempts=2, expect_count=None, limit=None, tool_limit=12, progress=None):
+def run_batch(input_dir, output_dir, judge, workers=2, attempts=2, expect_count=None, limit=None, tool_limit=0, progress=None):
     input_dir, output_dir = Path(input_dir).resolve(), Path(output_dir).resolve()
     if input_dir == output_dir or input_dir in output_dir.parents or output_dir in input_dir.parents:
         raise ValueError("Input and output directories must be separate and non-nested")
@@ -136,6 +146,7 @@ def run_batch(input_dir, output_dir, judge, workers=2, attempts=2, expect_count=
         private_dir(output_dir / "calls")
         manifest = {"schema": "fbn-session-analytics-run-1", "started_at": now(), "input_dir": str(input_dir),
                     "output_dir": str(output_dir), "selected_input_files": len(paths), "eligible_inputs": 0,
+                    "analysis_mode": "conversation_only" if tool_limit == 0 else "conversation_with_optional_tool_excerpts",
                     "evaluator": judge.identity, "entries": [], "implementation_sha256": implementation_identity()}
         prepared, records = {}, []
         for path in paths:

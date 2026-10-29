@@ -24,7 +24,7 @@ def main(argv=None):
     run.add_argument("--timeout", type=int, default=240)
     run.add_argument("--expect-count", type=int)
     run.add_argument("--limit", type=int)
-    run.add_argument("--tool-excerpts", type=int, default=12)
+    run.add_argument("--tool-excerpts", type=int, default=0)
     prepare = commands.add_parser("prepare", help="Write local payload previews without any model or network call")
     prepare.add_argument("--input-dir", type=Path, required=True)
     prepare.add_argument("--output-dir", type=Path, required=True)
@@ -32,7 +32,7 @@ def main(argv=None):
     prepare.add_argument("--reasoning", choices=["low", "medium", "high"], default="medium")
     prepare.add_argument("--provider", choices=["codex", "openai-responses"], default="codex")
     prepare.add_argument("--expect-count", type=int)
-    prepare.add_argument("--tool-excerpts", type=int, default=12)
+    prepare.add_argument("--tool-excerpts", type=int, default=0)
     for name in ("report", "validate"):
         command = commands.add_parser(name)
         command.add_argument("--output-dir", type=Path, required=True)

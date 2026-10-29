@@ -12,11 +12,23 @@
 - Work turn: one recorded parent assistant work cycle. Configuration: a reported model and reasoning effort pair. Window: a rolling elapsed period ending at the displayed analysis time.
 - Content policy: storage rules; `text-tools-v1` omits encoded image contents and repeated command output.
 
-Updated 25 October 2026, UTC. Source-aware instruction extraction is implemented; functional summary ingestion remains future work.
+Updated 29 October 2026, Asia/Shanghai. Local summary ingestion, review persistence, and explicit analytics availability are implemented.
 
 ## Dashboard consolidation · 29 October
 
 The one-page dashboard combines rolling configuration usage, reviewed session feedback, a transparent adjustable aggregate, and comparison of up to three configurations. Captured-task category outcomes remain a separate cohort. Individual source values, missing data, sample counts and mixed-session overlap are visible; the community example is fictional. Legacy dashboard routes lead to the consolidated page. Run `python3 run.py` and open `/observatory/index.html`. This local change is not deployed.
+
+## Latest analytics checkpoint
+
+The local analytics pipeline now defaults to the pilot's two conversation-based passes, with tool excerpts optional. Coverage requires every retained message and still rejects missing, unknown, or duplicate references; valid supplied tool references no longer cause a false incomplete-coverage error. Five previously rejected saved assessment responses pass the revised full reduction checks without changing their contents.
+
+Selected summaries carry exact-source-matched user reviews into a separate report section, grouped by the original work model and reasoning setting. Folder and single-file reviews persist; report regeneration refreshes ratings without model calls. Mixed-session configuration groups overlap. Current selected library: 31 sessions, 31 matching reviews; 24 would use the result, 22 positive / 6 neutral / 3 negative, mean worked score 3.71/5. Original summaries and review sidecars remain unchanged.
+
+The 29 October conversation-only run in `data/local/session-analytics/ui-run/` completed all 31 sessions with no failures, using gpt-6.1-sol at medium reasoning. Its report includes all 31 in the assessment and activity baselines; rolling-window counts depend on dates. Validation resolved 200 evidence quotes with zero errors and unchanged inputs. The run manifest's model-usage totals include saved calls from earlier runs in the same output folder, so they are not a reliable count for this run alone. Earlier checks: 54 analytics Python tests, 33 companion tests, 10 browser-code tests, and a fictional single-file review → analytics preview smoke flow passed. The local server uses isolated collection settings on port 8784; no publication occurred.
+
+The local 02 task analytics page combines the latest saved overview and searchable session details with collapsible analytics configuration and run controls. Results refresh after a run finishes; the old task-analytics route redirects to the combined page. The captured-usage subpage is no longer shown. Feedback is ranked by worked score and activity by 60-day work turns. The default is gpt-6-luna with medium reasoning for future runs; the existing report retains its actual evaluator. Verified on port 8775: 31 analyzed sessions and 31 matching reviews; an isolated fictional run continued while configuration was hidden and displayed its results automatically. No model rerun or publication was performed.
+
+The results overview now includes automatic, unreviewed session complexity: 7 routine, 18 complex and 6 unknown in the current saved run. On 29 October, measured local results-response times fell from roughly 1.6 seconds to 0.34 seconds on the first request after restart and about 5 milliseconds on repeat requests. Configuration loads when opened. Shared in-memory results are invalidated by changes to watched summaries, reviews, settings, availability or run artifacts; focused tests cover external changes and concurrent requests. These are local response timings, not a guarantee of total browser-render time.
 
 ## Current state
 
@@ -34,9 +46,10 @@ The one-page dashboard combines rolling configuration usage, reviewed session fe
 | Implemented | Instruction extraction rules-v3 | Structured source kinds and context envelopes; mixed requests preserved; excluded/unknown decisions retain source references, ranges and hashes |
 | Implemented | Saved-snapshot re-extraction | Separate output directory, no prior-version copies, stable identities and incremented revisions; original usage and checkpoints preserved |
 | Existing demo | Fictional hosted application | Recorded URL `https://fbn-demo.vercel.app`; current source/deployment parity not claimed by this reorganization |
-| Implemented | 01 Summary skill & JSON reader | Existing `/plugin.html` route; local file/drop/paste reader, text-safe detail rendering, field notices, source/revision/coverage, reset and navigation clearing; no database import |
+| Implemented | 01 - task summary | `/batch-review/index.html` reviews a summary folder or one selected summary file; local folder reviews save beside the source folder; single-file and hosted reviews require download; `/plugin.html` redirects to the reviewer |
 | Implemented | Independent session analytics | [Standalone package](session-analytics/README.md); two-stage conceptual review completed on all 35 sessions in the current Codex conversation; exact quotes and private reports validated; demo import remains separate |
 | Implemented | Folder session review | Usage enrichment integrates local folder review; hosted browser reader exports ratings without uploading session files |
+| Implemented | Stored summaries and task analytics | Local summary library keeps selected copies; the local page prepares or refreshes analytics for stored session summaries, reports status and opens separate artifacts; hosted execution is unavailable |
 | Next | Reviewed task/dashboard import | Establish record contracts and overlap detection before joining reviewed tasks without duplicate usage or overwriting feedback |
 | Later | Broader evidence and service | Task segmentation, generative batch accounts, fuller configuration/attempt history, attributable billing, receiving service and other environments |
 

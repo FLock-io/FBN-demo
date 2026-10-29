@@ -50,7 +50,7 @@ class HostedDemoTests(unittest.TestCase):
     def test_hosted_build_only_publishes_browser_assets(self):
         build()
         html = list(OUTPUT.rglob("*.html"))
-        self.assertEqual(len(html), 11)
+        self.assertEqual(len(html), 14)
         for page in html:
             if page.name == 'panel.html':
                 self.assertNotIn('<script', page.read_text())

@@ -1,6 +1,7 @@
 """Optional model transport, isolated from summary production and presentation."""
 from pathlib import Path
 import json
+import os
 import subprocess
 from uuid import uuid4
 
@@ -8,6 +9,21 @@ from .contracts import validate
 from .storage import canonical, fingerprint, now, private_dir, write_json, write_text
 
 PROMPTS = Path(__file__).with_name("prompts")
+BUNDLED_CODEX = (
+    Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"),
+    Path("/Applications/Codex.app/Contents/Resources/codex"),
+)
+
+
+def codex_executable():
+    """Prefer the app runtime; allow an explicit override on other installations."""
+    override = os.environ.get("FBN_CODEX_EXECUTABLE")
+    if override:
+        return override
+    for candidate in BUNDLED_CODEX:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return "codex"
 
 
 class ModelError(RuntimeError):
@@ -15,10 +31,11 @@ class ModelError(RuntimeError):
 
 
 class CodexJudge:
-    def __init__(self, model, reasoning="medium", timeout=240, executable="codex"):
-        self.model, self.reasoning, self.timeout, self.executable = model, reasoning, timeout, executable
+    def __init__(self, model, reasoning="medium", timeout=240, executable=None):
+        self.model, self.reasoning, self.timeout = model, reasoning, timeout
+        self.executable = executable if executable is not None else codex_executable()
         self.identity = {"transport": "codex-exec", "model": model, "reasoning": reasoning,
-                         "tools": "disabled", "ephemeral": True}
+                         "tools": "disabled", "ephemeral": True, "executable": self.executable}
 
     def call(self, stage, payload, schema, directory):
         directory = private_dir(directory)

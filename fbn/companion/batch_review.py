@@ -22,7 +22,7 @@ class Batch:
                 continue
             try:
                 record = json.loads(path.read_text())
-                if isinstance(record, dict) and record.get('schema') in ('fbn-session-summary-1', 'fbn-task-summary-1'):
+                if isinstance(record, dict) and record.get('schema') in ('fbn-session-summary-1', 'fbn-task-summary-1', 'fbn-task-summary-0'):
                     self.files[path.name] = path
             except (ValueError, OSError):
                 continue

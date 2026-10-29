@@ -80,11 +80,13 @@ python3 -m unittest discover -s session-analytics/tests -v
 
 An optional `openai-responses` adapter is also implemented but was not used for this pilot. No credential setup is required to inspect or validate the completed results.
 
+For the Codex provider, the adapter prefers the executable bundled with the macOS ChatGPT/Codex app when present, falling back to `codex` on the command search path. Set `FBN_CODEX_EXECUTABLE` to choose an explicit runtime. The resolved executable is recorded in evaluator metadata so runs identify the runtime they used.
+
 The adapter uses ephemeral, read-only model jobs with shell, apps, plugins, browsing, hooks, memories, and agent delegation disabled. It supplies a replacement evaluator instruction file and validates structured output. It rejects unexpected tool activity. Normal Codex authentication/runtime access may require execution outside a restrictive file sandbox. It does not edit authentication or user configuration. Supported runtime flags are documented in [official non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) and the [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference).
 
 Each session goes through two model stages: feedback evidence extraction, then full-dialogue assessment. Exact quote offsets are computed and verified in code, using Unicode code points. Unsupported outcome claims become unknown. Failed model requests remain processing failures, not unknown outcomes. A subsequent substantive result cannot silently inherit acceptance of an earlier version. Multiple-objective sessions require whole-session evidence for a whole-session outcome.
 
-The default packet includes all retained messages and up to 12 selected tool-output excerpts of at most 2,400 characters each. Selection is based on check-related wording, so it is explicitly incomplete and biased toward tests/check output; the omitted-event counts are recorded. `--tool-excerpts 0` disables these excerpts. Attachments are references only. Dialogue exceeding 120,000 characters fails explicitly; automatic chunking is not implemented. All 35 specified baseline snapshots fit that bound. Credential-shaped source dialogue is rejected rather than uploaded; matching tool outputs are omitted.
+The default packet follows the conversation-only pilot: all retained user/assistant messages and zero tool excerpts. Opt in with `--tool-excerpts N` to include up to N selected historical tool-output excerpts of at most 2,400 characters each. Selection is based on check-related wording and is incomplete; omitted-event counts remain recorded. Coverage validation requires every conversation reference, permits additional known tool references, and rejects missing, unknown or duplicate references with specific diagnostics. It never manufactures a coverage declaration. Attachments are references only. Dialogue exceeding 120,000 characters fails explicitly; automatic chunking is not implemented. All 35 specified baseline snapshots fit that bound. Credential-shaped source dialogue is rejected rather than uploaded; matching tool outputs are omitted.
 
 ## Outputs
 
@@ -94,6 +96,7 @@ All private output files use mode `0600`, with directories `0700`. Input summari
 |---|---|
 | `outgoing-preview.json`, `outgoing-packets/` | Exact local model-payload preview, produced without network requests |
 | `baseline-availability.json` | Deterministic field inventory, without outcome inference |
+| `reviewed-feedback.json`, `reviewed-feedback-summary.json`, `reviewed-feedback.csv` | Source-matched user reviews and aggregates by recorded work model/reasoning, separate from automatic labels |
 | `analysis-<summary-id>.json` | Independent classification, outcome dimensions, validated quotes, events, scope, resources and provenance |
 | `run-manifest.json` | Per-input state, baseline fingerprints, source preservation, evaluator identity and separate model usage |
 | `indicators.json` | Counts, denominators, coverage, unknown reasons, and resource context |
@@ -113,3 +116,9 @@ Acceptance, satisfaction, iteration, and technical success are independent. Defa
 ## Ownership
 
 `fbn_session_analytics/normalize.py` owns input preparation; `contracts.py` the fixed model schemas; `judge.py` the Codex transport; `openai_judge.py` the optional direct API transport; `configuration_activity.py` deterministic turn/configuration reconstruction and date-window counts; `reduce.py` evidence validation and outcome rules; `pipeline.py` batch/cache behavior; `report.py` independent artifacts; and `cli.py` commands. Prompts and tests belong to this package. There are no import or runtime dependencies on the existing skill, demo, or companion modules. The consumer boundary is the summary JSON format.
+
+## Captured user feedback
+
+The local companion snapshots matching `batch-review-result.json` answers into a separate `reviewed-feedback.json` beside the selected session inputs. Reviews join by summary identity, revision and exact source fingerprint; outdated or unmatched reviews stay excluded. Source summaries and original reviews remain unchanged, and human answers are not sent to the evaluator or used to overwrite automatic labels.
+
+Reports include user-feedback coverage, willingness to use the result, positive/neutral/negative satisfaction and the 1–5 worked-score distribution, mean and median for each recorded work-model/reasoning combination. All selected summaries are counted, including sessions whose automatic assessment failed. A mixed-configuration session counts once for every distinct combination it contains, so group totals overlap; this is descriptive feedback, not causal model attribution. Missing answers are unavailable rather than negative or zero. Regenerating the report can refresh captured feedback without new model calls.

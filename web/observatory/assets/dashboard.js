@@ -25,17 +25,18 @@
   document.querySelector('.dashboard-nav').innerHTML=pages.map(([id,label])=>`<a href="${id}.html" ${id===page?'aria-current="page"':''}>${label}</a>`).join('');
   function carryLinks(){
     const params=new URLSearchParams({source,mode:trackingMode});
+    if(query.get('project'))params.set('project',query.get('project'));
     for(const key of ['start','end'])if(document.querySelector('#dashboard-'+key).value)params.set(key,document.querySelector('#dashboard-'+key).value);
     for(const a of document.querySelectorAll('a[href]')){
       const url=new URL(a.getAttribute('href'),location.href);
       if(url.origin===location.origin&&url.pathname.startsWith('/observatory/')&&url.pathname.endsWith('.html'))a.href=url.pathname+'?'+params;
-      if(url.origin===location.origin&&['/workflow.html','/plugin.html'].includes(url.pathname)){
+      if(url.origin===location.origin&&['/workflow.html','/plugin.html','/batch-review/index.html','/task-analytics.html','/task-analytics/index.html','/analytics.html'].includes(url.pathname)){
         const context=new URLSearchParams(params);context.set('mode',trackingMode);
         a.href=url.pathname+'?'+context;
       }
       if(url.origin===location.origin&&url.pathname==='/'&&!url.search){
         const tracking=new URLSearchParams({mode:trackingMode,source});
-        for(const key of ['start','end'])if(params.has(key))tracking.set(key,params.get(key));
+        for(const key of ['start','end','project'])if(params.has(key))tracking.set(key,params.get(key));
         a.href='/?'+tracking;
       }
     }
@@ -60,7 +61,7 @@
     if(!personal){
       await script('assets/community.js');await script('assets/app.js');
       const intro=document.querySelector('.intro');
-      if(intro){const link=document.createElement('a');link.className='concept-action';link.href='/';link.textContent='Open working usage enrichment →';intro.append(link);}
+      if(intro){const link=document.createElement('a');link.className='concept-action';link.href='/';link.textContent='Open task analytics →';intro.append(link);}
       carryLinks();return;
     }
     const params=new URLSearchParams({mode:trackingMode});
@@ -71,5 +72,5 @@
     await script('assets/personal.js');
     window.FBNPersonalDashboard({data,page,source,pages,carryLinks});carryLinks();
   }
-  boot().catch(e=>{main.innerHTML=`<div class="dashboard-error" role="alert"><h2>Dashboard data is unavailable</h2><p>${escape(e.message)}</p><p>The data source has not been replaced by fictional results.</p><a href="/">Return to usage enrichment</a></div>`;});
+  boot().catch(e=>{main.innerHTML=`<div class="dashboard-error" role="alert"><h2>Dashboard data is unavailable</h2><p>${escape(e.message)}</p><p>The data source has not been replaced by fictional results.</p><a href="/">Return to task analytics</a></div>`;});
 })();

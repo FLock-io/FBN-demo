@@ -30,7 +30,7 @@ One workspace connects **capture → review → understand**. It currently has t
 | [Portable summary skill](skills/fbn-task-summary/README.md) | Record one finished task, or process selected saved sessions offline | Detailed private conversation records, reported configuration and usage; independent summary checkpoints |
 | [Hosted demonstration](https://fbn-demo.vercel.app) | Explore the interface with fictional records | The same web assets, browser-saved fictional edits and a temporary calculation database per request |
 
-The newest work is the **summary skill and offline batch workflow**. Tab **01 / Summary skill** explains extraction and opens task/session JSON as readable evidence in the browser. Choose or drop a file, or use the paste fallback. Content stays in page memory and clears on reset/reload/navigation. The local **02 / Usage enrichment → Session review · local folder** view now opens summary folders and saves session-by-session reviews. Folder sessions remain separate from captured-usage and dashboard totals. This is not an installed native Codex plugin.
+Tab **01 - task summary** reviews a loaded folder and lets you make eligible session summaries available for analytics. Tab **02 - task analytics** shows the latest local analysis and its source-matched reviews; its collapsible configuration can prepare or run analysis, defaulting to gpt-6-luna with medium reasoning. Task-only and unfinished summaries remain reviewable but are not input to the session-only pipeline. Hosted use does not have the persistent local library. Session analytics and captured-task enrichment remain separate datasets in the dashboard. This is not an installed native Codex plugin.
 
 Repository: [FLock-io/FBN-demo](https://github.com/FLock-io/FBN-demo), branch `main`. This overview was checked against source and local tests on **22 October 2026**; the recorded hosted address is not evidence that the latest source has been deployed.
 
@@ -81,11 +81,11 @@ Run these commands from the repository root. Python **3.9+** and its standard li
 python3 run.py
 ```
 
-Open [usage enrichment](http://127.0.0.1:8775), [the workflow](http://127.0.0.1:8775/workflow.html), or [the dashboard](http://127.0.0.1:8775/observatory/index.html). Startup imports seven days, then refreshes every 60 seconds. Personal service access is restricted to `127.0.0.1`. Stop with Ctrl+C; use `--port 8777` for another port or `--help` for source settings.
+Open [task analytics](http://127.0.0.1:8775), [the workflow](http://127.0.0.1:8775/workflow.html), or [the dashboard](http://127.0.0.1:8775/observatory/index.html). Startup imports seven days, then refreshes every 60 seconds. Personal service access is restricted to `127.0.0.1`. Stop with Ctrl+C; use `--port 8777` for another port or `--help` for source settings.
 
 Current package commands: `python3 -m fbn serve` and `python3 -m fbn import --days 7` for a one-shot import. The default CodexBar helper is `/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI`.
 
-Select a session, review its turns, and optionally save task feedback. Split or link work when objectives cross boundaries. **Review / enrich** from a saved-data dashboard returns to the matching task. Refreshing sources retains feedback; unavailable sources retain their last-good data. The companion stores event metadata, not conversation text or tool arguments.
+Select a session, review its turns, and optionally save task feedback. Split or link work when objectives cross boundaries. The dashboard links back to task analytics for session details. Refreshing sources retains feedback; unavailable sources retain their last-good data. The companion stores event metadata, not conversation text or tool arguments.
 
 ### Single-task summary
 
@@ -115,17 +115,16 @@ The four tabs are one application flow, not separate demo generations:
 | Tab | Route | Responsibility |
 |---|---|---|
 | 00 Overall workflow | `/workflow.html` | Explain capture → enrichment → dashboard |
-| 01 Summary skill | `/plugin.html` | Explain extraction and read a selected summary JSON locally in the browser |
-| 02 Usage enrichment | `/` | Inspect captured sessions and review task boundaries/feedback |
+| 01 - task summary | `/batch-review/index.html` | Add, remove and review summaries in the persistent local library |
+| 02 task analytics | `/` | Configure or run analytics and explore the latest session analysis |
 | 03 FBN dashboard | `/observatory/index.html` | Aggregate experience, configuration comparison, usage and feedback |
 
 The two sets of existing query values describe different choices:
 
 | User-facing choice | Companion value | Dashboard value | Feedback storage |
 |---|---|---|---|
-| Actual personal usage | `mode=actual` | `source=personal` | Local companion database |
-| Saved fictional enrichment | `mode=synthetic` | `source=enriched` | Local database; browser storage in the hosted build |
-| Full conceptual preview, the dashboard default | No captured dataset required | `source=demo`; legacy `source=community` is an alias | Page memory only |
+| Actual personal usage | `mode=actual` | `source=personal` | Local session reviews and companion task feedback |
+| Illustrative dashboard example | `mode=synthetic` | `source=demo` (including legacy `source=community` and `source=enriched`) | Fictional, in-page data |
 
 The hosted build offers fictional data only. A missing personal dataset is never silently replaced by fictional evidence. Legacy dashboard addresses lead to the consolidated page. The default aggregate gives equal weight to relative work-turn activity and the reviewed worked-as-intended score; the weights and individual inputs are visible and adjustable. Activity is not a measure of quality. The task-category comparison uses separately captured task feedback; it is not merged with session-review counts.
 

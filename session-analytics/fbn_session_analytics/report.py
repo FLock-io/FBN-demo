@@ -10,6 +10,7 @@ import statistics
 
 from .storage import now, write_json, write_text
 from .configuration_activity import build_configuration_activity
+from .feedback import build_reviewed_feedback, load_reviewed_feedback
 
 VIEWS = [
     ("01 Task Atlas", ["Category and reported-configuration session groups", "7/30/60-day work-turn and configuration session counts", "Acceptance and correction indicators with coverage"],
@@ -20,10 +21,10 @@ VIEWS = [
      ["Individual task price and actual spend", "Human active and repair time", "Complete usage across hidden retries and delegated work"]),
     ("04 Comparison Lab", ["Descriptive comparisons by category and reported configuration", "Visible sample sizes and unknown outcomes"],
      ["Paired or comparable tasks and controlled tools/instructions", "Recorded reasons for model switches", "Causal attribution and representative sample size"]),
-    ("05 Enrichment Companion", ["Batch annotations and local evidence cards", "A separate machine-readable session projection"],
-     ["Live host integration", "Reviewed user feedback", "Adapter to the existing saved-task application; intentionally not added here"]),
-    ("06 Community Experience", ["Detected personal process appraisals", "Explicit versus inferred outcome distributions"],
-     ["Surveyed numerical ratings and willingness to reuse", "Multiple participants and respondent counts", "Representative community coverage"]),
+    ("05 Enrichment Companion", ["Batch annotations and local evidence cards", "A separate machine-readable session projection", "Source-matched user feedback, where captured"],
+     ["Live dashboard integration", "Complete review coverage", "Adapter to the existing saved-task application"]),
+    ("06 Community Experience", ["Detected personal process appraisals", "Separate captured personal ratings and willingness to use"],
+     ["Multiple participants and respondent counts", "Representative community coverage"]),
 ]
 
 
@@ -31,7 +32,7 @@ def ratio(count, total):
     return {"numerator": count, "denominator": total, "fraction": count / total if total else None}
 
 
-def build_indicators(records, manifest, as_of=None, timezone='Asia/Shanghai'):
+def build_indicators(records, manifest, as_of=None, timezone='Asia/Shanghai', reviewed_feedback=None):
     n = len(records)
     current_events = [[e for e in r['events'] if e['target_scope'] == 'current_session' and e['evidence_ids']]
                       for r in records]
@@ -72,6 +73,7 @@ def build_indicators(records, manifest, as_of=None, timezone='Asia/Shanghai'):
         "deferred": sum(e["status"] == "deferred" for e in manifest["entries"]),
         "category_mix": dict(Counter(r["classification"]["primary_category"] for r in records)),
         "configuration_activity": build_configuration_activity(records, as_of, timezone),
+        "reviewed_feedback": reviewed_feedback if reviewed_feedback is not None else build_reviewed_feedback(manifest),
         "multiple_objectives": dict(Counter(str(r["scope"]["multiple_objectives"]) for r in records)),
         "label_distributions": labels, "basis_distributions": basis, "unknown_reasons": reasons,
         "evaluator_execution": {"mode": manifest.get("execution_mode", "separate_model_jobs"),
@@ -156,6 +158,64 @@ def activity_sections(activity):
     return lines, section
 
 
+def reviewed_feedback_sections(feedback):
+    """Render captured user answers with their own denominators and attribution limits."""
+    overall = feedback['overall']
+    note = ('%s out of %s selected session summaries have source-matched user feedback. '
+            'This includes reviewed inputs whose automatic assessment failed. '
+            'Groups describe the original work configuration, not the evaluator model.' %
+            (overall['reviewed_session_summaries'], overall['session_summaries']))
+    overlap = ('A session with multiple recorded model/reasoning combinations counts once in each combination; '
+               'rows overlap and do not attribute the session outcome to a particular model. '
+               'Missing configuration values remain unknown. User answers stay separate from model-inferred labels.')
+    headers = ['Work model + reasoning', 'Reviewed / selected', 'Will use: yes / answered',
+               'Satisfaction: positive / neutral / negative', 'Worked score: mean / 5 (answers)']
+    def cells(item, label):
+        mean = item['worked_score']['mean']
+        return [label, '%s / %s' % (item['reviewed_session_summaries'], item['session_summaries']),
+                '%s / %s' % (item['will_use']['yes'], item['will_use']['answered']),
+                '%s / %s / %s' % tuple(item['satisfaction'][key] for key in ('positive', 'neutral', 'negative')),
+                ('%.2f / 5 (%s)' % (mean, item['worked_score']['answered'])) if mean is not None else 'Unavailable (0)']
+    rows = [cells(item, item['model'] + ' · ' + item['reasoning_effort']) for item in feedback['configurations']]
+    rows.append(cells(overall, 'Overall (unique selected summaries)'))
+    def markdown(value):
+        return html.escape(str(value)).replace('|', '&#124;').replace('\n', ' ').replace('[', '&#91;').replace(']', '&#93;')
+    lines = ['## Captured user feedback by work configuration', '', note, '', overlap, '',
+             '| ' + ' | '.join(headers) + ' |', '|---|---:|---:|---|---:|']
+    lines += ['| ' + ' | '.join(markdown(value) for value in row) + ' |' for row in rows]
+    lines += ['', 'Worked-score distributions, answer coverage and unavailable counts are preserved in '
+              '[reviewed-feedback-summary.json](reviewed-feedback-summary.json) and '
+              '[reviewed-feedback.csv](reviewed-feedback.csv). A missing answer is not a negative answer or a zero score.', '']
+    if feedback['rejected_review_records'] or feedback['source_stale_or_mismatched_count']:
+        lines += ['Stale, mismatched or invalid reviews are excluded: %s source mismatches; %s rejected review records.' %
+                  (feedback['source_stale_or_mismatched_count'], feedback['rejected_review_records']), '']
+    table = '<tr>' + ''.join('<th>%s</th>' % html.escape(value) for value in headers) + '</tr>'
+    table += ''.join('<tr>' + ''.join('<td>%s</td>' % html.escape(str(value)) for value in row) + '</tr>' for row in rows)
+    section = ('<section id="reviewed-feedback"><h2>Captured user feedback by work configuration</h2>'
+               '<p>%s</p><p class="note">%s</p><div class="table"><table>%s</table></div>'
+               '<p class="note">Missing answers stay unavailable. Averages summarize user-entered 1–5 ratings; '
+               'they are not independently verified correctness scores. Full distributions and answer coverage: '
+               '<a href="reviewed-feedback-summary.json">JSON</a> · <a href="reviewed-feedback.csv">CSV</a>.</p></section>' %
+               (html.escape(note), html.escape(overlap), table))
+    return lines, section
+
+
+def automatic_assessment_status(records, manifest):
+    """Keep model-processing coverage visibly separate from captured human reviews."""
+    entries = manifest.get('entries', [])
+    counts = Counter(entry.get('status') for entry in entries)
+    selected = manifest.get('selected_input_files', len(entries))
+    completed = counts['complete'] if entries else len(records)
+    failed, deferred, pending, excluded = (counts[key] for key in ('failed', 'deferred', 'pending', 'excluded'))
+    status = ('not started' if not selected else 'running' if pending else
+              'completed' if completed == selected - excluded and not failed and not deferred else
+              'partial' if completed else 'failed')
+    return ('Automatic assessment status: %s. %s of %s selected session summaries completed; '
+            '%s failed; %s deferred; %s pending; %s excluded. '
+            'Captured user feedback is reported separately below.' %
+            (status, completed, selected, failed, deferred, pending, excluded))
+
+
 def update_pilot_activity(directory, lines):
     path = directory / 'pilot-review.md'
     if not path.exists():
@@ -178,9 +238,31 @@ def update_pilot_activity(directory, lines):
     write_text(path, content)
 
 
-def render(directory, records, manifest, as_of=None, timezone='Asia/Shanghai'):
+def render(directory, records, manifest, as_of=None, timezone='Asia/Shanghai', reviewed_feedback=None):
     directory = Path(directory)
-    indicators = build_indicators(records, manifest, as_of, timezone)
+    feedback = load_reviewed_feedback(directory, manifest, reviewed_feedback)
+    indicators = build_indicators(records, manifest, as_of, timezone, feedback)
+    assessment_status = automatic_assessment_status(records, manifest)
+    assessment_status_html = '<p id="automatic-assessment-status" role="status"><strong>%s</strong></p>' % html.escape(assessment_status)
+    feedback_lines, feedback_html = reviewed_feedback_sections(feedback)
+    write_json(directory / 'reviewed-feedback-summary.json', feedback)
+    feedback_csv = StringIO()
+    fieldnames = ['model', 'reasoning_effort', 'session_summaries', 'reviewed_session_summaries',
+                  'will_use_yes', 'will_use_no', 'will_use_answered', 'satisfaction_positive',
+                  'satisfaction_neutral', 'satisfaction_negative', 'satisfaction_answered',
+                  'worked_score_mean', 'worked_score_answered', 'worked_score_1', 'worked_score_2',
+                  'worked_score_3', 'worked_score_4', 'worked_score_5']
+    writer = csv.DictWriter(feedback_csv, fieldnames=fieldnames)
+    writer.writeheader()
+    for item in feedback['configurations']:
+        row = {key: item[key] for key in ('model', 'reasoning_effort', 'session_summaries', 'reviewed_session_summaries')}
+        row.update({('will_use_' + key): item['will_use'][key] for key in ('yes', 'no', 'answered')})
+        row.update({('satisfaction_' + key): item['satisfaction'][key] for key in ('positive', 'neutral', 'negative', 'answered')})
+        row.update(worked_score_mean=item['worked_score']['mean'], worked_score_answered=item['worked_score']['answered'])
+        row.update({('worked_score_' + str(score)): item['worked_score']['distribution'][str(score)] for score in range(1, 6)})
+        writer.writerow({key: "'" + value if isinstance(value, str) and value.startswith(('=', '+', '-', '@')) else value
+                         for key, value in row.items()})
+    write_text(directory / 'reviewed-feedback.csv', feedback_csv.getvalue())
     activity = indicators['configuration_activity']
     activity_lines, activity_html = activity_sections(activity)
     write_json(directory / 'configuration-activity.json', activity)
@@ -216,12 +298,14 @@ def render(directory, records, manifest, as_of=None, timezone='Asia/Shanghai'):
                   "coverage": {"acceptance": indicators["acceptance_assessment_coverage"],
                                "satisfaction": indicators["satisfaction_assessment_coverage"],
                                "task_cost": ratio(indicators["resource_context"]["sessions_with_task_cost"], len(records)),
-                               "reviewed_feedback": ratio(0, len(records)), "human_repair_time": ratio(0, len(records)),
+                               "reviewed_feedback": feedback['overall']['review_coverage'], "human_repair_time": ratio(0, len(records)),
                                "community_population": None},
+                  "reviewed_feedback_scope": "All selected session summaries, including failed automatic assessments; other coverage fields describe successful automatic records.",
                   "integration": "Separate session projection generated; existing skill, demo and companion database are untouched."}
     write_json(directory / "indicators.json", indicators)
     write_json(directory / "gap-report.json", gap_report)
-    write_json(directory / "dashboard-sessions.json", {"schema": "fbn-observatory-session-analytics-1", "reviewed": False, "unit": "session", "sessions": rows})
+    write_json(directory / "dashboard-sessions.json", {"schema": "fbn-observatory-session-analytics-1", "reviewed": False, "unit": "session", "sessions": rows,
+                                                        "reviewed_feedback_summary": feedback})
     table = StringIO()
     if rows:
         writer = csv.DictWriter(table, fieldnames=list(rows[0]))
@@ -243,14 +327,15 @@ def render(directory, records, manifest, as_of=None, timezone='Asia/Shanghai'):
               'gpt-6.1-sol model with high reasoning requested. These were not independent model jobs. '
               'Per-stage token usage, cost and served-model identity are not independently attested.' if session_review else
               'Evidence extraction and assessment were performed as separate model stages; see run-manifest.json for settings and usage.')
-    lines = ["# Session analytics results", "", "## Glossary", "",
+    lines = ["# Session analytics results", "", "**" + assessment_status + "**", "", "## Glossary", "",
              "- Session: one retained conversation, potentially containing multiple tasks.",
              "- Work turn: one recorded parent assistant work cycle; configuration: a reported model and reasoning effort pair.",
              "- Window: a rolling elapsed period ending at the displayed analysis time.",
              "- Acceptance / satisfaction: willingness to use a result / appraisal of assistance.",
              "- Observed correction: a corrective user message in the retained snapshot.",
              "- Unknown: evidence does not support a judgment. All model labels are unreviewed.", "",
-             *activity_lines, "## Method", "", method, "",
+             "- User review: answers explicitly saved by the user, kept separate from automatic interpretations.", "",
+             *activity_lines, *feedback_lines, "## Method", "", method, "",
              "## Indicators", "", "Analyzed %s/%s eligible sessions. %s; source histories are partial." % (len(records), manifest["eligible_inputs"], dataset), "",
              "| Indicator | Count |", "|---|---:|"]
     lines += ["| %s | %s |" % (name, display(value)) for name, value in metrics]
@@ -287,6 +372,6 @@ def render(directory, records, manifest, as_of=None, timezone='Asia/Shanghai'):
 <style>body{font:16px/1.55 system-ui;background:#f5f6f2;color:#20382e;margin:0;padding:32px;max-width:1250px;margin:auto}h1{font-size:32px}small,summary span{display:block;color:#5b685e}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}article,details{background:white;border:1px solid #dce2d9;border-radius:10px;padding:18px}article strong{font-size:27px}article p{margin:5px 0}details{margin:12px 0}summary{cursor:pointer;font-weight:600}blockquote{border-left:3px solid #42816a;margin:20px 0;padding-left:16px}pre{overflow:auto;white-space:pre-wrap;font-size:12px}table{width:100%%;border-collapse:collapse;background:white}td,th{text-align:left;padding:14px;border-bottom:1px solid #dce2d9;vertical-align:top}.table{overflow:auto}th{background:#eaf0e8}p.note{color:#5b685e}</style>
 <h1>Session analytics results</h1>%s<p class="note">%s. Automatic, unreviewed labels. Source histories are partial. Expand a session to inspect exact evidence.</p><p class="note">%s</p>
 <div class="cards">%s</div><h2>Outcome evidence coverage</h2><p>Unknown means the retained evidence does not establish an outcome. A zero detected-acceptance count is not a rejection rate.</p><div class="table"><table><tr><th>Dimension</th><th>Labels</th><th>Evidence basis</th></tr>%s</table></div><h2>Work categories</h2><pre>%s</pre><h2>Remaining dashboard gaps</h2><div class="table"><table><tr><th>View</th><th>Available</th><th>Remaining</th></tr>%s</table></div><h2>Sessions and evidence</h2>%s
-<p class="note">Acceptance means willingness to use a result; satisfaction describes assistance. Scoped signals may describe an earlier version; they do not accept the latest result. Corrections are recorded user messages, not repair minutes. Unknown is a valid evidence limit. No demo application or existing feedback store is modified.</p></html>''' % (activity_html, e(dataset), e(method), cards, outcomes, e(json.dumps(indicators["category_mix"], indent=2)), gaps, "".join(details))
+<p class="note">Acceptance means willingness to use a result; satisfaction describes assistance. Scoped signals may describe an earlier version; they do not accept the latest result. Corrections are recorded user messages, not repair minutes. Unknown is a valid evidence limit. No demo application or existing feedback store is modified.</p></html>''' % (assessment_status_html + activity_html + feedback_html, e(dataset), e(method), cards, outcomes, e(json.dumps(indicators["category_mix"], indent=2)), gaps, "".join(details))
     write_text(directory / "report.html", document)
     return indicators

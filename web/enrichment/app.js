@@ -138,8 +138,9 @@ function rememberTracking(){
   const requestedSource=new URLSearchParams(location.search).get('source');
   const source=['demo','community','personal','enriched'].includes(requestedSource)?requestedSource:'demo';
   const context=new URLSearchParams({mode:data.mode,source,start,end});
+  if($('#project').value)context.set('project',$('#project').value);
   if(link)link.href='/observatory/index.html?'+context;
-  for(const id of ['workflow','plugin']){const tab=document.querySelector(`.product-modes [data-section="${id}"]`);if(tab)tab.href=`/${id}.html?`+context;}
+  for(const [id,path] of [['workflow','/workflow.html'],['task-summary','/batch-review/index.html'],['task-analytics','/task-analytics.html']]){const tab=document.querySelector(`.product-modes [data-section="${id}"]`);if(tab)tab.href=path+'?'+context;}
 }
 let savedTracking={};try{savedTracking=JSON.parse(sessionStorage.getItem('fbn-tracking-state')||'{}');}catch(_){}
 const launchQuery=new URLSearchParams(location.search);
@@ -158,5 +159,9 @@ for(const id of ["atlas-category","atlas-difficulty","threshold"])$("#"+id).onch
 $("#threshold").oninput=()=>{atlasCell=null;if(data)renderAtlas();};
 $("#lens-session").onchange=()=>selectSession($("#lens-session").value);$("#event-filter").onchange=()=>{eventId=null;renderLens();};
 $("#refresh").onclick=async()=>{if($("#mode").value==="synthetic"){await load();return;}try{await api("/api/refresh",{start:$("#start").value,end:$("#end").value});tell("Refreshing independently. Last-good values remain visible.");$("#refresh").disabled=true;await load(true);}catch(e){error(e);}};
-setInterval(async()=>{if($("#mode").value!=="actual"||document.activeElement?.closest("#feedback"))return;try{const status=await api("/api/status");if(status.last_refresh!==data?.status.last_refresh||status.refreshing!==data?.status.refreshing)await load(true);}catch(e){error(e);}},5000);
-load();
+let capturedActive=false;
+window.FBNCapturedTools={
+  activate(){capturedActive=true;if(data)setView(view);else load();},
+  deactivate(){capturedActive=false;},
+};
+setInterval(async()=>{if(!capturedActive||$("#mode").value!=="actual"||document.activeElement?.closest("#feedback"))return;try{const status=await api("/api/status");if(status.last_refresh!==data?.status.last_refresh||status.refreshing!==data?.status.refreshing)await load(true);}catch(e){error(e);}},5000);

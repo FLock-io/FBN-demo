@@ -1,5 +1,6 @@
 """Exact source validation and conservative, deterministic outcome reduction."""
 from copy import deepcopy
+from collections import Counter
 from datetime import datetime
 import re
 
@@ -7,12 +8,27 @@ from .contracts import ASSESSMENT_SCHEMA, EVIDENCE_SCHEMA, ContractError, unknow
 from .configuration_activity import extract_work_turn_activity
 from .storage import now
 
-VERSION = "reducer-1"
+VERSION = "reducer-2"
 WEAK_ONLY = re.compile(r"^(?:yes|ok|okay|thanks|thankyou|goahead|pleasegoahead|continue|proceed|sure|好的|好|谢谢|继续|可以|行)$", re.I)
 
 
 def weak_only(text):
     return bool(WEAK_ONLY.fullmatch(re.sub(r"[\s\W_]+", "", text, flags=re.UNICODE)))
+
+
+def declared_coverage(refs, required, field, optional=()):
+    """Require real message coverage while distinguishing harmless known tool refs."""
+    counts = Counter(refs)
+    required, optional = set(required), set(optional)
+    missing = sorted(required - set(counts))
+    unknown = sorted(set(counts) - required - optional)
+    duplicates = sorted(ref for ref, count in counts.items() if count > 1)
+    if missing or unknown or duplicates:
+        raise ContractError(
+            "%s coverage mismatch: missing=%s; unknown=%s; duplicate=%s. "
+            "Return every required message reference exactly once; do not invent references."
+            % (field, missing, unknown, duplicates))
+    return sorted(set(counts) & optional)
 
 
 def evidence_entries(normalized, entries, existing=None):
@@ -93,8 +109,7 @@ def validate_events(normalized, entries, evidence):
 def validate_extraction(normalized, draft):
     validate(draft, EVIDENCE_SCHEMA)
     expected = [m["ref"] for m in normalized["packet"]["messages"] if m["role"] == "user"]
-    if sorted(draft["inspected_user_refs"]) != sorted(expected):
-        raise ContractError("Evidence stage did not declare inspection of every user message")
+    declared_coverage(draft["inspected_user_refs"], expected, "Evidence inspected_user_refs")
     if not set(draft["unresolved_user_refs"]) <= set(expected):
         raise ContractError("Unknown unresolved user reference")
     evidence, rejected = evidence_entries(normalized, draft["evidence"])
@@ -108,8 +123,9 @@ def reduce_assessment(normalized, extracted, draft, calls):
     validate(draft, ASSESSMENT_SCHEMA)
     messages, sources = normalized["packet"]["messages"], normalized["sources"]
     positions = {m["ref"]: i for i, m in enumerate(messages)}
-    if sorted(draft["inspected_message_refs"]) != sorted(positions):
-        raise ContractError("Assessment stage did not declare inspection of every retained message")
+    tool_refs = {ref for ref, source in sources.items() if source.get("source_kind") == "tool"}
+    inspected_tools = declared_coverage(draft["inspected_message_refs"], positions,
+                                       "Assessment inspected_message_refs", tool_refs)
     evidence, rejected = evidence_entries(normalized, draft["additional_evidence"],
                                            {e["id"]: e for e in extracted["evidence"]})
     # Updates are replacements, joined by source message, never additive correction events.
@@ -117,6 +133,8 @@ def reduce_assessment(normalized, extracted, draft, calls):
     for event in draft["event_updates"]:
         event_map[event["message_ref"]] = event
     events, warnings = validate_events(normalized, list(event_map.values()), evidence)
+    if inspected_tools:
+        warnings.append({"reason": "known_tool_refs_in_message_coverage", "source_refs": inspected_tools})
     classification = deepcopy(draft["classification"])
     classification["evidence_ids"] = [q for q in classification["evidence_ids"] if q in evidence]
     if not classification["evidence_ids"]:

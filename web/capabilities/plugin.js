@@ -1,3 +1,4 @@
+if (typeof location !== 'undefined' && location.pathname === '/plugin.html') location.replace('/batch-review/index.html' + location.search + location.hash);
 /* Summary reader: selected file content stays in page memory; no network/storage calls. */
 (() => {
   'use strict';

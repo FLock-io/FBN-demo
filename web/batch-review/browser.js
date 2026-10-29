@@ -1,52 +1,142 @@
 "use strict";
-// Files stay in browser memory. No summary contents are sent to a server.
+
+// Browser-only review adapter. Summary contents remain in this tab and are never uploaded.
 window.createBrowserBatchReview = function(root) {
-  let records=new Map(), result={schema:'fbn-batch-review-1',reviews:{}}, folder='', downloaded=true;
-  const input=document.createElement('input');input.type='file';input.multiple=true;input.setAttribute('webkitdirectory','');input.hidden=true;root.append(input);
-  const pick=()=>input.click();
-  const read=async file=>{if(file.size>64*1024*1024)throw Error('Summary exceeds the 64 MB limit: '+file.name);return file.text()};
-  const metadata=()=>({batch_id:'browser',folder,output:'Download review results to keep your ratings.',files:[...records.keys()].sort(),result});
-  const adapter={
-    pick,
-    async request(path,options){
-      const route=path.split('?')[0],body=options?.body?JSON.parse(options.body):{};
-      if(route==='/api/config')return {token:'browser',default_folder:'Choose a local summary folder'};
-      if(route==='/api/batch'||route==='/api/open-folder'){if(!records.size)throw Error('Choose a local folder to begin. Files remain on this device.');return metadata()}
-      if(route.startsWith('/api/document/')){const record=records.get(decodeURIComponent(route.slice('/api/document/'.length)));if(!record)throw Error('Summary not found');return record}
-      if(route==='/api/review'){
-        const record=records.get(body.file);if(!record||record.sha256!==body.source_sha256)throw Error('Reload the summary before reviewing.');
-        if(typeof body.will_use!=='boolean'||!['positive','neutral','negative'].includes(body.happy_with_work)||!Number.isInteger(body.worked_score)||body.worked_score<1||body.worked_score>5)throw Error('Answer all three review questions.');
-        const now=new Date().toISOString();result.reviews[body.file]={will_use:body.will_use,happy_with_work:body.happy_with_work,worked_score:body.worked_score,source_sha256:record.sha256,summary_id:record.document.summary_id,revision:record.document.revision,reviewed_at:now};result.updated_at=now;downloaded=false;return result;
+  const MAX_BYTES = 64 * 1024 * 1024;
+  let records = new Map();
+  let result = {schema: 'fbn-batch-review-1', reviews: {}};
+  let folder = '';
+  let downloaded = true;
+  const folderInput = document.createElement('input');
+  folderInput.type = 'file';
+  folderInput.multiple = true;
+  folderInput.setAttribute('webkitdirectory', '');
+  folderInput.hidden = true;
+  root.append(folderInput);
+
+  async function read(file) {
+    if (file.size > MAX_BYTES) throw Error(`Summary exceeds the 64 MB limit: ${file.name}`);
+    return file.text();
+  }
+  async function hash(text) {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  function metadata() {
+    return {batch_id: 'browser', folder, output: 'Download review results to keep your ratings.', files: [...records.keys()].sort(), result};
+  }
+  async function parseFiles(files, selectedFolder, single = false) {
+    const next = new Map();
+    let imported;
+    for (const file of files) {
+      const text = await read(file);
+      let document;
+      try { document = JSON.parse(text); } catch (_) {
+        if (single) throw Error('The selected file is not valid JSON.');
+        continue;
       }
-      throw Error('Choose a folder using the folder picker.');
-    },
-    attach(install){
-      root.querySelector('#folder-input').readOnly=true;
-      root.querySelector('#browse').textContent='Choose local folder…';root.querySelector('#browse').onclick=pick;
-      root.querySelector('#load-folder').textContent='Choose folder';root.querySelector('#folder-form').onsubmit=e=>{e.preventDefault();pick()};
-      root.querySelector('#folder-status').textContent='Browser-only review. Download results before closing; select the folder again to resume from a saved review file.';
-      root.querySelector('#outputpath').textContent='Download review results to keep your ratings.';
-      root.querySelector('#export').addEventListener('click',()=>{downloaded=true});
-      input.onchange=async()=>{
-        const status=root.querySelector('#folder-status');
-        if(!downloaded&&!confirm('There are ratings not yet downloaded. Switch folders anyway?'))return;
-        try{
-          const next=new Map();let imported=null;const files=Array.from(input.files||[]);if(!files.length)return;
-          const selected=files[0].webkitRelativePath.split('/')[0];
-          for(const file of files){if(file.webkitRelativePath.split('/').length!==2||!file.name.endsWith('.json'))continue;
-            const text=await read(file);let doc;try{doc=JSON.parse(text)}catch(_){continue}
-            if(file.name==='batch-review-result.json'){if(doc.schema!=='fbn-batch-review-1'||!doc.reviews||Array.isArray(doc.reviews))throw Error('Invalid existing review file.');imported=doc;continue}
-            if(!['fbn-session-summary-1','fbn-task-summary-1'].includes(doc?.schema))continue;
-            const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
-            next.set(file.name,{document:doc,sha256:Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')});
-          }
-          if(!next.size)throw Error('No supported summary files in this folder.');
-          records=next;folder=selected;result=imported||{schema:'fbn-batch-review-1',batch_folder:selected,reviews:{}};downloaded=true;
-          await install(metadata());status.textContent=`${records.size} sessions loaded locally. Download results before closing.`;
-        }catch(e){status.textContent=e.message}finally{input.value=''}
-      };
-      window.addEventListener('beforeunload',e=>{if(!downloaded){e.preventDefault();e.returnValue=''}});
+      if (file.name === 'batch-review-result.json') {
+        if (document.schema !== 'fbn-batch-review-1' || !document.reviews || Array.isArray(document.reviews)) throw Error('Invalid existing review file.');
+        imported = document;
+        continue;
+      }
+      if (!['fbn-session-summary-1', 'fbn-task-summary-1', 'fbn-task-summary-0'].includes(document?.schema)) {
+        if (single) throw Error('This is not a supported FBN summary. Choose fbn-session-summary-1, fbn-task-summary-1, or older fbn-task-summary-0.');
+        continue;
+      }
+      if (single && next.size) throw Error('Choose one summary JSON file. A downloaded review result may be selected with it.');
+      next.set(file.name, {document, content: text, sha256: await hash(text)});
     }
+    if (!next.size) throw Error(single ? 'No supported summary JSON file was selected.' : 'No supported summary files in this folder.');
+    const names = [...next.keys()];
+    records = next;
+    folder = selectedFolder || files[0].name;
+    if (imported) {
+      const reviews = {};
+      for (const name of names) {
+        const review = imported.reviews[name];
+        if (review && review.source_sha256 === next.get(name).sha256) reviews[name] = review;
+      }
+      result = {...imported, reviews, batch_folder: imported.batch_folder || folder};
+    } else result = {schema: 'fbn-batch-review-1', batch_folder: folder, reviews: {}};
+    downloaded = true;
+    return metadata();
+  }
+  const adapter = {
+    summaryFiles() {
+      return [...records.entries()].map(([name, record]) => ({name, content: record.content, source_sha256: record.sha256}));
+    },
+    reset() {
+      records.clear();
+      result = {schema: 'fbn-batch-review-1', reviews: {}};
+      folder = '';
+      downloaded = true;
+      folderInput.value = '';
+    },
+    hasPendingReview() {
+      return !downloaded;
+    },
+    markReviewsPersisted() {
+      downloaded = true;
+    },
+    async request(path, options) {
+      const route = path.split('?')[0];
+      const body = options?.body ? JSON.parse(options.body) : {};
+      if (route === '/api/config') return {token: 'browser', default_folder: 'Choose a local summary folder'};
+      if (route === '/api/batch' || route === '/api/open-folder') {
+        if (!records.size) throw Error('Choose a summary file or folder to begin. Files remain on this device.');
+        return metadata();
+      }
+      if (route.startsWith('/api/document/')) {
+        const record = records.get(decodeURIComponent(route.slice('/api/document/'.length)));
+        if (!record) throw Error('Summary not found.');
+        return record;
+      }
+      if (route === '/api/review') {
+        const record = records.get(body.file);
+        if (!record || record.sha256 !== body.source_sha256) throw Error('Reload the summary before reviewing.');
+        if (typeof body.will_use !== 'boolean' || !['positive', 'neutral', 'negative'].includes(body.happy_with_work) || !Number.isInteger(body.worked_score) || body.worked_score < 1 || body.worked_score > 5) throw Error('Answer all three review questions.');
+        const now = new Date().toISOString();
+        result.reviews[body.file] = {will_use: body.will_use, happy_with_work: body.happy_with_work, worked_score: body.worked_score, source_sha256: record.sha256, summary_id: record.document.summary_id, revision: record.document.revision, reviewed_at: now};
+        result.updated_at = now;
+        downloaded = false;
+        return result;
+      }
+      throw Error('Choose a summary file or folder.');
+    },
+    async loadSingleFiles(files) {
+      const list = Array.from(files || []);
+      if (!list.length) throw Error('Choose a summary JSON file.');
+      return parseFiles(list, list.length === 1 ? `Single summary · ${list[0].name}` : list[0].webkitRelativePath?.split('/')[0], true);
+    },
+    async loadSingleFile(file) {
+      return parseFiles([file], `Single summary · ${file?.name || 'summary'}`, true);
+    },
+    attach(install, approve) {
+      const browse = root.querySelector('#browse');
+      const form = root.querySelector('#folder-form');
+      const status = root.querySelector('#folder-status');
+      const pick = () => folderInput.click();
+      if (browse) { browse.textContent = 'Choose local folder…'; browse.onclick = pick; }
+      if (form) form.onsubmit = event => { event.preventDefault(); pick(); };
+      if (status) status.textContent = 'Browser-only review. Download results before closing; select the folder again to resume from a saved review file.';
+      folderInput.onchange = async () => {
+        if (approve) {
+          if (!approve('switch folders')) return;
+        } else if (!downloaded && !confirm('There are ratings not yet downloaded. Switch folders anyway?')) return;
+        try {
+          const files = Array.from(folderInput.files || []);
+          if (!files.length) return;
+          const installed = await install(await parseFiles(files, files[0].webkitRelativePath?.split('/')[0] || files[0].name), 'folder', true);
+          if (installed !== false && status) status.textContent = `${records.size} summaries loaded locally. Download results before closing.`;
+        } catch (error) {
+          if (status) status.textContent = error.message;
+        } finally { folderInput.value = ''; }
+      };
+      const exportButton = root.querySelector('#export');
+      if (exportButton) exportButton.addEventListener('click', () => { downloaded = true; });
+      window.addEventListener('beforeunload', event => { if (!downloaded) { event.preventDefault(); event.returnValue = ''; } });
+    },
   };
   return adapter;
 };

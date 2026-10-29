@@ -95,12 +95,12 @@ class HTTPTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as err:
             self.request('/api/batch-review/review',{},headers={**headers,'Origin':'https://example.org'})
         self.assertEqual(err.exception.code,403)
-        for path in ('/batch-review/panel.html','/batch-review/review.js','/batch-review/review.css','/session-review.js'):
+        for path in ('/batch-review/index.html','/batch-review/panel.html','/batch-review/review.js','/batch-review/review.css','/session-review.js','/task-analytics.html','/task-analytics/task-analytics.js','/task-analytics/task-analytics.css'):
             with urlopen(self.url+path) as response:
                 self.assertEqual(response.status,200)
 
     def test_both_modes_and_all_six_dashboard_pages_are_served(self):
-        for path in ("/","/workflow.html","/plugin.html","/observatory/index.html","/observatory/01-task-atlas.html",
+        for path in ("/","/workflow.html","/plugin.html","/batch-review/index.html","/task-analytics.html","/observatory/index.html","/observatory/01-task-atlas.html",
                      "/observatory/02-interaction-lens.html","/observatory/03-value-frontier.html",
                      "/observatory/04-comparison-lab.html","/observatory/05-plugin-companion.html",
                      "/observatory/06-community-experience.html"):

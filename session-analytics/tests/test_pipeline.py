@@ -6,12 +6,13 @@ from unittest.mock import patch
 import ast
 import json
 import os
+import shutil
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fbn_session_analytics.contracts import ContractError, unknown_claim, validate
-from fbn_session_analytics.judge import CodexJudge, ModelError
+from fbn_session_analytics.judge import CodexJudge, ModelError, codex_executable
 from fbn_session_analytics.normalize import normalize
 from fbn_session_analytics.openai_judge import OpenAIResponsesJudge
 from fbn_session_analytics.pipeline import prepare_preview, run_batch, validate_saved
@@ -159,6 +160,61 @@ class AnalyticsTests(unittest.TestCase):
         first["inspected_user_refs"].pop()
         with self.assertRaises(ContractError):
             self.result(first=first)
+    def test_known_tool_refs_do_not_reject_complete_message_coverage(self):
+        self.data["conversation"]["tool_events"] = [
+            {"ref": "raw-tool-1", "detail": {"stdout": "1 test passed"}},
+            {"ref": "raw-tool-2", "detail": {"stdout": "2 tests passed"}},
+        ]
+        self.save()
+        packet = normalize(self.path, tool_limit=2)
+        first = validate_extraction(packet, evidence_draft(self.data))
+        draft = assessment_draft()
+        draft["inspected_message_refs"] += ["tool1", "tool2"]
+        result = reduce_assessment(packet, first, draft, [])
+        self.assertEqual(result["assessment"]["acceptance"]["label"], "accepted")
+        self.assertEqual(result["quality"]["analysis_coverage"], "all_retained_messages_declared")
+        self.assertIn({"reason": "known_tool_refs_in_message_coverage", "source_refs": ["tool1", "tool2"]},
+                      result["quality"]["warnings"])
+        self.assertEqual(draft["inspected_message_refs"][-2:], ["tool1", "tool2"])
+    def test_coverage_reports_missing_unknown_and_duplicate_refs_separately(self):
+        cases = [
+            (["m1", "m2", "m3", "m4", "m5"], "missing=['m6']"),
+            (["m1", "m2", "m3", "m4", "m5", "m6", "tool99"], "unknown=['tool99']"),
+            (["m1", "m2", "m3", "m4", "m5", "m6", "m1"], "duplicate=['m1']"),
+        ]
+        for refs, expected in cases:
+            with self.subTest(expected=expected):
+                draft = assessment_draft()
+                draft["inspected_message_refs"] = refs
+                with self.assertRaises(ContractError) as error:
+                    self.result(second=draft)
+                self.assertIn(expected, str(error.exception))
+    def test_known_tool_refs_cannot_replace_missing_messages_or_repeat(self):
+        self.data["conversation"]["tool_events"] = [{"ref": "raw-tool", "detail": {"stdout": "1 test passed"}}]
+        self.save()
+        packet = normalize(self.path, tool_limit=1)
+        first = validate_extraction(packet, evidence_draft(self.data))
+        for refs, expected in [(["m1", "m2", "m3", "m4", "m5", "tool1"], "missing=['m6']"),
+                               (["m1", "m2", "m3", "m4", "m5", "m6", "tool1", "tool1"], "duplicate=['tool1']")]:
+            draft = assessment_draft()
+            draft["inspected_message_refs"] = refs
+            with self.assertRaises(ContractError) as error:
+                reduce_assessment(packet, first, draft, [])
+            self.assertIn(expected, str(error.exception))
+    def test_retry_receives_actionable_coverage_diagnostics(self):
+        repairs = []
+        class RepairJudge(FixtureJudge):
+            def call(inner, stage, payload, schema, directory):
+                value, call = super().call(stage, payload, schema, directory)
+                if stage == "assessment":
+                    repairs.append(payload.get("contract_repair"))
+                    if len(repairs) == 1:
+                        value["inspected_message_refs"].remove("m6")
+                return value, call
+        manifest, result = run_batch(self.inputs, self.root / "repaired", RepairJudge(self.data), workers=1)
+        self.assertEqual(result["sessions"], 1)
+        self.assertIsNone(repairs[0])
+        self.assertIn("missing=['m6']", repairs[1])
     def test_declared_unresolved_intent_prevents_an_exact_count(self):
         first = evidence_draft(self.data)
         first["unresolved_user_refs"] = ["m3"]
@@ -184,6 +240,18 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual(judge.calls, 2)
         self.assertTrue(manifest["entries"][0]["reused"])
         self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(validate_saved(self.root / "out")["errors"], [])
+
+    def test_reused_record_tracks_a_new_immutable_source_snapshot(self):
+        judge = FixtureJudge(self.data)
+        run_batch(self.inputs, self.root / "out", judge, workers=1)
+        replacement = self.root / "replacement-input"
+        replacement.mkdir()
+        replacement_path = replacement / self.path.name
+        shutil.copyfile(self.path, replacement_path)
+        run_batch(replacement, self.root / "out", judge, workers=1)
+        record = json.loads((self.root / "out" / "analysis-fictional-report.json").read_text())
+        self.assertEqual(record["source"]["path"], str(replacement_path.resolve()))
         self.assertEqual(validate_saved(self.root / "out")["errors"], [])
     def test_missing_baseline_reports_validation_failure(self):
         run_batch(self.inputs, self.root / "out", FixtureJudge(self.data), workers=1)
@@ -219,6 +287,27 @@ class AnalyticsTests(unittest.TestCase):
         packet = json.loads(next((self.root / "preview/outgoing-packets").glob("*.json")).read_text())
         self.assertEqual(packet["messages"][0]["text"], self.data["conversation"]["messages"][0]["text"])
         self.assertTrue(preview["baseline_unchanged"])
+    def test_pilot_style_defaults_use_conversation_without_tool_excerpts(self):
+        self.data["conversation"]["tool_events"] = [{"ref": "raw-tool", "detail": {"stdout": "1 test passed"}}]
+        self.save()
+        before = self.path.read_bytes()
+        preview = prepare_preview(self.inputs, self.root / "preview", "fictional-model")
+        packet = json.loads(next((self.root / "preview/outgoing-packets").glob("*.json")).read_text())
+        self.assertEqual(preview["analysis_mode"], "conversation_only")
+        self.assertEqual(packet["tool_excerpts"], [])
+        captured = []
+        class RecordingJudge(FixtureJudge):
+            def call(inner, stage, payload, schema, directory):
+                captured.append(payload if stage == "evidence" else payload["dialogue"])
+                return super().call(stage, payload, schema, directory)
+        manifest, result = run_batch(self.inputs, self.root / "out", RecordingJudge(self.data), workers=1)
+        self.assertEqual(manifest["analysis_mode"], "conversation_only")
+        self.assertEqual(result["sessions"], 1)
+        self.assertTrue(all(packet["tool_excerpts"] == [] for packet in captured))
+        explicit = prepare_preview(self.inputs, self.root / "with-tools", "fictional-model", tool_limit=1)
+        self.assertEqual(explicit["analysis_mode"], "conversation_with_optional_tool_excerpts")
+        self.assertGreater(explicit["sessions"][0]["tool_excerpt_characters"], 0)
+        self.assertEqual(self.path.read_bytes(), before)
     def test_report_escapes_injected_html(self):
         class HtmlJudge(FixtureJudge):
             def call(inner, stage, payload, schema, directory):
@@ -253,6 +342,16 @@ class AnalyticsTests(unittest.TestCase):
             self.assertIn("shell_tool", args)
             self.assertIn('model_reasoning_effort="high"', args)
             self.assertEqual(len(list((self.root / "call").glob("call-*.json"))), 1)
+    def test_codex_runtime_prefers_bundled_app_and_respects_overrides(self):
+        with patch.dict(os.environ, {}, clear=True), patch("fbn_session_analytics.judge.BUNDLED_CODEX", (self.root / "bundled-codex",)):
+            self.assertEqual(codex_executable(), "codex")
+            binary = self.root / "bundled-codex"
+            binary.write_text("#!/bin/sh\n")
+            binary.chmod(0o700)
+            self.assertEqual(codex_executable(), str(binary))
+            with patch.dict(os.environ, {"FBN_CODEX_EXECUTABLE": "/explicit/codex"}):
+                self.assertEqual(codex_executable(), "/explicit/codex")
+                self.assertEqual(CodexJudge("fictional-model", executable="/argument/codex").executable, "/argument/codex")
     def api_response(self, model="gpt-6.1-sol", status="completed"):
         data = {"id": "fictional-response", "model": model, "status": status,
                 "usage": {"input_tokens": 10, "output_tokens": 20},
