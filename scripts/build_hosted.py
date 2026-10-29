@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "public"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from fbn.companion.assets import public_assets
+from fbn.app.assets import public_assets
 
 
 def build():

@@ -1,1 +1,1 @@
-"""Local FBN usage companion."""
+"""FBN task summary, task analytics and dashboard application."""

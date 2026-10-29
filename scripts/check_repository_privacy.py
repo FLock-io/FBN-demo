@@ -62,9 +62,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args()
-    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=args.root).decode().split("\0")
+    names = set(subprocess.check_output(["git", "ls-files", "-z"], cwd=args.root).decode().split("\0"))
+    source_paths = ["fbn", "web", "tests", "scripts", "api", ".github", "docs/history", "docs/examples",
+                    "README.md", "AGENTS.md", "docs/architecture.md", "docs/usage.md", "docs/development.md"]
+    names.update(subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z", "--"] + source_paths,
+                                        cwd=args.root).decode().split("\0"))
+    bundle = args.root / "output/build/fbn-task-summary.zip"
+    if bundle.is_file():
+        names.add(bundle.relative_to(args.root).as_posix())
     issues, checked = [], 0
-    for name in filter(None, names):
+    for name in sorted(filter(None, names)):
         path = args.root / name
         if not path.exists():  # A tracked file removed by the pending cleanup.
             continue
@@ -72,7 +79,7 @@ def main():
         checked += 1
     for location, label in issues:
         print(location + ": " + label)
-    print("Checked %s tracked working files, including archive contents; %s findings." % (checked, len(issues)))
+    print("Checked %s maintained working files, including archive contents; %s findings." % (checked, len(issues)))
     return 1 if issues else 0
 
 

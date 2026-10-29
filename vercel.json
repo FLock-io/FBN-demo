@@ -8,7 +8,7 @@
     "api/demo.py": {
       "maxDuration": 15,
       "includeFiles": "{fbn/**/*.py,data/fixtures/demo.json}",
-      "excludeFiles": "{data/local/**,output/**,tests/**,docs/**,specification/**,skills/**,dist/**,collector/**,FBN-summary-skill/**}"
+      "excludeFiles": "{data/local/**,output/**,tests/**,docs/**,specification/**,fbn/task_summary/skill/**}"
     }
   },
   "headers": [

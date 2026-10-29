@@ -5,14 +5,17 @@ import threading
 from pathlib import Path
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "analytics":
+        from fbn.task_analytics.cli import main as analytics_main
+        raise SystemExit(analytics_main(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] == "batch-summary":
-        from .summaries.batch import main as batch_main
+        from fbn.task_summary.batch import main as batch_main
         raise SystemExit(batch_main(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] == "task-summary":
-        from .summaries.cli import main as summary_main
+        from fbn.task_summary.cli import main as summary_main
         raise SystemExit(summary_main(sys.argv[2:], default_output=Path(__file__).resolve().parents[1]/"data/local/task-summaries"))
-    from .companion.engine import Engine
-    from .companion.server import make_server
+    from fbn.dashboard.captured_tasks import Engine
+    from fbn.app.server import make_server
     parser = argparse.ArgumentParser(description="FBN local Codex usage companion")
     parser.add_argument("command", choices=("serve", "import"), nargs="?", default="serve")
     parser.add_argument("--days", type=int, default=7)

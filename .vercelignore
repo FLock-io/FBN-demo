@@ -18,12 +18,7 @@ specification/
 docs/
 tests/
 AGENTS.md
-GOAL_STATE.md
 PLAN.md
 README.md
-skills/
-dist/
-collector/
-FBN-summary-skill/
-session-analytics/
 .github/
+fbn/task_summary/skill/

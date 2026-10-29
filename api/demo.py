@@ -5,8 +5,8 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from fbn.companion.engine import Engine, redacted_export
-from fbn.companion.dashboard import dashboard_data
+from fbn.dashboard.captured_tasks import Engine, redacted_export
+from fbn.dashboard.projection import dashboard_data
 
 TABLES = {"feedback": ("id", "value"), "boundaries": ("session", "value"),
           "links": ("member", "group_id"), "labels": ("event", "intent")}

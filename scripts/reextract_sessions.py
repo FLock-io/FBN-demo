@@ -14,9 +14,9 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fbn.capture.conversation import METHOD, compact_conversation
-from fbn.summaries.reextract import reextract_session
-from fbn.summaries.state import atomic_write
+from fbn.task_summary.capture.conversation import METHOD, compact_conversation
+from fbn.task_summary.reextract import reextract_session
+from fbn.task_summary.state import atomic_write
 
 
 def run(input_dir, output_dir):

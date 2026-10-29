@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     commands = [
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
-        [sys.executable, "-m", "unittest", "discover", "-s", "session-analytics/tests", "-v"],
         ["node", "--test"] + [str(path.relative_to(ROOT)) for path in sorted((ROOT/"tests").rglob("*.test.cjs"))],
         [sys.executable, "scripts/build_skill.py", "--check"],
         [sys.executable, "scripts/check_repository_privacy.py"],

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="The FBN workflow: review task summaries, analyse selected sessions, and compare saved results in the dashboard.">
+  <title>Overall workflow · FBN</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/modes.css">
+  <link rel="stylesheet" href="/workflow.css">
+  <script src="/modes.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <a class="brand" href="/workflow.html">FBN<span> / workflow</span></a>
+    <span class="muted small">FLock Benchmark Network</span>
+  </header>
+  <main class="workflow-page">
+    <section class="intro">
+      <p class="eyebrow">Three components · one workflow</p>
+      <h1>Review the work. Understand the experience.</h1>
+      <p class="lede">Create or load summaries, review the evidence, analyse selected sessions, and compare the saved results.</p>
+    </section>
+    <figure class="workflow-chart" aria-labelledby="workflow-caption">
+      <figcaption id="workflow-caption" class="sr-only">Three-component workflow. Review task and session summaries, analyse selected whole sessions, then explore saved activity and feedback in the dashboard.</figcaption>
+      <section class="workflow-step" aria-labelledby="capture-title">
+        <div class="workflow-step-head"><span class="workflow-number">01</span><span class="eyebrow">Task summary</span></div>
+        <h2 id="capture-title">Capture and review the work</h2>
+        <p class="workflow-purpose">Create a summary or open saved files.</p>
+        <ul>
+          <li>Inspect the request, outputs and conversation</li>
+          <li>Save optional human feedback separately</li>
+          <li>Select eligible sessions for analytics</li>
+        </ul>
+        <div class="workflow-context"><span>Private summary library</span><p>The summary skill reads selected local Codex records. This page reviews saved task or session files; source summaries remain unchanged.</p></div>
+        <a class="workflow-action" href="/batch-review/index.html">Task summary review →</a>
+      </section>
+      <div class="workflow-connector" aria-hidden="true"><span>Selected<br>sessions</span><i></i></div>
+      <section class="workflow-step" aria-labelledby="enrich-title">
+        <div class="workflow-step-head"><span class="workflow-number">02</span><span class="eyebrow">Task analytics</span></div>
+        <h2 id="enrich-title">Analyse the selected sessions</h2>
+        <p class="workflow-purpose">Prepare, analyse and validate the evidence.</p>
+        <ul>
+          <li>Prepare a preview without a model call</li>
+          <li>Run the chosen evaluator on frozen inputs</li>
+          <li>Inspect results, evidence and processing coverage</li>
+        </ul>
+        <div class="workflow-context"><span>Saved analysis</span><p>Human reviews and automatic interpretations remain distinct. Input or review changes mark existing analysis stale. Task-only summaries remain outside this session pipeline.</p></div>
+        <a class="workflow-action" href="/">Open task analytics →</a>
+      </section>
+      <div class="workflow-connector" aria-hidden="true"><span>Saved<br>results</span><i></i></div>
+      <section class="workflow-step" aria-labelledby="dashboard-title">
+        <div class="workflow-step-head"><span class="workflow-number">03</span><span class="eyebrow">Dashboard</span></div>
+        <h2 id="dashboard-title">Compare usage and feedback</h2>
+        <p class="workflow-purpose">Explore saved experience by model configuration.</p>
+        <ul>
+          <li>Inspect rolling work-turn activity and human scores</li>
+          <li>Compare model and reasoning configurations</li>
+          <li>See missing evidence and overlapping session counts</li>
+        </ul>
+        <div class="workflow-context"><span>Separate evidence sources</span><p>The task-category comparison uses separately captured tasks. Personal results and illustrative examples remain separate; missing personal data stays unavailable.</p></div>
+        <a class="workflow-action" href="/observatory/index.html">Open the dashboard →</a>
+      </section>
+    </figure>
+    <p class="workflow-principle">Task summary → task analytics → dashboard. One session may contain several tasks; human reviews remain separate from automatic interpretations.</p>
+  </main>
+</div>
+</body>
+</html>

@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fbn.companion.batch_review import Batch, ReviewService, DEFAULT_FOLDER, PAGE
+from fbn.task_summary.review import Batch, ReviewService, DEFAULT_FOLDER, PAGE
+from fbn.app.assets import asset_path
 
 
 def make_server(batch, port):
@@ -29,9 +30,8 @@ def make_server(batch, port):
             if not self.authorized():
                 return self.reply(403, {'error': 'Local access only.'})
             try:
-                assets = {'/': PAGE, **{'/batch-review/'+n: PAGE.parent/n for n in ('review.js', 'review.css', 'panel.html', 'standalone.js')}}
-                if self.path in assets:
-                    path = assets[self.path]
+                path = PAGE if self.path == '/' else asset_path(self.path.split('?', 1)[0])
+                if path is not None:
                     return self.reply(200, path.read_bytes(), mimetypes.guess_type(path)[0])
                 self.reply(200, service.get(self.path))
             except (KeyError, ValueError, OSError) as exc:
