@@ -1,1 +1,0 @@
-"""FBN summaries components."""

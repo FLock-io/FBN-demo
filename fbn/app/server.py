@@ -8,16 +8,17 @@ from urllib.parse import parse_qs, urlparse
 from fbn.dashboard.captured_tasks import redacted_export, window
 from fbn.dashboard.projection import dashboard_data
 from fbn.app.assets import asset_path
-from fbn.task_summary.review import ReviewService, PAGE
-from fbn.task_analytics.service import SessionAnalyticsService
-from fbn.task_summary.library import SessionLibrary, MAX_TOTAL_UPLOAD_BYTES
+from fbn.session_analysis.review import ReviewService, PAGE
+from fbn.session_analysis.service import SessionAnalyticsService, SessionAnalysisService
+from fbn.session_analysis.library import SessionLibrary, MAX_TOTAL_UPLOAD_BYTES
 
 
-def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=None):
+def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=None, session_analysis=None):
     if host != "127.0.0.1":
         raise ValueError("The personal dashboard must bind to 127.0.0.1.")
 
     reviews = ReviewService()
+    combined = session_analysis or SessionAnalysisService(engine.local)
     if library is None:
         library = getattr(analytics, "library", None) or SessionLibrary(library_root=engine.local / "task-summary-library")
     analytics = analytics or SessionAnalyticsService(local_root=engine.local, library=library)
@@ -109,6 +110,13 @@ def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=Non
                 return self.send({"error": "Invalid local host."}, 403)
             path, opts = self.query()
             try:
+                if path == "/api/session-analysis/config":
+                    return self.send(combined.config())
+                if path == "/api/session-analysis/schema":
+                    from fbn.session_analysis.submission import SUBMISSION_SCHEMA
+                    return self.send(SUBMISSION_SCHEMA)
+                if path.startswith("/api/session-analysis/jobs/"):
+                    return self.send(combined.get(path.rsplit("/", 1)[-1]))
                 if path.startswith('/api/batch-review/'):
                     return self.send(reviews.get(self.path.replace('/api/batch-review/', '/api/', 1)))
                 library_route = library_path(path)
@@ -208,6 +216,19 @@ def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=Non
                 body = json.loads(self.rfile.read(length))
                 if not isinstance(body, dict):
                     raise ValueError("Request must be an object.")
+                if path.startswith("/api/session-analysis/"):
+                    try:
+                        if path == "/api/session-analysis/start":
+                            return self.send(combined.start(body), 202)
+                        if path == "/api/session-analysis/validate":
+                            from fbn.session_analysis.submission import validate_submission
+                            validate_submission(body.get("record"))
+                            return self.send({"valid": True})
+                        if path == "/api/session-analysis/feedback":
+                            return self.send(combined.feedback(body.get("record"), body.get("feedback"), body.get("expected_revision")))
+                        return self.send({"error_code": "route_unavailable"}, 404)
+                    except Exception:
+                        return self.send({"error_code": "invalid_session_analysis_request"}, 400)
                 mode = body.pop("mode", "actual")
                 if mode not in {"actual", "synthetic"}:
                     raise ValueError("Unknown data mode.")
@@ -250,6 +271,8 @@ def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=Non
                     return self.send({"error": "Route not found."}, 404)
                 analytics_route = analytics_path(path)
                 if analytics_route is not None:
+                    if analytics_route == "/clear":
+                        return self.send(analytics.clear())
                     if analytics_route == "/start":
                         operation = body.pop("operation", None)
                         return self.send(analytics.start(operation, body), 202)

@@ -117,3 +117,19 @@ test('the shared evidence caveat explains overlapping configuration ratings', ()
   assert.match(overlapNote, /Mixed-configuration session rows overlap/);
   assert.match(overlapNote, /session-level rating does not attribute the result to one model/);
 });
+
+test('classification comparison groups saved task types and complexity by exact configuration', () => {
+  const {classificationRows} = require('../../web/dashboard/dashboard.js');
+  const a = {key:configurationKey('a','high')}, b = {key:configurationKey('a','low')};
+  const sessions = [
+    {category:'coding',complexity:'complex',configurations:[{model:'a',reasoning:'high'},{model:'a',reasoning:'low'}],review:{worked_score:4}},
+    {category:'coding',complexity:'routine',configurations:[{model:'a',reasoning:'high'}]},
+    {category:'research',configurations:[{model:'a',reasoning:'low'}],review:{worked_score:5}},
+    {category:'coding',complexity:'complex',configurations:[{model:'a',reasoning:'high'},{model:'a',reasoning:'high'}],review:{worked_score:2}},
+  ];
+  const groups = classificationRows(sessions,[a,b]);
+  assert.deepEqual(groups.map(group=>[group.category,group.complexity]),[['coding','routine'],['coding','complex'],['research','unknown']]);
+  assert.deepEqual(groups[1].cells,[{sessions:2,answered:2,mean:3},{sessions:1,answered:1,mean:4}]);
+  assert.deepEqual(groups[0].cells,[{sessions:1,answered:0,mean:null},{sessions:0,answered:0,mean:null}]);
+  assert.deepEqual(classificationRows([], [a]), []);
+});

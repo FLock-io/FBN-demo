@@ -6,8 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from fbn.task_analytics.service import SessionAnalyticsService
-from fbn.task_summary.library import SessionLibrary
+from fbn.session_analysis.service import SessionAnalyticsService
+from fbn.session_analysis.library import SessionLibrary
 
 
 class SessionAnalyticsServiceTests(unittest.TestCase):
@@ -32,6 +32,40 @@ class SessionAnalyticsServiceTests(unittest.TestCase):
                 return job
             time.sleep(0.01)
         self.fail("analytics job did not finish")
+
+    def test_clear_removes_only_managed_analytics_and_resets_results(self):
+        runs = self.workspace / "session-analytics"
+        runs.mkdir()
+        (runs / "report.html").write_text("old report")
+        snapshots = self.service.library.library_root / ".analytics-snapshots"
+        snapshots.mkdir(parents=True)
+        (snapshots / "old-input.json").write_text("frozen input")
+        self.service.state.path.write_text('{"last_successful_digest":"old"}')
+        source = self.input_dir / "session-fictional.json"
+        before = source.read_bytes()
+        outside = self.workspace / "keep.txt"
+        outside.write_text("keep")
+        (runs / "external-link").symlink_to(outside)
+        self.service.latest()
+        self.assertEqual(self.service.clear()["status"], "completed")
+        self.assertFalse(runs.exists())
+        self.assertFalse(snapshots.exists())
+        self.assertFalse(self.service.state.path.exists())
+        self.assertEqual(source.read_bytes(), before)
+        self.assertEqual(outside.read_text(), "keep")
+        self.assertFalse(self.service.latest()["available"])
+        self.assertIsNone(self.service.state.status()["last_successful_digest"])
+        self.service.clear()  # Empty storage can be cleared again.
+
+    def test_clear_rejects_active_operations_and_symlink_storage(self):
+        self.service._jobs["active"] = {"status": "running"}
+        with self.assertRaisesRegex(ValueError, "running"):
+            self.service.clear()
+        self.service._jobs.clear()
+        (self.workspace / "session-analytics").symlink_to(self.input_dir, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            self.service.clear()
+        self.assertTrue((self.input_dir / "session-fictional.json").exists())
 
     def test_prepare_is_local_and_reports_artifact(self):
         job = self.service.start("prepare", {"input_dir": str(self.input_dir), "output_dir": str(self.output_dir),

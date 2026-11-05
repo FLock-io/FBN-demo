@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 import unittest
 
-from fbn.task_summary.batch import session_share_projection
-from fbn.task_summary.reextract import reextract_session
+from fbn.session_analysis.summary.batch import session_share_projection
+from fbn.session_analysis.summary.reextract import reextract_session
 from tests.task_summary import test_batch_summary as fixtures
 
 

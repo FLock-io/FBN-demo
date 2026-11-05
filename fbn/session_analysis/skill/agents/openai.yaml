@@ -1,0 +1,7 @@
+# ## Glossary
+# FBN means FLock Benchmark Network; skill means reusable agent instructions.
+interface:
+  display_name: "FBN Session Analysis"
+  short_description: "Summarise and analyse sessions with restricted output"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "skill": "fbn-session-analysis",
+  "default_harness": "codex",
+  "allow_model_fallback": false,
+  "output": {
+    "save_submission": true,
+    "save_private_archive": false
+  },
+  "harnesses": {
+    "codex": {
+      "transport": "codex-cli",
+      "model": "gpt-6-luna",
+      "reasoning_effort": "medium"
+    }
+  }
+}

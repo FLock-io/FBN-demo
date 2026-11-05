@@ -10,23 +10,33 @@
 - Adapter: code translating a particular source or hosting environment into the application's format.
 - Portable bundle: a generated ZIP archive containing summary instructions and executable dependencies.
 
+
+## Unified session analysis
+
+`fbn/session_analysis/` owns the canonical workflow. `capture/` reads source records; `summary/` preserves legacy capture/checkpoint behaviour; `analysis/` validates evidence and reduces outcomes; `transports/` executes model stages. `library.py`, `review.py`, `service.py`, `run_state.py` and `results.py` retain existing private storage responsibilities. The old forwarding packages have been removed; all callers import these maintained modules directly. The detailed legacy workflow below remains available for maintenance.
+
+The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses exactly `gpt-6-luna` / medium for both requests. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content; Codex is launched directly with ephemeral sessions and disabled history, without an added operating-system write block. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
+
+A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
+
+
 ## Components and dependencies
 
 | Owner | Responsibilities | Dependencies |
 |---|---|---|
-| `fbn/task_summary/capture/` | Read supported Codex logs, extract conversation and source metadata, classify injected/control dialogue | Standard library |
-| `fbn/task_summary/` | Task/session records, commands, checkpoints, library selection, review persistence | Capture and shared feedback validation |
-| `fbn/task_analytics/` pipeline modules | Normalise saved session JSON, extract evidence, assess it, validate references, reduce indicators and write reports | Standard library; optional chosen model transport |
-| `fbn/task_analytics/service.py` | Validate requests, freeze selected inputs, start jobs, expose run progress/artifacts | Pipeline, summary library, run state and results reader |
-| `fbn/task_analytics/state.py` | Persist attempts and successful-source hashes; report freshness | Library's source inventory and review digest |
-| `fbn/task_analytics/results.py` | Validate saved run/record identities, match saved reviews, build bounded results and invalidate caches | Saved artifacts and library inventory |
+| `fbn/session_analysis/capture/` | Read supported Codex logs, extract conversation and source metadata, classify injected/control dialogue | Standard library |
+| `fbn/session_analysis/summary/` | Task/session records, commands, checkpoints, library selection, review persistence | Capture and shared feedback validation |
+| `fbn/session_analysis/analysis/` pipeline modules | Normalise saved session JSON, extract evidence, assess it, validate references, reduce indicators and write reports | Standard library; optional chosen model transport |
+| `fbn/session_analysis/service.py` | Validate requests, freeze selected inputs, start jobs, expose run progress/artifacts | Pipeline, summary library, run state and results reader |
+| `fbn/session_analysis/run_state.py` | Persist attempts and successful-source hashes; report freshness | Library's source inventory and review digest |
+| `fbn/session_analysis/results.py` | Validate saved run/record identities, match saved reviews, build bounded results and invalidate caches | Saved artifacts and library inventory |
 | `fbn/dashboard/` | Prepare dashboard task data; retain separately captured task metadata and its existing feedback operations | Shared validation and source metadata parser |
 | `fbn/app/` | Assemble services, enforce local access, dispatch browser requests, map public assets | The three components |
 | `web/` | Render the three screens with shared navigation and source context | Local API or fictional hosted adapter |
 
 All maintained Python lives in the `fbn` package. Analytics no longer changes Python's module search path to load a sibling package. Pipeline modules do not import summary-generation or dashboard code; the application service coordinates them through saved records and the library. Summary commands load before server modules, retaining standalone use.
 
-The dashboard's comparison calculations and charts live in `web/dashboard/`. Its saved session input comes from analytics. Its task-category comparison comes from the separate captured-task input in `fbn/dashboard/captured_tasks.py` and `projection.py`. This input remains because the current dashboard depends on it.
+The dashboard's comparison calculations and charts live in `web/dashboard/`. Its saved session input comes from analytics. Its task type × complexity comparison groups saved analytics sessions by their automatic classifications and exact model/reasoning membership, showing session counts and matching review scores. The separate captured-task interfaces in `fbn/dashboard/captured_tasks.py` and `projection.py` remain available to existing callers.
 
 ## Record and storage boundaries
 
@@ -83,6 +93,6 @@ The local server retains the existing summary, review, analytics, captured-task 
 
 ## Packaging and historical reference
 
-The skill's only maintained source is `fbn/task_summary/skill/`. `scripts/build_skill.py` assembles its instructions, examples and selected maintained Python modules in memory. It writes a reproducible archive under ignored `output/build/`; executable copies and checksum manifests exist inside the generated archive only. Extracted bundles run independently of this checkout.
+The skill's only maintained source is `fbn/session_analysis/skill/`. `scripts/build_skill.py` assembles its instructions, examples and selected maintained Python modules in memory. It writes a reproducible archive under ignored `output/build/`; executable copies and checksum manifests exist inside the generated archive only. Extracted bundles run independently of this checkout.
 
 Old wrapper directories, duplicated executable trees, committed archives and unreachable concept implementations are removed. Git commit `03a3214` preserves the previous source. Dated documents in `docs/history/` explain earlier decisions and do not override this architecture.

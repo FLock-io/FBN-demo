@@ -1,4 +1,4 @@
-from fbn.task_analytics.state import AnalyticsState
+from fbn.session_analysis.run_state import AnalyticsState
 import importlib.util
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from fbn.task_analytics.service import SessionAnalyticsService
-from fbn.task_summary.library import SessionLibrary
+from fbn.session_analysis.service import SessionAnalyticsService
+from fbn.session_analysis.library import SessionLibrary
 
 
 class LatestSessionAnalyticsTests(unittest.TestCase):

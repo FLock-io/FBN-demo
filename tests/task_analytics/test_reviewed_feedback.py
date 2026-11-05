@@ -6,8 +6,8 @@ import json
 import sys
 import unittest
 
-from fbn.task_analytics.feedback import SCHEMA, build_reviewed_feedback, load_reviewed_feedback
-from fbn.task_analytics.report import automatic_assessment_status, render
+from fbn.session_analysis.analysis.feedback import SCHEMA, build_reviewed_feedback, load_reviewed_feedback
+from fbn.session_analysis.analysis.report import automatic_assessment_status, render
 
 
 def inventory(identity, digit, configurations):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a portable summary skill directly from maintained source."""
+"""Build the portable session-analysis skill directly from maintained source."""
 import argparse
 import hashlib
 import json
@@ -9,30 +9,34 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = ROOT / "fbn/task_summary/skill"
-ARCHIVE = ROOT / "output/build/fbn-task-summary.zip"
-MODULES = (
-    "__init__.py", "shared/__init__.py", "shared/feedback.py",
-    "task_summary/__init__.py", "task_summary/capture/__init__.py",
-    "task_summary/capture/sources.py", "task_summary/capture/conversation.py",
-    "task_summary/capture/instructions.py", "task_summary/task.py",
-    "task_summary/state.py", "task_summary/cli.py", "task_summary/batch.py",
-)
+SKILL = ROOT / "fbn/session_analysis/skill"
+ARCHIVE = ROOT / "output/build/fbn-session-analysis.zip"
+BUNDLE_NAME = "fbn-session-analysis"
 
 
 def archive_files():
-    """Assemble only instructions, examples, launchers and summary dependencies."""
-    files = {"scripts/fbn/" + name: (ROOT / "fbn" / name).read_bytes() for name in MODULES}
-    manifest = {"source": "fbn/task_summary", "sha256": {
+    """Assemble one canonical skill with maintained runtime and capture launchers."""
+    files = {}
+    packages = ("session_analysis", "shared")
+    for package in packages:
+        for path in sorted((ROOT / "fbn" / package).rglob("*.py")):
+            if "skill" not in path.relative_to(ROOT / "fbn").parts and "__pycache__" not in path.parts:
+                files["scripts/fbn/" + path.relative_to(ROOT / "fbn").as_posix()] = path.read_bytes()
+    for name in ("__init__.py", "__main__.py"):
+        files["scripts/fbn/" + name] = (ROOT / "fbn" / name).read_bytes()
+    for path in sorted((ROOT / "fbn/session_analysis").rglob("*.md")):
+        if "skill" not in path.relative_to(ROOT / "fbn/session_analysis").parts:
+            files["scripts/fbn/" + path.relative_to(ROOT / "fbn").as_posix()] = path.read_bytes()
+    config = SKILL / "models.json"
+    if config.exists():
+        files["scripts/fbn/session_analysis/skill/models.json"] = config.read_bytes()
+    for path in sorted(SKILL.rglob("*")):
+        if path.is_file() and path.suffix in {".md", ".py", ".json", ".jsonl", ".csv", ".yaml"} and "__pycache__" not in path.parts:
+            files[path.relative_to(SKILL).as_posix()] = path.read_bytes()
+    manifest = {"source": "fbn/session_analysis", "sha256": {
         name: hashlib.sha256(content).hexdigest() for name, content in sorted(files.items())}}
     files["bundle-manifest.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
-    for name in ("SKILL.md", "README.md", "agents/openai.yaml", "scripts/fbn_summary.py", "scripts/fbn_batch_summary.py"):
-        files[name] = (SKILL / name).read_bytes()
-    for folder, suffixes in (("references", {".md"}), ("examples", {".json", ".jsonl", ".csv"})):
-        for path in sorted((SKILL / folder).rglob("*")):
-            if path.is_file() and path.suffix in suffixes:
-                files[path.relative_to(SKILL).as_posix()] = path.read_bytes()
-    return {"fbn-task-summary/" + name: value for name, value in files.items()}
+    return {BUNDLE_NAME + "/" + name: value for name, value in files.items()}
 
 
 def archive_matches(path, files):
@@ -50,7 +54,7 @@ def build(check=False, archive_path=ARCHIVE):
     payload = archive_files()
     if check:
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "fbn-task-summary.zip"
+            path = Path(folder) / (BUNDLE_NAME + ".zip")
             build(archive_path=path)
             return [] if archive_matches(path, payload) else ["archive content mismatch"]
     archive_path = Path(archive_path)

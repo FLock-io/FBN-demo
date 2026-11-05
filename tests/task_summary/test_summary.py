@@ -12,11 +12,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-BUNDLE = Path(__file__).resolve().parents[2]/"fbn/task_summary/skill"
-from fbn.task_summary import state as skill_state
-from fbn.task_summary.capture.sources import opaque
-from fbn.task_summary.task import apply_feedback, build_summary, canonical, load_snapshot, resolve_session, share_projection, turn_key
-from fbn.task_summary.cli import SummaryService
+BUNDLE = Path(__file__).resolve().parents[2]/"fbn/session_analysis/skill"
+from fbn.session_analysis.summary import state as skill_state
+from fbn.session_analysis.capture.sources import opaque
+from fbn.session_analysis.summary.task import apply_feedback, build_summary, canonical, load_snapshot, resolve_session, share_projection, turn_key
+from fbn.session_analysis.summary.cli import SummaryService
 
 
 def tokens(n):
@@ -375,7 +375,7 @@ class SummaryTests(unittest.TestCase):
         build(archive_path=archive)
         with zipfile.ZipFile(archive) as bundle:
             bundle.extractall(self.root / "portable-build")
-        shutil.move(str(self.root / "portable-build/fbn-task-summary"), str(copied))
+        shutil.move(str(self.root / "portable-build/fbn-session-analysis"), str(copied))
         helper = copied/"scripts/fbn_summary.py"
         env = dict(os.environ, PYTHONPATH="", PYTHONDONTWRITEBYTECODE="1")
         result = subprocess.run([sys.executable, str(helper), "prepare", "--session-file", str(copied/"examples/fictional-session.jsonl"),

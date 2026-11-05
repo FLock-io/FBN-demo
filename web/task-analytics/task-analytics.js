@@ -2,6 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   if (!$('analytics-form')) return;
+  if (window.FBN_SNAPSHOT) { $('analytics-configuration').hidden = true; return; }
   const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
   let jobId = null;
   let pollTimer = null;
@@ -103,9 +104,8 @@
     const loading = Boolean(configPromise);
     $('analytics-form').setAttribute('aria-busy', String(busy || loading));
     $('refresh-library').disabled = busy || loading || !local;
-    for (const id of ['prepare', 'run', 'validate', 'report']) $(id).disabled = busy || loading || !local || !configLoaded;
+    for (const id of ['run', 'clear-analytics']) $(id).disabled = busy || loading || !local || !configLoaded;
     if (libraryCount === 0 || !libraryInputDir) {
-      $('prepare').disabled = true;
       $('run').disabled = true;
     }
   }
@@ -215,14 +215,26 @@
     catch (e) { error(e.message); notice('The stored session library could not be refreshed.'); }
     finally { setBusy(false); }
   };
-  $('prepare').onclick = () => action('prepare');
-  $('validate').onclick = () => action('validate');
-  $('report').onclick = () => action('report');
+  $('clear-analytics').onclick = async () => {
+    if (busy || !local) return;
+    if (!window.confirm('Clear all saved analytics runs, reports and run history? Session summaries and reviews will be kept. This cannot be undone.')) return;
+    clearError(); setBusy(true); stopPolling();
+    notice('Clearing saved analytics data…');
+    try {
+      const data = await api('/api/task-analytics/clear', {method: 'POST', body: '{}'});
+      jobId = null;
+      setStatus(data);
+      operationEvent('fbn:analytics-operation-complete', 'clear', data);
+      await loadConfig({applyForm: false});
+      notice('Analytics data cleared. Session summaries and reviews were kept.');
+    } catch (e) { error(e.message); notice('Analytics data could not be cleared.'); }
+    finally { setBusy(false); }
+  };
   $('analytics-form').onsubmit = event => { event.preventDefault(); action('run'); };
   if (!local) {
     setStatus({status: 'unavailable', message: 'Task analytics runs only in the local companion. The hosted demo does not access personal summaries or providers.'});
     notice('Local-only pipeline. Start the companion on 127.0.0.1 to run analytics.');
-    for (const id of ['refresh-library', 'prepare', 'run', 'validate', 'report']) $(id).disabled = true;
+    for (const id of ['refresh-library', 'run', 'clear-analytics']) $(id).disabled = true;
   } else {
     updateControls();
     configuration?.addEventListener('toggle', () => { if (configuration.open) initializeConfig(); });

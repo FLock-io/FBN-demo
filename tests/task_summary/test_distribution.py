@@ -50,7 +50,7 @@ class DistributionTests(unittest.TestCase):
             build(archive_path=archive_path)
             with zipfile.ZipFile(archive_path) as archive:
                 archive.extractall(work)
-            bundle = work/"fbn-task-summary"
+            bundle = work/"fbn-session-analysis"
             env = dict(os.environ, PYTHONPATH="", PYTHONDONTWRITEBYTECODE="1")
             code = (
                 'import json,sys; '
@@ -58,9 +58,9 @@ class DistributionTests(unittest.TestCase):
                 # absence instead of treating that incidental import as a runtime
                 # dependency on the companion's Unix file locking.
                 'sys.modules["fcntl"]=None; '
-                'from fbn.task_summary.cli import SummaryService; '
+                'from fbn.session_analysis.summary.cli import SummaryService; '
                 'assert sys.modules["fcntl"] is None; '
-                'assert not any(k.startswith(("fbn.app", "fbn.dashboard", "fbn.task_analytics")) for k in sys.modules); '
+                'assert not any(k.startswith(("fbn.app", "fbn.dashboard", "fbn.session_analysis.analysis", "fbn.session_analysis.transports")) for k in sys.modules); '
                 'service=SummaryService(sys.argv[2]); '
                 'draft=service.prepare(session_file=sys.argv[1],from_turn="t1",invocation_turn="t3"); '
                 'saved=service.save(draft["summary_id"],True,control_turn="t3"); '
@@ -71,14 +71,20 @@ class DistributionTests(unittest.TestCase):
                                     cwd=work, env=env, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout)["total_tokens"], 170)
+            for command in ("task-summary", "batch-summary", "analytics", "session-analysis"):
+                help_result = subprocess.run([sys.executable, "-m", "fbn", command, "--help"],
+                                             cwd=work, env=env, text=True, capture_output=True)
+                self.assertEqual(help_result.returncode, 0, help_result.stderr)
 
     def test_current_entry_commands_work(self):
         for command in (
+            ["-m", "fbn", "session-analysis", "--help"],
             ["-m", "fbn", "task-summary", "--help"],
             ["-m", "fbn", "batch-summary", "--help"],
             ["-m", "fbn", "analytics", "--help"],
-            ["fbn/task_summary/skill/scripts/fbn_summary.py", "--help"],
-            ["fbn/task_summary/skill/scripts/fbn_batch_summary.py", "--help"],
+            ["fbn/session_analysis/skill/scripts/fbn_summary.py", "--help"],
+            ["fbn/session_analysis/skill/scripts/fbn_batch_summary.py", "--help"],
+            ["fbn/session_analysis/skill/scripts/fbn_session_analysis.py", "--help"],
         ):
             result = subprocess.run([sys.executable]+command,cwd=ROOT,text=True,capture_output=True)
             self.assertEqual(result.returncode,0,result.stderr)

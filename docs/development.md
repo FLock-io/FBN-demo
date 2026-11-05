@@ -5,8 +5,24 @@
 - FBN: FLock Benchmark Network. Fixture: fictional input used for examples and tests.
 - Integration check: a check spanning component boundaries. Loopback: the local-only network address `127.0.0.1`.
 - API: the interface used by browser pages to request data and actions. ZIP: the portable archive format.
+- Snapshot: a fixed copy of selected data. Manifest: its inventory, source identities and content hashes.
+- Vercel: the hosting platform. Static build: files served without application server functions.
 - Portable bundle: generated instructions and executable dependencies that run outside this checkout.
 - CI: continuous integration, automated repository checks. Vercel: the fictional demonstration's hosting platform.
+
+
+## Unified session analysis
+
+`fbn/session_analysis/` owns the canonical workflow. `capture/` reads source records; `summary/` preserves legacy capture/checkpoint behaviour; `analysis/` validates evidence and reduces outcomes; `transports/` executes model stages. `library.py`, `review.py`, `service.py`, `run_state.py` and `results.py` retain existing private storage responsibilities. The old forwarding packages have been removed; all callers import these maintained modules directly. The detailed legacy workflow below remains available for maintenance.
+
+The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses exactly `gpt-6-luna` / medium for both requests. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
+
+A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
+
+Build with `python3 scripts/build_skill.py`; verify the extracted `fbn-session-analysis/` bundle independently of the checkout. The generated archive includes canonical runtime modules, prompts, public configuration and maintained capture launchers. Never commit generated executable copies. Run `python3 scripts/check.py` for the complete repository gate. Tests use fictional input and controlled workspaces; human prompts use test doubles.
+
+The Codex adapter enforces application-level no-save: payloads use process pipes, temporary files contain only public contracts/instructions, and raw subprocess diagnostics never enter saved output. It launches Codex directly with ephemeral sessions, history disabled and tool execution disabled; no added operating-system write block is required. Codex-managed startup/cache files and provider retention are outside this application rule. Verify application persistence with fictional private markers; distinguish mocked checks from live model access. Use the normal approval mechanism if the surrounding execution sandbox prevents an authorized smoke test. A configured name does not independently verify a provider-served model identity.
+
 
 ## Maintain source once
 
@@ -36,17 +52,17 @@ git diff --check
 
 The privacy scanner reads tracked files plus new maintained files under the known source, test and documentation paths. It also inspects a generated portable archive when present. Unrelated untracked research files are outside that source allowlist; a clean scan is not evidence that arbitrary private files are publishable. Inspect any additional publication files explicitly. Historical commits are outside the scan.
 
-## Portable summary build
+## Portable session-analysis build
 
 ```bash
 python3 scripts/build_skill.py
 ```
 
-Output: ignored `output/build/fbn-task-summary.zip`. Use `--zip PATH` for another destination. The builder reads maintained instructions/examples from `fbn/task_summary/skill/` and selected Python modules from `fbn/`, assembling their executable copies and checksum manifest inside the archive. It never synchronises a second tracked source tree.
+Output: ignored `output/build/fbn-session-analysis.zip`. Use `--zip PATH` for another destination. The builder reads maintained instructions/examples from `fbn/session_analysis/skill/` and selected Python modules from `fbn/`, assembling their executable copies and checksum manifest inside the archive. It never synchronises a second tracked source tree.
 
 `--check` builds and verifies a temporary archive without requiring a committed or pre-existing bundle. Distribution tests also extract a real generated archive, run task and batch flows outside the repository, simulate unavailable Unix file locking, reject changed/extra/duplicate archive members, and check reproducible bytes.
 
-Older Python import/command aliases have been removed. Current commands are `python3 -m fbn task-summary`, `batch-summary` and `analytics`. Earlier browser addresses remain centrally mapped or redirected with their query context preserved.
+Older Python import/command aliases have been removed. Current commands are `python3 -m fbn session-analysis`, `task-summary`, `batch-summary` and `analytics`, all routed directly to maintained modules. Earlier browser addresses remain centrally mapped or redirected with their query context preserved.
 
 ## Fictional hosted build
 
@@ -60,6 +76,21 @@ The builder recreates ignored `public/` from the shared asset map and injects `w
 `vercel.json` and `.vercelignore` exclude local data, environment files, output, tests, user documents and summary-skill instructions. Changes to those rules need review alongside the build. Git ignore rules alone do not control deployment uploads.
 
 The recorded project is `https://fbn-demo.vercel.app`. Inspect the live linked project before any separately authorised deployment. Repository CI checks Python 3.9 and 3.12; it does not deploy. A successful local check or committed source does not establish that CI ran or the website was updated.
+
+## Protected read-only snapshot
+
+This separate mode exports selected, analytics-eligible summaries and exact-source human reviews, the validated latest saved analytics, and the captured-task dashboard projection. It does not copy the local database or raw logs. The two cohorts remain separate. Summaries load individually; the shared files may differ from their originals only when an explicit, source-hash-pinned redaction rule is supplied. The manifest records original and shared hashes and the approved changes. A pattern scan can identify known credential formats but cannot prove that an export is safe to share.
+
+Keep the export, redaction configuration, and stage in ignored `data/local/hosted-snapshots/`. Before each export, inspect the selection, review matching and intended sharing scope; audit the content for credentials. The redaction configuration is local and pins exact source hashes, locations and counts. A changed source causes the export to fail until the new version is reviewed and its rules explicitly updated. Never silently remove additional evidence.
+
+```bash
+python3 scripts/export_snapshot.py --output data/local/hosted-snapshots/NEW-SNAPSHOT --redaction-config data/local/hosted-snapshots/approved-redactions.json
+python3 scripts/stage_snapshot.py --snapshot data/local/hosted-snapshots/NEW-SNAPSHOT --output data/local/hosted-snapshots/NEW-STAGE
+```
+
+Both destination paths must be new. The first command prints counts and writes a manifest, audit, selected summaries and projections locally. The second builds the browser assets and a static-only Vercel output using the locally linked project's identifiers. No application API functions are included. Inspect the inventory and audit before uploading. Verify Vercel Authentication with All Deployments and the shareable-link flow, including direct static-file requests, before deploying personal data. A paused response by itself does not establish authentication. Follow the requested pause and sharing constraints; do not switch to a public production URL. `vercel deploy --prebuilt --cwd data/local/hosted-snapshots/NEW-STAGE` deploys a preview only when that step is explicitly authorized and protection has been verified. A production release is a separate, explicitly authorized action.
+
+A snapshot never synchronizes automatically. To refresh, repeat source review, export, audit, staging and protection verification, then deploy the new snapshot. Link holders can download and retain everything they can view.
 
 ## Source-only restructure verification
 

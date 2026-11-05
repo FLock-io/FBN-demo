@@ -1,4 +1,63 @@
+// Restricted records use their own validated in-memory path, never the private summary library.
+window.FBNRestrictedRecords = (() => {
+  const schema = {"type":"object","properties":{"schema":{"type":"string","enum":["fbn-session-submission-1"]},"record_id":{"type":"string","format":"uuid4"},"revision":{"type":"integer","minimum":1,"maximum":1000000000000000},"scope":{"type":"object","properties":{"unit":{"type":"string","enum":["session"]},"execution_status":{"type":"string","enum":["completed","interrupted","incomplete","unknown"]},"interval_complete":{"type":["boolean","null"]},"source_coverage":{"type":"string","enum":["complete","partial","unknown"]}},"required":["unit","execution_status","interval_complete","source_coverage"],"additionalProperties":false},"tools":{"type":"object","properties":{"total_calls":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"counts":{"type":"object","properties":{"terminal":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"file":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"search":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"browser":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"other":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["terminal","file","search","browser","other"],"additionalProperties":false},"counts_complete":{"type":["boolean","null"]}},"required":["total_calls","counts","counts_complete"],"additionalProperties":false},"work_setup":{"type":"array","items":{"type":"object","properties":{"harness":{"type":"string","enum":["codex","claude-code","gemini-cli","unknown"]},"provider":{"type":"string","enum":["openai","anthropic","google","unknown"]},"model":{"type":"string","enum":["unknown","gpt-6.1-luna","gpt-6-luna","gpt-6.1-sol","gpt-6-sol","gpt-6-astra","gpt-6.1-terra","gpt-5.4","gpt-5.3-codex","gpt-5.2-codex","gpt-5.2","gpt-5.1-codex","gpt-5.1-codex-mini","gpt-5","gpt-4.1","gpt-4o","claude-opus-4-6","claude-sonnet-4-6","gemini-3-pro","gemini-3-flash"]},"reasoning_effort":{"type":"string","enum":["none","minimal","low","medium","high","xhigh","max","unknown"]},"runtime_version":{"type":["string","null"],"format":"public_version"},"permissions":{"type":"array","items":{"type":"string","enum":["read-only","workspace-write","danger-full-access","full-access","external-sandbox","on-request","never","untrusted","on-failure","user","auto_review","unknown"]}}},"required":["harness","provider","model","reasoning_effort","runtime_version","permissions"],"additionalProperties":false}},"setup_segments":{"type":"array","items":{"type":"object","properties":{"segment":{"type":"integer","minimum":1,"maximum":1000000000000000},"setup":{"type":"object","properties":{"harness":{"type":"string","enum":["codex","claude-code","gemini-cli","unknown"]},"provider":{"type":"string","enum":["openai","anthropic","google","unknown"]},"model":{"type":"string","enum":["unknown","gpt-6.1-luna","gpt-6-luna","gpt-6.1-sol","gpt-6-sol","gpt-6-astra","gpt-6.1-terra","gpt-5.4","gpt-5.3-codex","gpt-5.2-codex","gpt-5.2","gpt-5.1-codex","gpt-5.1-codex-mini","gpt-5","gpt-4.1","gpt-4o","claude-opus-4-6","claude-sonnet-4-6","gemini-3-pro","gemini-3-flash"]},"reasoning_effort":{"type":"string","enum":["none","minimal","low","medium","high","xhigh","max","unknown"]},"runtime_version":{"type":["string","null"],"format":"public_version"},"permissions":{"type":"array","items":{"type":"string","enum":["read-only","workspace-write","danger-full-access","full-access","external-sandbox","on-request","never","untrusted","on-failure","user","auto_review","unknown"]}}},"required":["harness","provider","model","reasoning_effort","runtime_version","permissions"],"additionalProperties":false},"work_turns":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"usage":{"type":"object","properties":{"input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"cached_input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"reasoning_output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"total_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"missing":{"type":"boolean"},"partial":{"type":"boolean"}},"required":["input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens","total_tokens","missing","partial"],"additionalProperties":false},"status_counts":{"type":"object","properties":{"completed":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"interrupted":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"incomplete":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"unknown":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["completed","interrupted","incomplete","unknown"],"additionalProperties":false}},"required":["segment","setup","work_turns","usage","status_counts"],"additionalProperties":false}},"timing":{"type":"object","properties":{"elapsed_minutes":{"type":["number","null"],"minimum":0,"maximum":1000000000000000},"first_token_ms":{"type":["number","null"],"minimum":0,"maximum":1000000000000000},"work_turns":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"subsequent_instructions":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["elapsed_minutes","first_token_ms","work_turns","subsequent_instructions"],"additionalProperties":false},"work_usage":{"type":"object","properties":{"input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"cached_input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"reasoning_output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"total_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"missing":{"type":"boolean"},"partial":{"type":"boolean"}},"required":["input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens","total_tokens","missing","partial"],"additionalProperties":false},"analytics":{"type":"object","properties":{"classification":{"type":"object","properties":{"primary_category":{"type":"string","enum":["coding","research","writing","data","operations","other","unknown"]},"secondary_categories":{"type":"array","items":{"type":"string","enum":["coding","research","writing","data","operations","other","unknown"]}},"difficulty":{"type":"string","enum":["routine","complex","unknown"]},"multiple_objectives":{"type":["boolean","null"]}},"required":["primary_category","secondary_categories","difficulty","multiple_objectives"],"additionalProperties":false},"outcomes":{"type":"object","properties":{"acceptance":{"type":"object","properties":{"label":{"type":"string","enum":["accepted","partially_accepted","rejected","unknown"]},"scope":{"type":"string","enum":["whole_session","specific_result","prior_or_external","unclear"]},"applies_to_latest_scope":{"type":["boolean","null"]},"confidence":{"type":"string","enum":["high","medium","low","unknown"]},"basis":{"type":"string","enum":["explicit_user_statement","contextual_inference","recorded_check","none"]},"unknown_reasons":{"type":"array","items":{"type":"string","enum":["no_feedback","ambiguous_target","conflicting_evidence","latest_result_unreviewed","multiple_objectives_unresolved","missing_attachment_content","incomplete_analysis","no_process_appraisal","no_success_evidence","bounded_check_only","scope_not_established","unverified_technical_success","no_explicit_use_decision","insufficient_evidence","unsupported_or_invalid_evidence","missing_basis","ambiguous_or_external_scope","invalid_target","substantive_result_after_feedback","no_matching_current_user_statement","no_explicit_mixed_appraisal","no_relevant_current_user_reaction","no_recorded_check_evidence","checks_do_not_establish_satisfaction","other"]}}},"required":["label","scope","applies_to_latest_scope","confidence","basis","unknown_reasons"],"additionalProperties":false},"satisfaction":{"type":"object","properties":{"label":{"type":"string","enum":["positive","mixed","negative","unknown"]},"scope":{"type":"string","enum":["whole_session","specific_result","prior_or_external","unclear"]},"applies_to_latest_scope":{"type":["boolean","null"]},"confidence":{"type":"string","enum":["high","medium","low","unknown"]},"basis":{"type":"string","enum":["explicit_user_statement","contextual_inference","recorded_check","none"]},"unknown_reasons":{"type":"array","items":{"type":"string","enum":["no_feedback","ambiguous_target","conflicting_evidence","latest_result_unreviewed","multiple_objectives_unresolved","missing_attachment_content","incomplete_analysis","no_process_appraisal","no_success_evidence","bounded_check_only","scope_not_established","unverified_technical_success","no_explicit_use_decision","insufficient_evidence","unsupported_or_invalid_evidence","missing_basis","ambiguous_or_external_scope","invalid_target","substantive_result_after_feedback","no_matching_current_user_statement","no_explicit_mixed_appraisal","no_relevant_current_user_reaction","no_recorded_check_evidence","checks_do_not_establish_satisfaction","other"]}}},"required":["label","scope","applies_to_latest_scope","confidence","basis","unknown_reasons"],"additionalProperties":false},"task_success":{"type":"object","properties":{"label":{"type":"string","enum":["succeeded","partially_succeeded","failed","unknown"]},"scope":{"type":"string","enum":["whole_session","specific_result","prior_or_external","unclear"]},"applies_to_latest_scope":{"type":["boolean","null"]},"confidence":{"type":"string","enum":["high","medium","low","unknown"]},"basis":{"type":"string","enum":["explicit_user_statement","contextual_inference","recorded_check","none"]},"unknown_reasons":{"type":"array","items":{"type":"string","enum":["no_feedback","ambiguous_target","conflicting_evidence","latest_result_unreviewed","multiple_objectives_unresolved","missing_attachment_content","incomplete_analysis","no_process_appraisal","no_success_evidence","bounded_check_only","scope_not_established","unverified_technical_success","no_explicit_use_decision","insufficient_evidence","unsupported_or_invalid_evidence","missing_basis","ambiguous_or_external_scope","invalid_target","substantive_result_after_feedback","no_matching_current_user_statement","no_explicit_mixed_appraisal","no_relevant_current_user_reaction","no_recorded_check_evidence","checks_do_not_establish_satisfaction","other"]}}},"required":["label","scope","applies_to_latest_scope","confidence","basis","unknown_reasons"],"additionalProperties":false}},"required":["acceptance","satisfaction","task_success"],"additionalProperties":false},"signals":{"type":"object","properties":{"followup_intent_counts":{"type":"object","properties":{"correction":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"refinement":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"clarification":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"new_requirement":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"exploration":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"authorization":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"status_request":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"topic_change":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"other":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"unknown":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["correction","refinement","clarification","new_requirement","exploration","authorization","status_request","topic_change","other","unknown"],"additionalProperties":false},"reaction_counts":{"type":"object","properties":{"acceptance":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"partial_acceptance":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"rejection":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"iteration_request":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"positive_experience":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"negative_experience":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"success_report":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"failure_report":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"withdrawal":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["acceptance","partial_acceptance","rejection","iteration_request","positive_experience","negative_experience","success_report","failure_report","withdrawal"],"additionalProperties":false},"correction_message_lower_bound":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"unknown_intent_messages":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"substantive_followup_messages":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"correction_count_complete_for_retained_messages":{"type":["boolean","null"]},"acceptance_after_observed_corrections":{"type":["boolean","null"]},"explicit_acceptance_delay_minutes":{"type":["number","null"],"minimum":0,"maximum":1000000000000000},"negative_experience_detected":{"type":["boolean","null"]},"success_report_events":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"failure_report_events":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"iteration_ever_requested":{"type":["boolean","null"]},"iteration_kinds":{"type":"array","items":{"type":"string","enum":["correction","refinement","new_requirement"]}},"iteration_state":{"type":"string","enum":["unknown","closed_by_user","response_recorded_unconfirmed","open_request"]}},"required":["followup_intent_counts","reaction_counts","correction_message_lower_bound","unknown_intent_messages","substantive_followup_messages","correction_count_complete_for_retained_messages","acceptance_after_observed_corrections","explicit_acceptance_delay_minutes","negative_experience_detected","success_report_events","failure_report_events","iteration_ever_requested","iteration_kinds","iteration_state"],"additionalProperties":false}},"required":["classification","outcomes","signals"],"additionalProperties":false},"quality":{"type":"object","properties":{"processing_status":{"type":"string","enum":["complete"]},"source_coverage":{"type":"string","enum":["complete","partial","unknown"]},"analysis_coverage":{"type":"string","enum":["all_retained_messages_declared","partial","unknown"]},"quote_validation":{"type":"string","enum":["passed","partial","unknown"]},"validated_evidence_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"rejected_evidence_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"downgraded_claim_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"excluded_message_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"retained_message_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"inspected_message_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"tool_event_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"inspected_tool_event_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"omitted_tool_event_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"attachment_reference_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"input_truncated":{"type":"boolean"},"tool_coverage":{"type":"string","enum":["none","complete","partial","unknown"]},"warning_codes":{"type":"array","items":{"type":"string","enum":["partial_source_coverage","partial_usage","unknown_configuration","unsupported_event","known_tool_refs_in_message_coverage","rejected_evidence","downgraded_claims","attachment_content_unavailable","excluded_messages","model_identity_unverified","other"]}}},"required":["processing_status","source_coverage","analysis_coverage","quote_validation","validated_evidence_count","rejected_evidence_count","downgraded_claim_count","excluded_message_count","retained_message_count","inspected_message_count","tool_event_count","inspected_tool_event_count","omitted_tool_event_count","attachment_reference_count","input_truncated","tool_coverage","warning_codes"],"additionalProperties":false},"provenance":{"type":"object","properties":{"skill_version":{"type":"string","enum":["1.0.0"]},"pipeline_version":{"type":"string","enum":["1.0.0"]},"submission_contract":{"type":"string","enum":["fbn-session-submission-1"]},"evaluator":{"type":"object","properties":{"harness":{"type":"string","enum":["codex","unknown"]},"model":{"type":"string","enum":["unknown","gpt-6.1-luna","gpt-6-luna","gpt-6.1-sol","gpt-6-sol","gpt-6-astra","gpt-6.1-terra","gpt-5.4","gpt-5.3-codex","gpt-5.2-codex","gpt-5.2","gpt-5.1-codex","gpt-5.1-codex-mini","gpt-5","gpt-4.1","gpt-4o","claude-opus-4-6","claude-sonnet-4-6","gemini-3-pro","gemini-3-flash"]},"reasoning_effort":{"type":"string","enum":["none","minimal","low","medium","high","xhigh","max","unknown"]},"model_identity":{"type":"string","enum":["reported_match","unverified"]}},"required":["harness","model","reasoning_effort","model_identity"],"additionalProperties":false},"evaluation_usage":{"type":"object","properties":{"input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"cached_input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"reasoning_output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"total_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"missing":{"type":"boolean"},"partial":{"type":"boolean"}},"required":["input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens","total_tokens","missing","partial"],"additionalProperties":false},"model_requests":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["skill_version","pipeline_version","submission_contract","evaluator","evaluation_usage","model_requests"],"additionalProperties":false},"human_feedback":{"type":["object","null"],"properties":{"will_use":{"type":["boolean","null"]},"happy_with_work":{"type":["string","null"],"enum":["positive","neutral","negative",null]},"worked_score":{"type":["integer","null"],"minimum":1,"maximum":5},"source":{"type":"string","enum":["user_review"]}},"required":["will_use","happy_with_work","worked_score"],"additionalProperties":false}},"required":["schema","record_id","revision","scope","tools","work_setup","setup_segments","timing","work_usage","analytics","quality","provenance","human_feedback"],"additionalProperties":false};
+  function check(value, rule) {
+    if (rule.anyOf) {
+      if (!rule.anyOf.some(option => { try { check(value, option); return true; } catch (_) { return false; } })) throw Error('Invalid restricted submission.');
+      return;
+    }
+    if (rule.const !== undefined && value !== rule.const) throw Error('Invalid restricted submission.');
+    if (rule.enum && !rule.enum.some(item => item === value)) throw Error('Invalid restricted submission.');
+    const types = Array.isArray(rule.type) ? rule.type : rule.type ? [rule.type] : [];
+    const matches = type => type === 'null' ? value === null : type === 'object' ? value !== null && typeof value === 'object' && !Array.isArray(value) : type === 'array' ? Array.isArray(value) : type === 'integer' ? Number.isSafeInteger(value) : type === 'number' ? typeof value === 'number' && Number.isFinite(value) : typeof value === type;
+    if (types.length && !types.some(matches)) throw Error('Invalid restricted submission.');
+    if (value === null) return;
+    if (typeof value === 'number' && ((rule.minimum !== undefined && value < rule.minimum) || (rule.maximum !== undefined && value > rule.maximum))) throw Error('Invalid restricted submission.');
+    if (typeof value === 'string' && rule.format === 'uuid4' && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)) throw Error('Invalid restricted submission.');
+    if (typeof value === 'string' && rule.format === 'public_version' && !/^[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}(?:-(?:alpha|beta|rc)\.[0-9]{1,4})?$/.test(value)) throw Error('Invalid restricted submission.');
+    if (typeof value === 'string' && ((rule.pattern && !(new RegExp(rule.pattern)).test(value)) || (rule.maxLength !== undefined && value.length > rule.maxLength) || (rule.minLength !== undefined && value.length < rule.minLength))) throw Error('Invalid restricted submission.');
+    if (Array.isArray(value)) {
+      if (value.length > 100000) throw Error('Invalid restricted submission.');
+      if ((rule.maxItems !== undefined && value.length > rule.maxItems) || (rule.minItems !== undefined && value.length < rule.minItems) || (rule.uniqueItems && new Set(value.map(item => JSON.stringify(item))).size !== value.length)) throw Error('Invalid restricted submission.');
+      value.forEach(item => check(item, rule.items || {}));
+    } else if (typeof value === 'object') {
+      for (const key of rule.required || []) if (!Object.hasOwn(value, key)) throw Error('Invalid restricted submission.');
+      for (const [key, item] of Object.entries(value)) {
+        if (rule.properties && Object.hasOwn(rule.properties, key)) check(item, rule.properties[key]);
+        else if (rule.additionalProperties === false) throw Error('Invalid restricted submission.');
+        else if (typeof rule.additionalProperties === 'object') check(item, rule.additionalProperties);
+      }
+    }
+  }
+  function validate(record) {
+    check(record, schema);
+    if (record.human_feedback !== null) {
+      const answered = ['will_use', 'happy_with_work', 'worked_score'].some(key => record.human_feedback[key] !== null);
+      if (answered !== Object.hasOwn(record.human_feedback, 'source')) throw Error('Invalid restricted submission.');
+    }
+    if (record.quality.input_truncated) throw Error('Incomplete restricted submission.');
+    if (record.setup_segments.some((segment, i) => segment.segment !== i + 1)) throw Error('Invalid restricted submission.');
+    if (record.tools.counts_complete === true && (Object.values(record.tools.counts).some(value => value === null) || Object.values(record.tools.counts).reduce((a, b) => a + b, 0) !== record.tools.total_calls)) throw Error('Invalid restricted submission.');
+    const keys = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
+    for (const usage of [record.work_usage, record.provenance.evaluation_usage, ...record.setup_segments.map(segment => segment.usage)]) {
+      if (usage.missing !== keys.every(key => usage[key] === null) || (usage.cached_input_tokens !== null && usage.input_tokens !== null && usage.cached_input_tokens > usage.input_tokens) || (usage.reasoning_output_tokens !== null && usage.output_tokens !== null && usage.reasoning_output_tokens > usage.output_tokens)) throw Error('Invalid restricted submission.');
+    }
+    return record;
+  }
+  function feedback(record, answers, expectedRevision) {
+    validate(record);
+    if (record.revision !== expectedRevision) throw Error('Submission revision changed. Reopen the current record.');
+    const revised = JSON.parse(JSON.stringify(record));
+    revised.revision += 1;
+    revised.human_feedback = answers;
+    validate(revised);
+    return revised;
+  }
+  return {schema, validate, feedback};
+})();
+
 window.initBatchReview = async function(root, prefix = '', adapter = null) {
+  const readOnly = Boolean(adapter?.readOnly);
   let token;
   const $ = id => root.querySelector('[id="' + id + '"]');
   let batch;
@@ -10,6 +69,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
   let activeAdapter = adapter;
   let singleAdapter = adapter && typeof adapter.loadSingleFiles === 'function' ? adapter : null;
   let singleMode = false;
+  let restrictedRecords = null;
   let browserUnsaved = false;
   let reviewValidity = new Map();
   let library = null;
@@ -34,7 +94,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
   function availabilityControls(disabled = false) {
     const choice = $('session-analytics-available');
     const all = $('make-all-available');
-    const ready = !disabled && !busy && !libraryBusy && !settingsBusy && !availabilityLoading && !adapter && Boolean(batch && availability);
+    const ready = !restrictedRecords && !disabled && !busy && !libraryBusy && !settingsBusy && !availabilityLoading && !adapter && Boolean(batch && availability);
     const record = availability?.files?.find(item => item.filename === batch?.files[index] && item.sha256 === current?.sha256);
     if (choice) choice.disabled = !ready || !record?.eligible;
     if (all) all.disabled = !ready || !availability.eligible_count || availability.available_count >= availability.eligible_count;
@@ -88,13 +148,13 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
   function renderAvailability() {
     const total = batch?.files.length || 0;
     const available = availability?.available_count || 0;
-    if ($('library-count')) $('library-count').textContent = `${available} out of ${total} ${total === 1 ? 'summary' : 'summaries'} available for session analytics`;
+    if ($('library-count')) $('library-count').textContent = restrictedRecords ? `${total} restricted submissions; no private summary copies` : `${available} out of ${total} ${total === 1 ? 'summary' : 'summaries'} available for session analytics`;
     const global = availability?.global_available_count ?? library?.session_summary_count ?? library?.analytics_count ?? 0;
-    if ($('analytics-global-count')) $('analytics-global-count').textContent = global > available ? `Analytics currently includes ${global} summaries across all selected folders.` : '';
+    if ($('analytics-global-count')) $('analytics-global-count').textContent = !restrictedRecords && global > available ? `Analytics currently includes ${global} summaries across all selected folders.` : '';
     const record = availability?.files?.find(item => item.filename === batch?.files[index] && item.sha256 === current?.sha256);
     if ($('session-analytics-available')) $('session-analytics-available').checked = Boolean(record?.available);
     const help = $('session-analytics-help');
-    if (help) help.textContent = adapter ? 'Session analytics is available in the local companion.' : !current ? 'Choose a session summary to set its availability.' : !availability ? 'Analytics availability could not be read. Load the folder again to retry.' : !record?.eligible ? 'Only finalized session summaries can be used for session analytics.' : 'Saved immediately. Your review answers are saved separately.';
+    if (help) help.textContent = restrictedRecords ? 'Restricted submissions are reviewed directly without creating a private summary copy.' : adapter ? 'Session analytics is available in the local companion.' : !current ? 'Choose a session summary to set its availability.' : !availability ? 'Analytics availability could not be read. Load the folder again to retry.' : !record?.eligible ? 'Only finalized session summaries can be used for session analytics.' : 'Saved immediately. Your review answers are saved separately.';
     availabilityControls();
   }
   async function refreshLibrary(showStatus = false) {
@@ -121,6 +181,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
   }
   async function refreshAvailability() {
     availability = null;
+    if (restrictedRecords) { renderAvailability(); return; }
     if (adapter || !batch) { renderAvailability(); return; }
     const selectedBatch = batch;
     availabilityLoading = true;
@@ -138,7 +199,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     }
   }
   async function changeAvailability(enabled, all = false) {
-    if (busy || libraryBusy || settingsBusy || availabilityLoading || adapter || !batch || !availability) { renderAvailability(); return; }
+    if (restrictedRecords || busy || libraryBusy || settingsBusy || availabilityLoading || adapter || !batch || !availability) { renderAvailability(); return; }
     const records = all ? availability.files.filter(item => item.eligible) : availability.files.filter(item => item.filename === batch.files[index] && item.sha256 === current?.sha256 && item.eligible);
     if (!records.length) { renderAvailability(); return; }
     const source = availabilitySource();
@@ -168,7 +229,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
       libraryBusy = false;
       folderControls(false);
       singleControls(false);
-      $('save').disabled = !current;
+      $('save').disabled = readOnly || !current;
       $('export').disabled = !batch;
       $('previous').disabled = !batch || index === 0;
       $('next').disabled = !batch || index === batch.files.length - 1;
@@ -185,6 +246,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     singleMode = false;
     browserUnsaved = false;
     batch = null;
+    restrictedRecords = null;
     current = null;
     availability = null;
     index = 0;
@@ -275,7 +337,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
       singleControls(false);
       libraryControls(false);
       settingsControls();
-      $('save').disabled = !current;
+      $('save').disabled = readOnly || !current;
       $('export').disabled = !batch;
       $('previous').disabled = !batch || index === 0;
       $('next').disabled = !batch || index === batch.files.length - 1;
@@ -323,7 +385,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     availabilityControls();
     $('save').disabled = true;
     try {
-      const loaded = await api('/api/document/' + encodeURIComponent(batch.files[position]) + '?batch_id=' + encodeURIComponent(batch.batch_id));
+      const loaded = restrictedRecords ? {document: window.FBNRestrictedRecords.validate(restrictedRecords.get(batch.files[position]))} : await api('/api/document/' + encodeURIComponent(batch.files[position]) + '?batch_id=' + encodeURIComponent(batch.batch_id));
       index = position;
       current = loaded;
       dirty = false;
@@ -331,7 +393,15 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
       const document = current.document;
       const description = document.nature?.description || {};
       $('title').textContent = batch.files[index];
-      $('meta').textContent = `${document.configuration?.config || 'Configuration unknown'} · ${document.session?.started_at || document.created_at || 'Date unknown'} · Revision ${document.revision ?? 'unknown'}`;
+      $('meta').textContent = `${current.shared_copy_modified ? 'Shared copy: approved signed URLs removed; human review matched to original source. · ' : ''}${document.configuration?.config || 'Configuration unknown'} · ${document.session?.started_at || document.created_at || 'Date unknown'} · Revision ${document.revision ?? 'unknown'}`;
+      if (restrictedRecords) {
+        $('meta').textContent = `Restricted submission · Revision ${document.revision}`;
+        $('request').textContent = document.analytics.classification.primary_category || document.analytics.classification.primary || 'unknown';
+        for (const id of ['followups', 'outputs']) $(id).replaceChildren();
+        textBlock($('outputs'), document.analytics.outcomes);
+        $('messages').replaceChildren();
+        $('more').hidden = true;
+      } else {
       $('request').textContent = description.initial_request || 'No initial request recorded';
       for (const [id, items] of [['followups', description.subsequent_requests], ['outputs', description.recorded_outputs]]) {
         $(id).replaceChildren();
@@ -340,14 +410,24 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
       $('messages').replaceChildren();
       messageCount = 0;
       moreMessages();
+      }
+      for (const input of root.querySelectorAll('#review input')) input.required = !restrictedRecords;
+      for (const label of root.querySelectorAll('.restricted-unanswered')) { label.hidden = !restrictedRecords; const input = label.querySelector('input'); if (input) { input.disabled = !restrictedRecords; input.required = false; } }
+      if ($('request-heading')) $('request-heading').textContent = restrictedRecords ? 'Work category' : 'Initial request';
+      if ($('followups-heading')) $('followups-heading').hidden = Boolean(restrictedRecords);
+      if ($('outputs-heading')) $('outputs-heading').textContent = restrictedRecords ? 'Automatic outcomes' : 'Recorded outputs';
+      if ($('conversation-panel')) $('conversation-panel').hidden = Boolean(restrictedRecords);
+      if ($('raw-heading')) $('raw-heading').textContent = restrictedRecords ? 'Restricted submission JSON' : 'Full summary JSON';
+      $('save').textContent = restrictedRecords ? 'Apply feedback' : 'Save & next unreviewed →';
+      $('export').textContent = restrictedRecords ? 'Download updated submissions' : 'Download review results';
       $('rawdetails').open = false;
       $('raw').textContent = '';
       $('jump').value = batch.files[index];
       $('position').textContent = `${index + 1} / ${batch.files.length}`;
       $('previous').disabled = index === 0;
       $('next').disabled = index === batch.files.length - 1;
-      const saved = batch.result.reviews[batch.files[index]];
-      const valid = saved && saved.source_sha256 === current.sha256;
+      const saved = restrictedRecords ? document.human_feedback : batch.result.reviews[batch.files[index]];
+      const valid = restrictedRecords ? saved !== null : saved && saved.source_sha256 === current.sha256;
       reviewValidity.set(batch.files[index], Boolean(valid));
       if (valid) {
         for (const key of ['will_use', 'happy_with_work', 'worked_score']) {
@@ -356,14 +436,14 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
           if (input) input.checked = true;
         }
       }
-      $('status').textContent = valid ? 'Saved review loaded. You can change your answers.' : saved ? 'Summary changed since your saved review. Please rate it again.' : 'Not reviewed yet.';
+      $('status').textContent = restrictedRecords ? (valid ? 'Human feedback loaded. Edits stay in this tab until downloaded.' : 'No human feedback. Any question may remain unanswered.') : readOnly ? (valid ? 'Matching human review · read-only snapshot.' : 'No matching human review in this snapshot.') : valid ? 'Saved review loaded. You can change your answers.' : saved ? 'Summary changed since your saved review. Please rate it again.' : 'Not reviewed yet.';
       updateProgress();
       renderAvailability();
     } catch (error) {
       $('status').textContent = error.message;
     } finally {
       busy = false;
-      $('save').disabled = !current;
+      $('save').disabled = readOnly || !current;
       availabilityControls();
     }
   }
@@ -377,15 +457,31 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     label.append(input, String(score));
     $('scores').append(label);
   }
-  $('review').onchange = () => { dirty = true; $('status').textContent = 'Unsaved answers'; };
+  $('review').onchange = () => { if (readOnly) return; dirty = true; $('status').textContent = 'Unsaved answers'; };
   $('review').onsubmit = async event => {
     event.preventDefault();
-    if (busy || !current) return;
+    if (readOnly || busy || !current) return;
     busy = true;
     $('save').disabled = true;
     let storedForAnalytics = false;
     try {
       const form = new FormData($('review'));
+      if (restrictedRecords) {
+        const will = form.get('will_use'), happy = form.get('happy_with_work'), score = form.get('worked_score');
+        const supplied = [will, happy, score].some(value => value !== null && value !== '');
+        const answers = supplied ? {source: 'user_review', will_use: will === null || will === '' ? null : will === 'true', happy_with_work: happy || null, worked_score: score ? Number(score) : null} : null;
+        const revised = window.FBNRestrictedRecords.feedback(current.document, answers, current.document.revision);
+        restrictedRecords.set(batch.files[index], revised);
+        current = {document: revised};
+        batch.result.reviews[batch.files[index]] = answers;
+        dirty = false; browserUnsaved = true;
+        reviewValidity.set(batch.files[index], answers !== null);
+        updateProgress();
+        $('meta').textContent = `Restricted submission · Revision ${revised.revision}`;
+        $('raw').textContent = $('rawdetails').open ? JSON.stringify(revised, null, 2) : '';
+        $('status').textContent = 'Feedback applied in this tab. Download updated submissions to retain it. Automatic analysis was not rerun.';
+        return;
+      }
       batch.result = await api('/api/review', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-Review-Token': token},
@@ -435,6 +531,17 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     if ($('rawdetails').open) $('raw').textContent = JSON.stringify(current.document, null, 2);
   };
   $('export').onclick = () => {
+    if (restrictedRecords) {
+      for (const record of restrictedRecords.values()) {
+        window.FBNRestrictedRecords.validate(record);
+        const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], {type: 'application/json'}));
+        const link = document.createElement('a'); link.href = url;
+        link.download = `submission-${record.record_id}.json`; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      browserUnsaved = false;
+      return;
+    }
     const url = URL.createObjectURL(new Blob([JSON.stringify(batch.result, null, 2)], {type: 'application/json'}));
     const link = document.createElement('a');
     link.href = url;
@@ -459,6 +566,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
   }
   async function installBatch(loaded, mode = 'current', approved = false) {
     if (!approved && !confirmSwitch(mode === 'single' ? 'open another summary' : 'switch folders')) return false;
+    restrictedRecords = null;
     if (mode === 'folder') {
       activeAdapter = adapter;
       singleMode = false;
@@ -518,7 +626,35 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     $('next').disabled = true;
     const previousAdapter = activeAdapter;
     const previousMode = singleMode;
+    const previousRestricted = restrictedRecords;
     try {
+      const parsed = [];
+      for (const file of files) {
+        if (file.size > 16 * 1024 * 1024) throw Error('Selected JSON exceeds the review size limit.');
+        let record; try { record = JSON.parse(await file.text()); } catch (_) { throw Error('Selected JSON is invalid.'); }
+        parsed.push({file, record});
+      }
+      if (parsed.some(item => item.record?.schema === 'fbn-session-submission-1')) {
+        if (!parsed.every(item => item.record?.schema === 'fbn-session-submission-1')) throw Error('Choose restricted submissions separately from private summaries.');
+        const records = new Map(); const ids = new Set();
+        for (const {record} of parsed) {
+          window.FBNRestrictedRecords.validate(record);
+          if (ids.has(record.record_id)) throw Error('Choose one revision of each submission.');
+          ids.add(record.record_id);
+          records.set('submission-' + record.record_id + '.json', JSON.parse(JSON.stringify(record)));
+        }
+        restrictedRecords = records; activeAdapter = null; singleMode = true; browserUnsaved = false;
+        batch = {files: Array.from(records.keys()), result: {reviews: Object.fromEntries(Array.from(records, ([name, record]) => [name, record.human_feedback]))}};
+        current = null; dirty = false; availability = null;
+        reviewValidity = new Map(); $('jump').replaceChildren();
+        for (const name of batch.files) { const option = document.createElement('option'); option.value = name; $('jump').append(option); }
+        $('folder').textContent = 'Restricted submissions held in browser memory';
+        $('folder-input').value = ''; $('outputpath').textContent = 'Download only; no summary library or sidecar is written.';
+        busy = false; await show(0);
+        $('single-file-status').textContent = `Loaded ${records.size} restricted submission(s). Detailed source content is not required.`;
+        $('folder-status').textContent = 'Human feedback edits refresh the restricted download without model execution.';
+        return;
+      }
       const helper = await ensureBrowserAdapter();
       const loaded = await helper.loadSingleFiles(files);
       activeAdapter = helper;
@@ -532,12 +668,13 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     } catch (error) {
       activeAdapter = previousAdapter;
       singleMode = previousMode;
+      restrictedRecords = previousRestricted;
       $('single-file-status').textContent = 'Could not open summary: ' + error.message;
     } finally {
       busy = false;
       folderControls(false);
       singleControls(false);
-      $('save').disabled = !current;
+      $('save').disabled = readOnly || !current;
       $('export').disabled = !batch;
     }
   }
@@ -578,7 +715,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
       busy = false;
       folderControls(false);
       singleControls(false);
-      $('save').disabled = !current;
+      $('save').disabled = readOnly || !current;
       $('export').disabled = !batch;
     }
   }
@@ -647,6 +784,15 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     folderControls(false);
     singleControls(false);
     libraryControls(Boolean(adapter));
+    if (readOnly) {
+      root.querySelectorAll('#review input').forEach(input => { input.disabled = true; });
+      for (const selector of ['#summary-settings', '#folder-form', '.single-file-controls', '#make-all-available', '.session-analytics-choice', '#save', '#export', '#outputpath']) root.querySelector(selector)?.setAttribute('hidden', '');
+      const explanation = root.querySelector('.review-heading + div'); if (explanation) explanation.textContent = 'Inspect frozen saved summaries and their matching human reviews.';
+      const heading = root.querySelector('aside h2'); if (heading) heading.textContent = 'Saved human review';
+      $('folder-status').textContent = `${batch?.files.length || 0} frozen summaries. Browse without changing the snapshot.`;
+      $('library-count').textContent = `${batch?.files.length || 0} summaries in this snapshot`;
+      root.querySelectorAll('aside > p.muted').forEach(element => { element.hidden = true; });
+    }
     if (adapter) adapter.attach(installBatch, confirmSwitch);
   }
 };

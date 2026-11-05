@@ -6,7 +6,9 @@
     const response=await fetch('/batch-review/panel.html');
     if(!response.ok)throw Error('The summary review panel could not load.');
     root.innerHTML=await response.text();
-    if(local){
+    if(window.FBN_SNAPSHOT){
+      await window.initBatchReview(root,'',window.createSnapshotBatchReview(root));
+    }else if(local){
       await window.initBatchReview(root,'/api/batch-review');
     }else{
       await load('/batch-review/browser.js');

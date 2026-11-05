@@ -7,10 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fbn.task_summary.capture.conversation import ConversationCapture, compact_content, skill_invocation
-from fbn.task_summary.capture.sources import fresh_state, parse_record
-from fbn.task_summary.task import canonical, load_snapshot, share_projection
-from fbn.task_summary.cli import SummaryService
+from fbn.session_analysis.capture.conversation import ConversationCapture, compact_content, skill_invocation
+from fbn.session_analysis.capture.sources import fresh_state, parse_record
+from fbn.session_analysis.summary.task import canonical, load_snapshot, share_projection
+from fbn.session_analysis.summary.cli import SummaryService
 
 
 def row(kind, payload, minute=0):

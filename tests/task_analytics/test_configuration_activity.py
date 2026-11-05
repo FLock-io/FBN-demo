@@ -6,9 +6,9 @@ import json
 import sys
 import unittest
 
-from fbn.task_analytics.configuration_activity import build_configuration_activity, extract_work_turn_activity
-from fbn.task_analytics.report import activity_sections, update_pilot_activity
-from fbn.task_analytics.storage import file_digest
+from fbn.session_analysis.analysis.configuration_activity import build_configuration_activity, extract_work_turn_activity
+from fbn.session_analysis.analysis.report import activity_sections, update_pilot_activity
+from fbn.session_analysis.analysis.storage import file_digest
 
 
 AS_OF = '2026-10-25T20:00:00+08:00'

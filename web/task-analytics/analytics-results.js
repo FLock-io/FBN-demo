@@ -55,7 +55,7 @@
       ['Earlier or scoped acceptance', indicators.sessions_with_scoped_acceptance_signals, 'An acceptance signal tied to a particular result or version.'],
       ['Explicit negative process feedback', indicators.negative_experience_detected, 'A recorded appraisal of the assistance or process.'],
     ];
-    return `${result.stale || result.status === 'partial' ? `<div class="run-banner" role="status">${escape(result.message || 'Saved analysis needs attention.')} ${result.stale ? 'These results may not reflect the current selection or latest run. Run analytics to refresh them.' : ''}</div>` : ''}
+    return `${result.stale || result.status === 'partial' ? `<div class="run-banner" role="status">${escape(result.message || 'Saved analysis needs attention.')} ${result.stale ? (typeof window !== 'undefined' && window.FBN_SNAPSHOT ? 'This snapshot preserves saved results that were stale at export. Updating them requires a new local analysis, export and deployment.' : 'These results may not reflect the current selection or latest run. Run analytics to refresh them.') : ''}</div>` : ''}
       <section id="analysis-overview"><div class="hero"><div><p class="eyebrow">From the full picture to each conversation</p><h1>Your work, in perspective.</h1><p>An overview of ${escape(completed)} analyzed sessions, with your feedback alongside the conversation evidence. Select a session below to see what happened in context.</p></div><div class="run-status"><span class="status-pill"><span class="dot"></span>${escape(completed)} of ${escape(selected)} sessions complete</span><small>Saved analysis · ${escape(date(run.finished_at))}<br>Evaluator: ${escape(run.evaluator?.model || 'unknown')} · ${escape(run.evaluator?.reasoning || 'unknown')}</small><div class="result-actions"><button type="button" data-refresh-analysis>Refresh results</button><button type="button" data-open-configuration>Configure next run</button></div></div></div>
       <div class="metric-grid"><article class="metric featured"><span class="label">Sessions analyzed</span><strong>${escape(completed)} <span>/ ${escape(selected)}</span></strong><small>${escape(run.failed || 0)} failed · ${escape(run.deferred || 0)} deferred</small></article><article class="metric"><span class="label">Would use the result</span><strong>${escape(use.yes ?? 0)} <span>/ ${escape(use.answered ?? 0)}</span></strong><small>${numeric(use.yes_fraction) ? Math.round(use.yes_fraction*100)+'% of your recorded answers' : 'No recorded answers'}</small></article><article class="metric"><span class="label">Positive experience</span><strong>${escape(satisfaction.positive ?? 0)} <span>/ ${escape(satisfaction.answered ?? 0)}</span></strong><small>${escape(satisfaction.neutral ?? 0)} neutral · ${escape(satisfaction.negative ?? 0)} negative</small></article><article class="metric"><span class="label">Worked as intended</span><strong>${fixed(score.mean)} <span>/ 5</span></strong><small>Average user rating · ${escape(score.answered ?? 0)} answers</small></article></div>
       <div class="overview-grid"><article class="panel panel-pad"><h3>What you worked on</h3>${categories.map(([category,count]) => `<div class="category-line"><span>${escape(label(category))}</span><div class="bar-track"><span style="width:${Math.max(0,100*count/maxCategory)}%"></span></div><strong>${escape(count)}</strong></div>`).join('')}</article><article class="panel panel-pad"><h3>Activity across the selected sessions</h3><div class="windows">${(result.activity?.windows || []).map(window => `<div class="window"><span>Last ${escape(window.days)} days</span><strong>${escape(window.distinct_sessions)} <small>sessions</small></strong><p>${escape(window.work_turns)} work turns</p></div>`).join('')}</div><p class="note">All ${escape(selected)} sessions form the baseline. Each window counts sessions with work in that period, so the totals differ. ${escape(result.activity?.coverage?.dated_turns ?? 'Unavailable')} recorded work turns have dates.</p></article></div>
@@ -76,7 +76,7 @@
   const query = new URLSearchParams(location.search);
   const requestedConfiguration = query.get('configure') === '1' || location.hash === '#analytics-configuration';
   function openConfiguration(scroll = false) {
-    if (!configuration) return;
+    if (!configuration || window.FBN_SNAPSHOT) return;
     configuration.open = true;
     configurationChosen = true;
     if (scroll) configuration.scrollIntoView?.({behavior:'smooth',block:'start'});
@@ -115,13 +115,11 @@
     const session = latest.sessions.find(item => item.id === selected);
     if (!session) return;
     const review = session.review, evidence = new Map((session.evidence || []).map(item => [item.id,item]));
-    const assessments = [['acceptance','Acceptance'],['satisfaction','Satisfaction'],['task_success','Task success']].map(([key,title]) => {
-      const assessment = session.assessment?.[key] || {};
-      return `<article class="assessment"><span>${title}</span><strong>${escape(label(assessment.label))}</strong><p>${escape(assessment.rationale || 'No assessment explanation recorded.')}</p></article>`;
-    }).join('');
+    const complexity = ['routine', 'complex'].includes(session.complexity) ? session.complexity : 'unknown';
+    const classifications = `<article class="assessment"><span>Task type</span><strong>${escape(label(session.category || 'unknown'))}</strong><p>${escape(session.taskType || 'No task type description recorded.')}</p></article><article class="assessment"><span>Task complexity</span><strong>${escape(label(complexity))}</strong><p>${complexity === 'unknown' ? 'The saved analysis does not establish task complexity.' : 'Automatically classified from the retained conversation.'}</p></article>`;
     const reviewBox = review ? `<div class="review-box"><div class="box-label">Your saved review</div><div class="review-values"><div><span>Would use the result</span><strong>${review.will_use === true ? 'Yes' : review.will_use === false ? 'No' : 'Unavailable'}</strong></div><div><span>Experience</span><strong>${escape(label(review.happy_with_work || 'Unavailable'))}</strong></div><div><span>Worked as intended</span><strong>${escape(review.worked_score ?? '—')} / 5</strong></div></div><div class="review-date">Saved ${escape(fullDate(review.reviewed_at))} · Matches this exact summary version</div></div>` : '<div class="review-box">No matching user review is available.</div>';
     const events = (session.events || []).map(event => `<div class="event"><div class="event-date">${escape(fullDate(event.timestamp))}</div><div class="event-tags">${[...new Set([...(event.event_types || []),...(event.intents || [])])].map(tag => `<span class="tag">${escape(words(tag))}</span>`).join('')}</div>${(event.evidence_ids || []).map(id => evidence.get(id)).filter(Boolean).map(quote).join('')}</div>`).join('');
-    $('analysis-session-detail').innerHTML = `<div class="detail-top"><p class="eyebrow">${escape(words(session.category))} · Analyzed session</p><h2>${escape(session.objective)}</h2><div class="detail-meta"><span>${escape(date(session.started))}</span><span>${escape(session.turns ?? 'Unknown')} recorded turns</span>${(session.configurations || []).map(config => `<span>${escape(config.model)} · ${escape(config.reasoning)}</span>`).join('')}${session.multipleObjectives ? '<span>Multiple objectives</span>' : ''}</div></div><div class="detail-body"><h3>What this session was about</h3><p>${escape(session.explanation || session.taskType || session.objective)}</p>${reviewBox}<h3>Conversation assessment</h3><div class="assessment-grid">${assessments}</div><p class="detail-label-note">These labels describe what the recorded conversation establishes. Your saved review is shown above; an unknown label means the conversation alone does not establish that outcome.</p><h3>How the conversation progressed</h3>${events || '<p>No follow-up reaction events were identified in the retained conversation.</p>'}<details class="evidence-toggle"><summary>View all ${(session.evidence || []).length} verified evidence quotes</summary>${(session.evidence || []).map(quote).join('')}</details><div class="session-id">Session ${escape(session.id)} · Summary revision ${escape(session.revision)}</div></div>`;
+    $('analysis-session-detail').innerHTML = `<div class="detail-top"><p class="eyebrow">${escape(words(session.category))} · Analyzed session</p><h2>${escape(session.objective)}</h2><div class="detail-meta"><span>${escape(date(session.started))}</span><span>${escape(session.turns ?? 'Unknown')} recorded turns</span>${(session.configurations || []).map(config => `<span>${escape(config.model)} · ${escape(config.reasoning)}</span>`).join('')}${session.multipleObjectives ? '<span>Multiple objectives</span>' : ''}</div></div><div class="detail-body"><h3>What this session was about</h3><p>${escape(session.explanation || session.taskType || session.objective)}</p>${reviewBox}<h3>Automatic classification</h3><div class="assessment-grid">${classifications}</div><p class="detail-label-note">Task type and complexity are automatic classifications from the saved analysis and have not been human reviewed.</p><h3>How the conversation progressed</h3>${events || '<p>No follow-up reaction events were identified in the retained conversation.</p>'}<details class="evidence-toggle"><summary>View all ${(session.evidence || []).length} verified evidence quotes</summary>${(session.evidence || []).map(quote).join('')}</details><div class="session-id">Session ${escape(session.id)} · Summary revision ${escape(session.revision)}</div></div>`;
   }
   function renderResult(result) {
     const search = $('analysis-search')?.value || '', category = $('analysis-category')?.value || '', review = $('analysis-review-filter')?.value || '';
@@ -137,6 +135,10 @@
     $('analysis-session-list').addEventListener('click',event => {const row = event.target.closest('[data-analysis-session]'); if (!row) return; selected = row.dataset.analysisSession; renderList();});
     content.querySelector('[data-refresh-analysis]').onclick = () => loadLatest();
     content.querySelector('[data-open-configuration]').onclick = () => openConfiguration(true);
+    if (window.FBN_SNAPSHOT) {
+      content.querySelector('[data-open-configuration]').hidden = true;
+      content.querySelector('[data-refresh-analysis]').hidden = true;
+    }
     initialConfiguration(true);
     renderList();
   }
@@ -145,6 +147,7 @@
     state.innerHTML = `<h2>${escape(title)}</h2><p>${escape(message)}</p><div class="result-actions"><button type="button" id="open-analysis-configuration">Configure analysis</button><button type="button" id="retry-analysis">Refresh results</button></div>`;
     $('retry-analysis').onclick = () => loadLatest();
     $('open-analysis-configuration').onclick = () => openConfiguration(true);
+    if (window.FBN_SNAPSHOT) $('open-analysis-configuration').hidden = true;
     initialConfiguration(false);
   }
   async function loadLatest() {
@@ -164,7 +167,7 @@
         const title = result.status === 'running' ? 'Session analytics is running' : result.status === 'interrupted' ? 'The previous analysis was interrupted' : 'No saved analytics results yet';
         showState(title, result.message || 'Make sessions available on the task-summary page, then run task analytics.');
       } else renderResult(result);
-      if (result.status === 'running') latestTimer = setTimeout(loadLatest, 3000);
+      if (!window.FBN_SNAPSHOT && result.status === 'running') latestTimer = setTimeout(loadLatest, 3000);
     } catch (error) {
       showState('Saved session analytics is unavailable', error.message || 'Could not load the saved analysis.');
     } finally {
@@ -177,7 +180,7 @@
     if (event.detail?.operation === 'run') loadLatest();
   });
   window.addEventListener('fbn:analytics-operation-complete', event => {
-    if (['run','report'].includes(event.detail?.operation)) loadLatest();
+    if (['run','report','clear'].includes(event.detail?.operation)) loadLatest();
   });
   loadLatest();
 })();

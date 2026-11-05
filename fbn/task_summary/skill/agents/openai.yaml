@@ -1,5 +1,0 @@
-interface:
-  display_name: "FBN Task Summary"
-  short_description: "Capture one task's setup, usage and optional feedback"
-policy:
-  allow_implicit_invocation: false

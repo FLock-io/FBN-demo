@@ -5,8 +5,8 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync('web/task-analytics/task-analytics.js', 'utf8');
 
-function harness(configs, {panel = null} = {}) {
-  const ids = ['analytics-error', 'analytics-notice', 'analytics-form', 'refresh-library', 'prepare', 'run', 'validate', 'report', 'model', 'reasoning', 'provider', 'tool-excerpts', 'library-status', 'status-heading', 'status-badge', 'status-message', 'status-progress', 'status-details', 'report-links', 'status-output'];
+function harness(configs, {panel = null, confirm = true} = {}) {
+  const ids = ['analytics-error', 'analytics-notice', 'analytics-form', 'refresh-library', 'run', 'clear-analytics', 'model', 'reasoning', 'provider', 'tool-excerpts', 'library-status', 'status-heading', 'status-badge', 'status-message', 'status-progress', 'status-details', 'report-links', 'status-output'];
   const elements = new Map(ids.map(id => [id, {
     id, value: '', textContent: '', hidden: false, disabled: false, className: '', dataset: {},
     listeners: {},
@@ -32,7 +32,7 @@ function harness(configs, {panel = null} = {}) {
   const context = {
     document: {getElementById: id => elements.get(id), createElement: () => ({textContent: '', append() {}})},
     location: {hostname: '127.0.0.1'},
-    window: {dispatchEvent(event) { events.push(event); }},
+    window: {confirm() { return confirm; }, dispatchEvent(event) { events.push(event); }},
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
     fetch: async (path, options) => {
       calls += 1;
@@ -93,19 +93,24 @@ test('a legacy config without library metadata cannot trigger an analytics run',
 });
 
 
-test('report completion refreshes the combined results through one completion event and preserves chosen settings', async () => {
-  const page = harness([config(), config('changed-server-default'), {job_id:'report-1',status:'completed',output:{sessions:2}}]);
+test('clearing analytics confirms deletion and refreshes results while preserving settings', async () => {
+  const page = harness([config(), {status:'completed'}, config('changed-default')]);
   await flush();
-  page.elements.get('model').value = 'gpt-6-luna';
-  page.elements.get('reasoning').value = 'medium';
-  await page.elements.get('report').onclick();
-  assert.equal(page.elements.get('model').value, 'gpt-6-luna');
-  assert.equal(page.elements.get('reasoning').value, 'medium');
+  page.elements.get('model').value = 'chosen-model';
+  await page.elements.get('clear-analytics').onclick();
+  assert.equal(page.elements.get('model').value, 'chosen-model');
   const complete = page.events.filter(event => event.type === 'fbn:analytics-operation-complete');
   assert.equal(complete.length, 1);
-  assert.equal(complete[0].detail.operation, 'report');
-  assert.equal(complete[0].detail.status, 'completed');
-  assert.match(page.elements.get('analytics-notice').textContent, /results are shown below/);
+  assert.equal(complete[0].detail.operation, 'clear');
+  assert.match(page.elements.get('analytics-notice').textContent, /data cleared/);
+});
+
+test('cancelling cleanup makes no deletion request', async () => {
+  const page = harness([config()], {confirm:false});
+  await flush();
+  await page.elements.get('clear-analytics').onclick();
+  assert.equal(page.calls, 1);
+  assert.equal(page.events.length, 0);
 });
 
 test('a polled run notifies the combined page after it reaches a terminal state', async () => {
@@ -125,7 +130,7 @@ test('collapsed configuration makes no startup request and loads only on its fir
   const page = harness([config()], {panel:{open:false}});
   await flush();
   assert.equal(page.calls, 0);
-  for (const id of ['prepare','run','validate','report']) assert.equal(page.elements.get(id).disabled, true);
+  for (const id of ['run','clear-analytics']) assert.equal(page.elements.get(id).disabled, true);
   assert.equal(page.elements.get('refresh-library').disabled, false);
   const panel = page.elements.get('analytics-configuration');
   panel.open = true;
@@ -150,7 +155,7 @@ test('an initially open configuration starts loading immediately and deduplicate
   panel.open = false; panel.dispatch('toggle');
   panel.open = true; panel.dispatch('toggle');
   assert.equal(page.calls, 1);
-  for (const id of ['refresh-library','prepare','run','validate','report']) assert.equal(page.elements.get(id).disabled, true);
+  for (const id of ['refresh-library','run','clear-analytics']) assert.equal(page.elements.get(id).disabled, true);
   page.elements.get('model').value = 'chosen-model';
   page.elements.get('model').dispatch('input');
   page.elements.get('reasoning').value = 'low';
@@ -170,7 +175,7 @@ test('programmatically opening configuration after missing results initializes t
   await flush();
   assert.equal(page.calls, 1);
   assert.equal(page.elements.get('library-status').dataset.count, '2');
-  assert.equal(page.elements.get('prepare').disabled, false);
+  assert.equal(page.elements.get('run').disabled, false);
 });
 
 test('failed initial loading leaves a usable retry and keeps operation buttons disabled', async () => {
@@ -178,7 +183,7 @@ test('failed initial loading leaves a usable retry and keeps operation buttons d
   await flush();
   assert.match(page.elements.get('status-message').textContent, /temporary service error/);
   assert.match(page.elements.get('analytics-notice').textContent, /Refresh available sessions/);
-  for (const id of ['prepare','run','validate','report']) assert.equal(page.elements.get(id).disabled, true);
+  for (const id of ['run','clear-analytics']) assert.equal(page.elements.get(id).disabled, true);
   assert.equal(page.elements.get('refresh-library').disabled, false);
   await page.elements.get('refresh-library').onclick();
   assert.equal(page.calls, 2);

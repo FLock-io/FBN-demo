@@ -10,14 +10,14 @@ import shutil
 import sys
 import unittest
 
-from fbn.task_analytics.contracts import ContractError, unknown_claim, validate
-from fbn.task_analytics.judge import CodexJudge, ModelError, codex_executable
-from fbn.task_analytics.normalize import normalize
-from fbn.task_analytics.openai_judge import OpenAIResponsesJudge
-from fbn.task_analytics.pipeline import prepare_preview, run_batch, validate_saved
-from fbn.task_analytics.reduce import reduce_assessment, validate_extraction
-from fbn.task_analytics.report import build_indicators
-from fbn.task_analytics.storage import file_digest
+from fbn.session_analysis.analysis.contracts import ContractError, unknown_claim, validate
+from fbn.session_analysis.transports.codex import CodexJudge, ModelError, codex_executable
+from fbn.session_analysis.analysis.normalize import normalize
+from fbn.session_analysis.transports.openai import OpenAIResponsesJudge
+from fbn.session_analysis.analysis.pipeline import prepare_preview, run_batch, validate_saved
+from fbn.session_analysis.analysis.reduce import reduce_assessment, validate_extraction
+from fbn.session_analysis.analysis.report import build_indicators
+from fbn.session_analysis.analysis.storage import file_digest
 
 
 def fixture(identity="fictional-report"):
@@ -319,18 +319,20 @@ class AnalyticsTests(unittest.TestCase):
         self.assertNotIn("<script>", text)
         self.assertIn("&lt;script&gt;", text)
     def test_no_summary_or_demo_imports(self):
-        package = Path(__file__).resolve().parents[2] / "fbn/task_analytics"
-        for path in (package / name for name in ("pipeline.py", "normalize.py", "reduce.py", "report.py", "contracts.py")):
+        package = Path(__file__).resolve().parents[2] / "fbn/session_analysis/analysis"
+        paths = sorted(package.rglob("*.py"))
+        self.assertTrue(paths)
+        for path in paths:
             for node in ast.walk(ast.parse(path.read_text())):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) and node.level == 0 else []
-                self.assertFalse(any(n.startswith(("fbn.task_summary", "fbn.dashboard", "fbn.app", "collector", "web")) for n in names), path.name)
+                self.assertFalse(any(n.startswith(("fbn.session_analysis.summary", "fbn.session_analysis.capture", "fbn.dashboard", "fbn.app", "collector", "web")) for n in names), path.name)
     def test_model_transport_is_tool_disabled_and_caches_structured_response(self):
         answer = evidence_draft(self.data)
         events = [{"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(answer)}},
                   {"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 20}}]
         process = SimpleNamespace(returncode=0, stdout="\n".join(json.dumps(e) for e in events), stderr="")
-        from fbn.task_analytics.contracts import EVIDENCE_SCHEMA
-        with patch("fbn.task_analytics.judge.subprocess.run", return_value=process) as run:
+        from fbn.session_analysis.analysis.contracts import EVIDENCE_SCHEMA
+        with patch("fbn.session_analysis.transports.codex.subprocess.run", return_value=process) as run:
             judge = CodexJudge("fictional-model", reasoning="high")
             result, call = judge.call("evidence", {}, EVIDENCE_SCHEMA, self.root / "call")
             result, cached = judge.call("evidence", {}, EVIDENCE_SCHEMA, self.root / "call")
@@ -342,7 +344,7 @@ class AnalyticsTests(unittest.TestCase):
             self.assertIn('model_reasoning_effort="high"', args)
             self.assertEqual(len(list((self.root / "call").glob("call-*.json"))), 1)
     def test_codex_runtime_prefers_bundled_app_and_respects_overrides(self):
-        with patch.dict(os.environ, {}, clear=True), patch("fbn.task_analytics.judge.BUNDLED_CODEX", (self.root / "bundled-codex",)):
+        with patch.dict(os.environ, {}, clear=True), patch("fbn.session_analysis.transports.codex.BUNDLED_CODEX", (self.root / "bundled-codex",)):
             self.assertEqual(codex_executable(), "codex")
             binary = self.root / "bundled-codex"
             binary.write_text("#!/bin/sh\n")
@@ -364,14 +366,14 @@ class AnalyticsTests(unittest.TestCase):
                 return json.dumps(data).encode()
         return Response()
     def test_api_missing_key_makes_no_network_request(self):
-        with patch.dict(os.environ, {}, clear=True), patch("fbn.task_analytics.openai_judge.urlopen") as send:
+        with patch.dict(os.environ, {}, clear=True), patch("fbn.session_analysis.transports.openai.urlopen") as send:
             with self.assertRaisesRegex(ValueError, "no API request was sent"):
                 OpenAIResponsesJudge("gpt-6.1-sol", "high")
             send.assert_not_called()
     def test_api_sets_exact_model_high_and_strict_schema_without_persisting_key(self):
-        from fbn.task_analytics.contracts import EVIDENCE_SCHEMA
+        from fbn.session_analysis.analysis.contracts import EVIDENCE_SCHEMA
         secret = "unit-test-credential-not-a-real-key"
-        with patch.dict(os.environ, {"ANALYTICS_TEST_KEY": secret}), patch("fbn.task_analytics.openai_judge.urlopen", return_value=self.api_response()) as send:
+        with patch.dict(os.environ, {"ANALYTICS_TEST_KEY": secret}), patch("fbn.session_analysis.transports.openai.urlopen", return_value=self.api_response()) as send:
             judge = OpenAIResponsesJudge("gpt-6.1-sol", "high", api_key_env="ANALYTICS_TEST_KEY")
             judge.call("evidence", {}, EVIDENCE_SCHEMA, self.root / "api")
             result, cached = judge.call("evidence", {}, EVIDENCE_SCHEMA, self.root / "api")
@@ -386,24 +388,24 @@ class AnalyticsTests(unittest.TestCase):
             for path in (self.root / "api").glob("*.json"):
                 self.assertNotIn(secret, path.read_text())
     def test_api_rejects_a_substitute_model(self):
-        from fbn.task_analytics.contracts import EVIDENCE_SCHEMA
-        with patch.dict(os.environ, {"ANALYTICS_TEST_KEY": "fictional"}), patch("fbn.task_analytics.openai_judge.urlopen", return_value=self.api_response(model="gpt-5.6-sol")):
+        from fbn.session_analysis.analysis.contracts import EVIDENCE_SCHEMA
+        with patch.dict(os.environ, {"ANALYTICS_TEST_KEY": "fictional"}), patch("fbn.session_analysis.transports.openai.urlopen", return_value=self.api_response(model="gpt-5.6-sol")):
             judge = OpenAIResponsesJudge("gpt-6.1-sol", "high", api_key_env="ANALYTICS_TEST_KEY")
             with self.assertRaisesRegex(ModelError, "differs from the requested model"):
                 judge.call("evidence", {}, EVIDENCE_SCHEMA, self.root / "api")
             self.assertFalse((self.root / "api/result.json").exists())
     def test_api_rejects_incomplete_responses(self):
-        from fbn.task_analytics.contracts import EVIDENCE_SCHEMA
-        with patch.dict(os.environ, {"ANALYTICS_TEST_KEY": "fictional"}), patch("fbn.task_analytics.openai_judge.urlopen", return_value=self.api_response(status="incomplete")):
+        from fbn.session_analysis.analysis.contracts import EVIDENCE_SCHEMA
+        with patch.dict(os.environ, {"ANALYTICS_TEST_KEY": "fictional"}), patch("fbn.session_analysis.transports.openai.urlopen", return_value=self.api_response(status="incomplete")):
             judge = OpenAIResponsesJudge("gpt-6.1-sol", "high", api_key_env="ANALYTICS_TEST_KEY")
             with self.assertRaisesRegex(ModelError, "not completed"):
                 judge.call("evidence", {}, EVIDENCE_SCHEMA, self.root / "api")
     def test_api_http_error_does_not_copy_credential_details(self):
-        from fbn.task_analytics.contracts import EVIDENCE_SCHEMA
+        from fbn.session_analysis.analysis.contracts import EVIDENCE_SCHEMA
         from urllib.error import HTTPError
         secret = "unit-test-credential"
         error = HTTPError("https://api.openai.com/v1/responses", 401, secret, {}, None)
-        with patch.dict(os.environ, {"ANALYTICS_TEST_KEY": secret}), patch("fbn.task_analytics.openai_judge.urlopen", side_effect=error):
+        with patch.dict(os.environ, {"ANALYTICS_TEST_KEY": secret}), patch("fbn.session_analysis.transports.openai.urlopen", side_effect=error):
             judge = OpenAIResponsesJudge("gpt-6.1-sol", "high", api_key_env="ANALYTICS_TEST_KEY")
             with self.assertRaisesRegex(ModelError, "HTTP 401"):
                 judge.call("evidence", {}, EVIDENCE_SCHEMA, self.root / "api")

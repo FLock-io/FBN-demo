@@ -1,4 +1,4 @@
-from fbn.task_analytics.state import AnalyticsState
+from fbn.session_analysis.run_state import AnalyticsState
 import json
 import hashlib
 import tempfile
@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from fbn.task_summary.library import SessionLibrary
+from fbn.session_analysis.library import SessionLibrary
 
 
 def summary(schema="fbn-session-summary-1", summary_id="one"):
@@ -191,7 +191,7 @@ class SessionLibraryTests(unittest.TestCase):
         self.assertFalse((snapshot / added["id"]).exists())
 
     def test_availability_persists_exact_content_and_feeds_analytics_snapshot(self):
-        from fbn.task_analytics.service import SessionAnalyticsService
+        from fbn.session_analysis.service import SessionAnalyticsService
         content = summary()
         file = {"name": "selected.json", "content": content,
                 "source_sha256": hashlib.sha256(content.encode()).hexdigest()}

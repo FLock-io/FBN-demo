@@ -12,11 +12,11 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-BUNDLE = Path(__file__).resolve().parents[2]/"fbn/task_summary/skill"
-from fbn.task_summary import batch as batch_summary
-from fbn.task_summary.batch import BatchSummaryService, process_batch, session_share_projection
-from fbn.task_summary.task import canonical, share_projection
-from fbn.task_summary.cli import SummaryService
+BUNDLE = Path(__file__).resolve().parents[2]/"fbn/session_analysis/skill"
+from fbn.session_analysis.summary import batch as batch_summary
+from fbn.session_analysis.summary.batch import BatchSummaryService, process_batch, session_share_projection
+from fbn.session_analysis.summary.task import canonical, share_projection
+from fbn.session_analysis.summary.cli import SummaryService
 
 
 def row(kind, payload, minute=0):
@@ -467,7 +467,7 @@ class BatchTests(unittest.TestCase):
         self.source()
         self.source("nested/b.jsonl", "example-b", turn("work", "Plan a trip", "example-b"))
         (self.sessions/"bad.jsonl").write_text("malformed\n")
-        helper = extracted/"fbn-task-summary/scripts/fbn_batch_summary.py"
+        helper = extracted/"fbn-session-analysis/scripts/fbn_batch_summary.py"
         env = dict(os.environ, PYTHONPATH="", PYTHONDONTWRITEBYTECODE="1", CODEX_THREAD_ID="unused-active-chat")
         result = subprocess.run([sys.executable, str(helper), "--sessions-dir", str(self.sessions), "--output-dir", str(self.out)],
                                 cwd=self.root, env=env, text=True, capture_output=True, input="")

@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 
 from fbn.dashboard.captured_tasks import Engine
 from fbn.app.server import make_server
-from fbn.task_analytics.service import SessionAnalyticsService
+from fbn.session_analysis.service import SessionAnalyticsService
 
 
 class SessionAnalyticsHTTPTests(unittest.TestCase):
@@ -40,6 +40,13 @@ class SessionAnalyticsHTTPTests(unittest.TestCase):
                           headers={"Content-Type": "application/json"} if data else {})
         with urlopen(request) as response:
             return response.status, json.loads(response.read())
+
+    def test_clear_endpoint_resets_saved_analytics(self):
+        code, result = self.request("/api/task-analytics/clear", {}, method="POST")
+        self.assertEqual(code, 200)
+        self.assertEqual(result["status"], "completed")
+        _, latest = self.request("/api/task-analytics/latest")
+        self.assertFalse(latest["available"])
 
     def test_task_analytics_config_prepare_and_status(self):
         code, config = self.request("/api/task-analytics/config")

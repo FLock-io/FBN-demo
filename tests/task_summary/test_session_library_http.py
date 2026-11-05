@@ -8,8 +8,8 @@ from urllib.request import Request, urlopen
 
 from fbn.dashboard.captured_tasks import Engine
 from fbn.app.server import make_server
-from fbn.task_analytics.service import SessionAnalyticsService
-from fbn.task_summary.library import SessionLibrary
+from fbn.session_analysis.service import SessionAnalyticsService
+from fbn.session_analysis.library import SessionLibrary
 
 
 class SessionLibraryHTTPTests(unittest.TestCase):

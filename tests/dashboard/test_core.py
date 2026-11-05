@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fbn.dashboard.captured_tasks import Engine, metrics, redacted_export, window
 from fbn.dashboard.projection import dashboard_data
-from fbn.task_summary.capture.sources import fresh_state, parse_record, read_increment, sanitize_bar
+from fbn.session_analysis.capture.sources import fresh_state, parse_record, read_increment, sanitize_bar
 
 
 def usage(n):

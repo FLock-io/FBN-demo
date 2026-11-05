@@ -67,9 +67,10 @@ def main():
                     "README.md", "AGENTS.md", "docs/architecture.md", "docs/usage.md", "docs/development.md"]
     names.update(subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z", "--"] + source_paths,
                                         cwd=args.root).decode().split("\0"))
-    bundle = args.root / "output/build/fbn-task-summary.zip"
-    if bundle.is_file():
-        names.add(bundle.relative_to(args.root).as_posix())
+    for filename in ("fbn-session-analysis.zip", "fbn-task-summary.zip"):
+        bundle = args.root / "output/build" / filename
+        if bundle.is_file():
+            names.add(bundle.relative_to(args.root).as_posix())
     issues, checked = [], 0
     for name in sorted(filter(None, names)):
         path = args.root / name

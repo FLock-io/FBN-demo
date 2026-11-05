@@ -1,0 +1,253 @@
+"""Freeze explicitly selected Codex work entirely in process memory."""
+from copy import deepcopy
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
+from typing import Optional
+import json
+import re
+import uuid
+
+from fbn.session_analysis.summary.batch import session_summary
+from fbn.session_analysis.capture.conversation import ConversationCapture, control_reply
+from fbn.session_analysis.capture.sources import fresh_state, opaque, parse_record, stamp
+from fbn.session_analysis.summary.task import automatic_controls, time_iso
+from fbn.session_analysis.analysis.normalize import SECRET, VERSION
+from fbn.session_analysis.analysis.storage import fingerprint
+
+CAPTURE_VERSION = "session-memory-capture-1"
+MAX_BYTES = 64 * 1024 * 1024
+
+
+class InputError(ValueError):
+    """A public code, never source content or a path."""
+    def __init__(self, code, status="deferred"):
+        super().__init__(code)
+        self.code, self.status = code, status
+
+
+@dataclass(frozen=True)
+class SessionInput:
+    session_file: Optional[Path] = None
+    mode: str = "batch"
+    cutoff_at: Optional[str] = None
+    summary: Optional[dict] = None
+    review: Optional[dict] = None
+    resume_archive: Optional[Path] = None
+
+
+def stable_read(path):
+    """Reject rewrites/appends during the bounded read; never create a copy on disk."""
+    path = Path(path).expanduser().resolve()
+    with path.open("rb") as stream:
+        before = stream.fileno()
+        import os
+        original = os.fstat(before)
+        if original.st_size > MAX_BYTES:
+            raise InputError("source_too_large")
+        raw = stream.read(MAX_BYTES + 1)
+        after = os.fstat(before)
+    current = path.stat()
+    fields = lambda stat: (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    if fields(original) != fields(after) or fields(after) != fields(current) or len(raw) != original.st_size:
+        raise InputError("source_changed_during_read")
+    return raw
+
+
+def _invocation(text):
+    return bool(re.match(r"^\$fbn-session-analysis\b|^(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:use|invoke|run|call)\b[^\n!?]{0,800}(?:fbn.session.analysis|fbn_session_analysis\.py)", text.strip(), re.I))
+
+
+def _snapshot(raw, path, cutoff):
+    lines = raw.splitlines(keepends=True)
+    if not lines or not lines[0].endswith(b"\n"):
+        raise InputError("incomplete_source_line")
+    try:
+        header = json.loads(lines[0])
+        identity = header["payload"].get("id") or header["payload"].get("session_id")
+        if header.get("type") != "session_meta" or not isinstance(identity, str) or not identity:
+            raise ValueError()
+    except (ValueError, KeyError, TypeError, UnicodeError):
+        raise InputError("invalid_source_header", "failed") from None
+    salt = CAPTURE_VERSION
+    state, capture, raw_turns, offsets = fresh_state(path, salt), ConversationCapture(), {}, {}
+    offset, pending = 0, False
+    for line in lines:
+        start, offset = offset, offset + len(line)
+        if not line.endswith(b"\n"):
+            pending = True
+            break
+        try:
+            record = json.loads(line)
+        except (ValueError, UnicodeError):
+            raise InputError("malformed_source_records", "failed") from None
+        if not isinstance(record, dict) or not isinstance(record.get("payload"), dict):
+            raise InputError("malformed_source_records", "failed")
+        p = record["payload"]
+        if record.get("type") == "session_meta" and (p.get("id") or p.get("session_id")) != identity:
+            raise InputError("ambiguous_source_identity", "failed")
+        if cutoff is not None and record.get("type") != "session_meta":
+            timestamp = stamp(record.get("timestamp"))
+            if timestamp is None:
+                raise InputError("cutoff_time_unavailable")
+            if timestamp >= cutoff:
+                continue
+        raw_turn = p.get("turn_id")
+        owner = p.get("thread_id") or p.get("session_id")
+        if raw_turn and (record.get("type") != "token_usage_record" or not owner or owner == identity):
+            key = opaque(salt, opaque(salt, "session", identity), "turn", raw_turn)
+            raw_turns[key] = raw_turn
+            offsets.setdefault(key, start)
+        parse_record(state, record, start, salt)
+        capture.add(record, start)
+    capture.finish()
+    controlling = False
+    for message in capture.messages:
+        if message["role"] != "user" or message["origin"] in {"injected_context", "unknown"}:
+            continue
+        if _invocation(message["text"]):
+            controlling = True
+            capture.control_turns.add(message["turn_id"])
+        elif controlling and control_reply(message["text"], message["origin"]):
+            capture.control_turns.add(message["turn_id"])
+        else:
+            controlling = False
+    ordered = sorted(state["turns"], key=lambda key: (stamp(state["turns"][key].get("started_at")) or 0, offsets.get(key, 0)))
+    return {"state": state, "ordered": ordered, "raw_turns": raw_turns, "identity": identity,
+            "path": path, "offset": len(raw), "pending_line": pending, "captured_at": time_iso(), "conversation": capture}
+
+
+def normalize_memory(data, physical_fingerprint, source_path="memory", max_chars=120000):
+    """The existing reducer packet contract, without the legacy file-writing path."""
+    if not isinstance(data, dict) or data.get("schema") != "fbn-session-summary-1" or data.get("scope", {}).get("type") != "session":
+        raise InputError("session_scope_required", "failed")
+    if not isinstance(data.get("summary_id"), str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", data["summary_id"]):
+        raise InputError("invalid_summary_identity", "failed")
+    if type(data.get("revision")) is not int or data["revision"] < 0:
+        raise InputError("invalid_summary_revision", "failed")
+    if data.get("capture", {}).get("state") != "final" or data["capture"].get("source_pending_line"):
+        raise InputError("incomplete_source")
+    interval = data.get("session", {})
+    if interval.get("interval_complete") is False or interval.get("final_status") in {"active", "unknown"}:
+        raise InputError("unfinished_work")
+    conversation = data.get("conversation", {})
+    if conversation.get("mode") != "detailed" or not isinstance(conversation.get("messages"), list):
+        raise InputError("detailed_messages_required", "failed")
+    sources, messages, excluded, stable_keys = {}, [], 0, set()
+    for index, message in enumerate(conversation["messages"]):
+        if not isinstance(message, dict):
+            raise InputError("invalid_message", "failed")
+        if message.get("origin") in {"injected_context", "unknown"}:
+            excluded += 1
+            continue
+        ref, key, text = message.get("ref"), message.get("message_key"), message.get("text")
+        if message.get("role") not in {"user", "assistant"} or not isinstance(text, str) or not isinstance(ref, str) or not ref or ref in sources or not isinstance(key, str) or not key or key in stable_keys:
+            raise InputError("invalid_message", "failed")
+        if SECRET.search(text):
+            raise InputError("credential_shaped_content", "failed")
+        stable_keys.add(key)
+        sources[ref] = {"text": text, "base_offset": 0, "field_pointer": "/conversation/messages/%s/text" % index,
+                        "message_key": key, "message_ref": ref, "role": message["role"], "timestamp": message.get("timestamp"),
+                        "turn": message.get("turn"), "source_kind": "message"}
+        messages.append({"ref": ref, "role": message["role"], "kind": message.get("kind"), "text": text,
+                         "attachment_count": len(message.get("attachments", []))})
+    if not any(message["role"] == "user" and message["text"].strip() for message in messages):
+        raise InputError("no_eligible_work")
+    if sum(len(message["text"]) for message in messages) > max_chars:
+        raise InputError("evidence_too_large")
+    total_events = len(conversation.get("tool_events", []))
+    packet = {"scope": "retained_session_snapshot", "messages": messages, "tool_excerpts": [],
+              "source_coverage": conversation.get("coverage", {}).get("status", "unknown"),
+              "attachment_content_available": False,
+              "tool_coverage": {"total_events": total_events, "selected_events": 0, "omitted_events": total_events}}
+    return {"source_path": source_path, "file_sha256": physical_fingerprint, "summary": data,
+            "sources": sources, "packet": packet, "packet_sha256": fingerprint(packet), "excluded_messages": excluded,
+            "normalization_version": VERSION,
+            "data_origin": "fictional" if data.get("capture", {}).get("source") == "fictional_fixture" else "captured"}
+
+
+def eligible_fingerprint(summary):
+    """Physical bookkeeping and capture dates cannot invalidate unchanged work."""
+    usage = deepcopy(summary.get("usage", {}))
+    usage.pop("session_issues", None)
+    conversation = deepcopy(summary.get("conversation", {}))
+    for row in conversation.get("messages", []) + conversation.get("tool_events", []):
+        row.pop("source_records", None)
+    conversation.pop("coverage", None)
+    return fingerprint({"rule": CAPTURE_VERSION, "identity": summary.get("summary_id"),
+                        "conversation": conversation, "session": summary.get("session"),
+                        "configuration": summary.get("configuration"), "usage": usage})
+
+
+def capture_session(source, max_chars=120000):
+    if not isinstance(source, SessionInput) or source.mode not in {"batch", "in-session"}:
+        raise InputError("invalid_invocation_mode", "failed")
+    cutoff = stamp(source.cutoff_at) if source.cutoff_at is not None else None
+    if source.mode == "in-session" and cutoff is None:
+        raise InputError("explicit_cutoff_required", "failed")
+    if source.cutoff_at is not None and cutoff is None:
+        raise InputError("invalid_cutoff", "failed")
+    from_rollout = False
+    if source.summary is not None:
+        if source.session_file is not None:
+            raise InputError("ambiguous_source", "failed")
+        data = deepcopy(source.summary)
+        physical = fingerprint(data)
+        path = "memory"
+        if cutoff is not None:
+            end = stamp(data.get("session", {}).get("ended_at"))
+            if end is None or end >= cutoff or any(stamp(row.get("timestamp")) is None or stamp(row["timestamp"]) >= cutoff
+                                                    for row in data.get("conversation", {}).get("messages", [])):
+                raise InputError("cutoff_requires_source_rollout")
+    else:
+        if source.session_file is None:
+            raise InputError("explicit_source_required", "failed")
+        path = str(Path(source.session_file).expanduser().resolve())
+        raw = stable_read(path)
+        physical = sha256(raw).hexdigest()
+        try:
+            data = json.loads(raw)
+        except (ValueError, UnicodeError):
+            data = None
+        if not isinstance(data, dict) or data.get("schema") != "fbn-session-summary-1":
+            from_rollout = True
+            snapshot = _snapshot(raw, path, cutoff)
+            controls = automatic_controls(snapshot)
+            selected = [key for key in snapshot["ordered"] if snapshot["raw_turns"].get(key) not in controls]
+            if snapshot["pending_line"]:
+                raise InputError("incomplete_source_line")
+            if not selected:
+                raise InputError("no_eligible_work")
+            turns = snapshot["state"]["turns"]
+            starts = {raw_turn for _, raw_turn in snapshot["conversation"].starts}
+            if any(turns[key]["status"] not in {"completed", "interrupted"} or stamp(turns[key].get("started_at")) is None
+                   or stamp(turns[key].get("ended_at")) is None or snapshot["raw_turns"].get(key) not in starts for key in selected):
+                raise InputError("unfinished_work")
+            identity = str(uuid.uuid5(uuid.NAMESPACE_URL, "fbn-session-summary:" + snapshot["identity"]))
+            data = session_summary(snapshot, selected, identity, physical)
+            data["revision"] = 1
+            data["capture"]["cutoff_at"] = source.cutoff_at
+        elif cutoff is not None:
+            end = stamp(data.get("session", {}).get("ended_at"))
+            if end is None or end >= cutoff or any(stamp(row.get("timestamp")) is None or stamp(row["timestamp"]) >= cutoff
+                                                    for row in data.get("conversation", {}).get("messages", [])):
+                raise InputError("cutoff_requires_source_rollout")
+    normalized = normalize_memory(data, physical, path, max_chars)
+    normalized["eligible_fingerprint"] = eligible_fingerprint(data)
+    normalized["source_kind"] = "rollout" if from_rollout else "summary"
+    return normalized
+
+
+def matched_review(source, normalized):
+    review = source.review
+    if not isinstance(review, dict) or review.get("source") != "user_review":
+        return None
+    summary = normalized["summary"]
+    if (review.get("summary_id") != summary["summary_id"] or review.get("revision") != summary["revision"]
+            or review.get("source_sha256") != normalized["file_sha256"]):
+        return None
+    from fbn.session_analysis.submission import validate_feedback
+    try:
+        return validate_feedback({key: review.get(key) for key in ("will_use", "happy_with_work", "worked_score")})
+    except ValueError:
+        return None

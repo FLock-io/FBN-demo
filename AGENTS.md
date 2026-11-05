@@ -15,20 +15,20 @@
 
 ## Scope and source of truth
 
-Maintain one application with three components: task summary → task analytics → dashboard. Read `README.md`, `docs/architecture.md` and the relevant usage/development guide. Current source and focused checks establish behaviour; historical plans and checkpoints do not.
+Maintain one application with a canonical session-analysis workflow and three existing browser views: task summary → task analytics → dashboard. Read `README.md`, `docs/architecture.md` and the relevant usage/development guide. Current source and focused checks establish behaviour; historical plans and checkpoints do not.
 
 The browser retains 00 Overall workflow as shared help, followed by 01 task summary, 02 task analytics and 03 FBN dashboard. Preserve current functionality and local data. Do not restore obsolete wrapper folders, duplicate executable source or superseded concept screens. Earlier versions are available in Git; selected explanations live under `docs/history/`.
 
 ## Ownership
 
-- `fbn/task_summary/`: source parsing, task/session records, recovery, review, library and analytics input selection. `skill/` contains maintained instructions, examples and launchers, without copied executable modules.
-- `fbn/task_analytics/`: evidence pipeline, model execution, run freshness state and saved-result loading. `service.py` owns jobs; `state.py` owns run metadata; `results.py` owns validated browser projections and their cache.
+- `fbn/session_analysis/`: canonical combined workflow, configuration, restricted submission contract and explicit output policy. `capture/` owns source parsing; `summary/` owns legacy record/checkpoint operations; `analysis/` owns normalisation, contracts, evidence validation and reduction; `transports/` owns model execution. `library.py`, `review.py`, `service.py`, `run_state.py` and `results.py` own their existing duties and storage paths. `skill/` contains the single canonical skill, launchers, public configuration and references.
+- The obsolete `fbn/task_summary/` and `fbn/task_analytics/` forwarding packages have been removed. Import maintained modules directly from `fbn/session_analysis/`; keep the public `python3 -m fbn` maintenance commands routed there. Do not restore forwarding directories, duplicate implementations or a second canonical skill.
 - `fbn/dashboard/`: read-only dashboard projection and the separate captured-task input, including its existing database and feedback operations.
 - `fbn/app/`: local server and allowlisted browser asset map. `fbn/shared/`: small helpers required by more than one component.
 - `web/`: matching task-summary, task-analytics and dashboard folders; `shared/` owns navigation, workflow help, redirects and the fictional hosted adapter.
 - `tests/`: matching component groups and integration checks. `scripts/`: builds and verification.
 
-Keep parsing and analysis usable without starting the server. The analytics pipeline exchanges saved records with summary generation; it must not depend on summary-generation or dashboard internals. Application services may coordinate the components. Avoid general-purpose frameworks or abstractions without a current need.
+Keep parsing and analysis usable without starting the server. The combined workflow captures and validates in memory. Legacy analytics exchanges saved records with the private library. Keep dashboard dependencies out of capture and analysis. Application services coordinate both paths. Avoid general-purpose frameworks or abstractions without a current need.
 
 ## Data rules
 
@@ -37,9 +37,9 @@ Keep parsing and analysis usable without starting the server. The analytics pipe
 - Keep configuration separate from usage, human feedback separate from inference, and task-level outcomes separate from whole-session analysis. Completion does not establish acceptance; follow-ups do not automatically mean corrections.
 - Preserve unknown versus measured zero/false, partial coverage, stale results and sample sizes. Never silently replace missing personal data with fictional results.
 - Keep captured-task database totals separate from summary-derived analytics totals. Aggregate account cost is not an attributable task price.
-- Personal records, mappings, feedback and parser offsets belong in ignored private storage. Do not add private prompts, credentials, tool arguments, emails or account identifiers to tracked examples, documentation or bundles.
+- For the canonical workflow, detailed content, mappings and source identities stay in memory unless a private archive is explicitly requested. Restricted submission saving defaults on in a dated local folder, with an explicit optout; detailed archive saving remains a separate explicit choice. Legacy private records, feedback and parser offsets remain in their ignored storage paths. Do not add private prompts, credentials, tool arguments, emails or account identifiers to tracked examples, documentation or bundles.
 - Render imported strings as text. Do not put private content in browser addresses. Clear transient reader content on reset/navigation.
-- Preserve exact source hashes, identities and revisions when selecting inputs or matching reviews. Analytics uses frozen input copies; a changed selection or review must invalidate freshness.
+- Preserve exact source hashes, identities and revisions when selecting inputs or matching reviews. Legacy analytics uses frozen input copies. The canonical workflow freezes inputs in memory; archive reuse includes eligible work, profile, prompts, contracts and implementation. A review edit updates only feedback freshness.
 - Serve personal data only on `127.0.0.1`. Tests and previews use temporary workspaces, fictional inputs and disabled real collection.
 
 ## Checks and builds
@@ -54,8 +54,14 @@ The hosted build uses `scripts/build_hosted.py`, `web/shared/hosted.js` and `api
 
 Inspect repository status before editing and preserve unrelated changes. Work within the user's authorised scope through verification. Commit, push, deployment and external sharing need existing user authorisation; this restructure does not grant it.
 
-Use completion notifications or blocking waits for long work. Keep progress updates useful. Do not introduce mandatory review agents or repeated approval stages. Delegate only when the user or applicable instructions authorise it; assign disjoint ownership and preserve other work.
+Use completion notifications or blocking waits for long work. Keep progress updates useful. Do not introduce mandatory review agents or repeated approval stages. Delegate independent work with disjoint ownership and preserve other work.
 
 README is the system introduction; `docs/usage.md` owns operations, `docs/architecture.md` owns boundaries, and `docs/development.md` owns builds/checks/releases. Archive dated evidence rather than appending progress logs to active guides. Every created or materially edited behaviour-guiding file needs a near-top `## Glossary`.
 
 Report working behaviour, how to run it, checks performed and material limits. Do not describe the prototype as an installed native plugin, a community benchmark or proof of the actual served model.
+
+## Canonical session workflow
+
+Run `python3 -m fbn session-analysis`; restricted submission saving defaults on and detailed archive saving defaults off. The default destination is `data/local/task-summary-YYYY-MM-DD/<session-label>-<random-id>.json`, using the Asia/Shanghai date. `--no-save-submission` opts out; `--session-name` supplies a filename label, otherwise the source filename is used. Use the resolved dedicated Codex profile (`gpt-6-luna`, medium reasoning) for every model stage; never substitute. Apply no-save rules to application-managed content: keep requests, responses and detailed working records in memory and do not write raw diagnostics. Launch Codex without an added operating-system write-denial wrapper, retaining ephemeral sessions and disabled history. This rule does not guarantee the absence of Codex-managed runtime files. Do not claim live model support from configuration or mocked checks.
+
+Default previews, browser results and downloads use the validated restricted submission. Never emit narratives, quotes, source identities, exact timestamps or raw diagnostics into these surfaces. In-session invocation freezes an explicit cutoff and asks the three review questions together once; an unanswered prompt stays pending. Batch mode never prompts. Detailed archives require their own explicit option and owner-only atomic publication. Legacy commands retain their documented private persistence behaviour.

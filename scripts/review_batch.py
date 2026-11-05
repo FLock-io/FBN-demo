@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fbn.task_summary.review import Batch, ReviewService, DEFAULT_FOLDER, PAGE
+from fbn.session_analysis.review import Batch, ReviewService, DEFAULT_FOLDER, PAGE
 from fbn.app.assets import asset_path
 
 

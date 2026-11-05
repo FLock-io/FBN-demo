@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 import unittest
 
-from fbn.task_summary.capture.conversation import ConversationCapture, describe
-from fbn.task_summary.capture.instructions import extract_user_content
+from fbn.session_analysis.capture.conversation import ConversationCapture, describe
+from fbn.session_analysis.capture.instructions import extract_user_content
 
 
 class InstructionTests(unittest.TestCase):

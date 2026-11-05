@@ -12,6 +12,7 @@
   <script src="/modes.js" defer></script>
   <script src="/task-analytics/task-analytics.js" defer></script>
   <script src="/analytics-results.js" defer></script>
+  <script src="/task-analytics/session-analysis.js" defer></script>
 </head>
 <body>
 <div class="shell">
@@ -21,9 +22,28 @@
   </header>
   <div id="analytics-error" class="alert" role="alert" hidden></div>
   <div id="analytics-notice" class="notice" role="status" aria-live="polite"></div>
+  <section id="session-analysis-panel" class="panel" hidden aria-labelledby="session-analysis-heading">
+    <h2 id="session-analysis-heading">Session analysis</h2>
+    <p>Capture and analyse a saved session in one run. Detailed content stays in memory unless you choose to save a private archive.</p>
+    <p id="session-analysis-profile" class="muted small"></p>
+    <form id="session-analysis-form" class="analytics-form">
+      <label>Saved session path inside the local workspace<input id="session-analysis-source" required spellcheck="false"></label>
+      <label>Optional session name for the filename<input id="session-analysis-name" spellcheck="false" aria-describedby="session-analysis-save-hint"></label>
+      <label><input id="session-analysis-save-submission" type="checkbox" checked> Save restricted submission</label>
+      <p id="session-analysis-save-hint" class="muted small">Saved by default in <code>data/local/task-summary-YYYY-MM-DD/</code> as <code>&lt;session-name&gt;-&lt;random-id&gt;.json</code>. Without a name, the filename uses the selected source file’s name without its extension. The name is used only for the filename and is not added to the submission.</p>
+      <label id="session-analysis-submission-label">Optional submission destination<input id="session-analysis-submission-path" spellcheck="false" placeholder="Leave blank to use the default dated folder"></label>
+      <label><input id="session-analysis-save-archive" type="checkbox"> Save detailed private archive</label>
+      <label id="session-analysis-archive-label" hidden>Private archive destination<input id="session-analysis-archive-path" spellcheck="false"></label>
+      <button id="session-analysis-run" type="submit" class="primary">Analyse session</button>
+    </form>
+    <p id="session-analysis-status" role="status" aria-live="polite"></p>
+    <pre id="session-analysis-preview" class="analytics-output" hidden></pre>
+    <button id="session-analysis-download" type="button" hidden>Download restricted submission</button>
+    <p class="muted small">Review the downloaded submission in 01 task summary to add the three optional feedback answers.</p>
+  </section>
   <details id="analytics-configuration" class="analytics-configuration">
     <summary>
-      <span class="configuration-summary-copy"><strong>Analysis configuration</strong><small>Model, reasoning and run options</small></span>
+      <span class="configuration-summary-copy"><strong>Private analytics maintenance</strong><small>Existing saved-summary workflow and detailed artifacts</small></span>
       <span class="configuration-toggle configuration-show">Show configuration <span aria-hidden="true">+</span></span>
       <span class="configuration-toggle configuration-hide">Hide configuration <span aria-hidden="true">−</span></span>
     </summary>
@@ -40,12 +60,10 @@
         </div>
         <div class="analytics-actions">
           <button id="refresh-library" type="button">Refresh available sessions</button>
-          <button id="prepare" type="button">Prepare preview</button>
           <button id="run" type="submit" class="primary">Run analytics</button>
-          <button id="validate" type="button">Validate saved run</button>
-          <button id="report" type="button">Regenerate report</button>
+          <button id="clear-analytics" type="button">Clear analytics data</button>
         </div>
-        <p class="note"><strong>Prepare preview</strong> makes no model or network request. <strong>Run analytics</strong> sends retained conversation text and selected tool excerpts to the chosen provider; this may contain private project or personal information. The pipeline does not alter source summaries.</p>
+        <p class="note"><strong>Run analytics</strong> sends retained conversation text and selected tool excerpts to the chosen provider; this may contain private project or personal information. Clear analytics data removes saved analytics runs, reports and run history, while keeping session summaries and reviews.</p>
       </form>
 
       <aside class="panel analytics-boundary">
@@ -64,7 +82,7 @@
 
     <section class="panel analytics-status" aria-labelledby="status-heading">
       <div class="section-head"><div><p class="eyebrow">Run status</p><h2 id="status-heading">Waiting for a pipeline action</h2></div><span id="status-badge" class="badge">Not started</span></div>
-      <p id="status-message" class="muted">Refresh the available sessions, then prepare a preview or start a run.</p>
+      <p id="status-message" class="muted">Refresh the available sessions, then start a run.</p>
       <progress id="status-progress" max="1" value="0" hidden></progress>
       <dl id="status-details" class="status-details"></dl>
       <div id="report-links" class="report-links" hidden></div>

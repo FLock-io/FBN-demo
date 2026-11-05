@@ -2,7 +2,7 @@
 from urllib.parse import urlencode
 
 from fbn.dashboard.captured_tasks import redacted_export
-from fbn.task_summary.capture.sources import stamp
+from fbn.session_analysis.capture.sources import stamp
 
 
 def dashboard_data(data):

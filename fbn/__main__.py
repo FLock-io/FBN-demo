@@ -5,14 +5,17 @@ import threading
 from pathlib import Path
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "session-analysis":
+        from fbn.session_analysis.cli import main as combined_main
+        raise SystemExit(combined_main(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] == "analytics":
-        from fbn.task_analytics.cli import main as analytics_main
+        from fbn.session_analysis.analysis.cli import main as analytics_main
         raise SystemExit(analytics_main(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] == "batch-summary":
-        from fbn.task_summary.batch import main as batch_main
+        from fbn.session_analysis.summary.batch import main as batch_main
         raise SystemExit(batch_main(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] == "task-summary":
-        from fbn.task_summary.cli import main as summary_main
+        from fbn.session_analysis.summary.cli import main as summary_main
         raise SystemExit(summary_main(sys.argv[2:], default_output=Path(__file__).resolve().parents[1]/"data/local/task-summaries"))
     from fbn.dashboard.captured_tasks import Engine
     from fbn.app.server import make_server

@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fbn.task_summary.capture.sources import VERSION, TOKEN_KEYS, now_iso, opaque, read_increment, run_bar, stamp
+from fbn.session_analysis.capture.sources import VERSION, TOKEN_KEYS, now_iso, opaque, read_increment, run_bar, stamp
 from fbn.shared.feedback import CATEGORIES, OUTCOMES, INTENTS, validate_feedback
 
 TIMEZONE = ZoneInfo("Asia/Macau")
