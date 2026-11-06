@@ -24,7 +24,7 @@ Local conversations or saved summary files
                     ↓
 01 Task summary: capture → inspect → review → select
                     ↓
-02 Task analytics: prepare → analyse → validate → save
+02 Task analytics: inspect saved classifications, outcomes and coverage
                     ↓
 03 Dashboard: aggregate → compare → explore
 ```
@@ -32,7 +32,7 @@ Local conversations or saved summary files
 | Component | Responsibility | Maintained source | Browser source |
 |---|---|---|---|
 | Task summary | Create task/session records, inspect files, save human reviews, manage the private library and analytics selection | `fbn/session_analysis/summary/` | `web/task-summary/` |
-| Task analytics | Analyse selected session versions, validate evidence, count activity, track runs and load saved results | `fbn/session_analysis/analysis/` | `web/task-analytics/` |
+| Task analytics | Browse saved classifications, outcomes, signals and coverage | `fbn/session_analysis/analysis/` | `web/task-analytics/` |
 | Dashboard | Present saved activity and feedback, compare configurations and show separately captured task outcomes | `fbn/dashboard/` | `web/dashboard/` |
 
 The workflow overview is shared help, rather than a fourth component. Task summaries remain reviewable, but the current analytics pipeline accepts **whole-session summaries only**. A session is never treated as one reviewed task by assumption.
@@ -101,7 +101,7 @@ Open the [workflow](http://127.0.0.1:8775/workflow.html), [task summary](http://
 
 Use `--port 8786` for another port; `--help` lists source and refresh options. The personal server binds to `127.0.0.1`. Restart an existing server after updating the source layout. `python3 -m fbn serve` starts the same application.
 
-In task summary, open a folder or one saved file, review the result, and mark eligible session summaries available for analytics. In task analytics, prepare a preview or run analysis, then inspect the saved results. The dashboard reads those results and reviews. Changes to selected summaries or feedback mark existing analysis stale.
+Task Summary opens the November 5 folder by default and lets you review individual summaries. Task Analytics reads the analysis already saved in that folder. The dashboard uses the same batch to compare usage and feedback by configuration.
 
 ## Source and local data
 

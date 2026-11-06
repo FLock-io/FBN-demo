@@ -1,7 +1,7 @@
 const test=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm');
 const {webcrypto,createHash}=require('node:crypto');
 const script=fs.readFileSync('web/shared/snapshot.js','utf8');
-function setup(corrupt=false) {
+function setup(corrupt=false, restricted=false) {
   const bytes=new TextEncoder().encode(JSON.stringify({schema:'fbn-session-summary-1',conversation:{messages:[{text:'Fictional evidence'}]}}));
   const hash=createHash('sha256').update(bytes).digest('hex'), calls=[];
   const entry={path:`summaries/${hash}.json`,sha256:corrupt?'b'.repeat(64):hash,source_sha256:'a'.repeat(64)};
@@ -11,7 +11,7 @@ function setup(corrupt=false) {
     if(path==='/snapshot/'+entry.path)return new Response(bytes);
     return new Response('{}');
   }};
-  vm.runInNewContext(script,{window,location:{href:'https://example.test/',origin:'https://example.test',search:'',pathname:'/',hash:''},history:{replaceState(){}},document:{addEventListener(){}},URL,URLSearchParams,Response,TextDecoder,Uint8Array,crypto:webcrypto});
+  vm.runInNewContext(script,{window,location:{href:'https://example.test/',origin:'https://example.test',search:'',pathname:'/',hash:''},history:{replaceState(){}},document:{currentScript:{dataset:{restricted:String(restricted)}},addEventListener(){}},URL,URLSearchParams,Response,TextDecoder,Uint8Array,crypto:webcrypto});
   return {window,calls,entry};
 }
 test('API writes and unsupported reads never reach a server',async()=>{
@@ -34,4 +34,16 @@ test('individual summaries load on demand with verified bytes and original revie
 test('modified summary bytes are rejected',async()=>{
   const {window}=setup(true),adapter=window.createSnapshotBatchReview();await adapter.request('/api/open-folder');
   await assert.rejects(adapter.request('/api/document/fictional.json'),/hash does not match/);
+});
+
+test('restricted snapshots expose frozen submissions and omit legacy analytics routes', async () => {
+  const {window,calls} = setup(false, true);
+  assert.equal(window.FBN_RESTRICTED_SNAPSHOT, true);
+  await window.fetch('/api/dashboard/submissions');
+  assert.equal((await window.fetch('/api/dashboard/submissions', {method:'POST'})).status, 405);
+  assert.equal((await window.fetch('/api/task-analytics/latest')).status, 405);
+  const adapter = window.createSnapshotBatchReview();
+  assert.equal(adapter.readOnly, true);
+  assert.deepEqual((await adapter.request('/api/open-folder')).restricted_files, ['fictional.json']);
+  assert.deepEqual(calls, ['/snapshot/submissions.json', '/snapshot/index.json']);
 });

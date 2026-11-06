@@ -5,6 +5,10 @@ import unittest
 from pathlib import Path
 from scripts.build_hosted import build
 from scripts import stage_snapshot
+from scripts.export_snapshot import export_restricted_snapshot
+from fbn.dashboard.submissions import FOLDER
+from fbn.session_analysis.submission import build_submission
+from tests.session_analysis.test_submission import sample
 from unittest.mock import patch
 
 
@@ -33,6 +37,31 @@ class SnapshotBuildTest(unittest.TestCase):
             self.assertIn('/snapshot.js', (output / 'index.html').read_text())
             (export / 'summaries' / (digest + '.json')).write_text('{}')
             with self.assertRaisesRegex(ValueError,'hash'):
+                build(export, output)
+
+    def test_restricted_export_and_build_exclude_private_sources(self):
+        with tempfile.TemporaryDirectory() as temp:
+            local = Path(temp)
+            batch = local / FOLDER
+            batch.mkdir()
+            record = build_submission(*sample())
+            record['timing']['work_date'] = '2026-11-06'
+            (batch / 'private-source-label.json').write_text(json.dumps(record))
+            (local / 'raw-conversation.jsonl').write_text('private')
+            export = local / 'hosted-snapshots/export'
+            manifest = export_restricted_snapshot(export, local_root=local)
+            self.assertEqual(manifest['counts'], {'summaries': 1})
+            self.assertEqual(json.loads((export / 'submissions.json').read_text())['sessions'],
+                             [{'label': 'Session 001', 'record': record}])
+            output = local / 'public'
+            build(export, output)
+            paths = {path.relative_to(output / 'snapshot').as_posix()
+                     for path in (output / 'snapshot').rglob('*') if path.is_file()}
+            self.assertEqual(paths, {'manifest.json'} | set(manifest['files']))
+            self.assertIn('<script src="/snapshot.js" data-restricted="true"></script>',
+                          (output / 'index.html').read_text())
+            (export / 'submissions.json').write_text('{}')
+            with self.assertRaisesRegex(ValueError, 'hash'):
                 build(export, output)
 
     def test_stage_is_static_only_and_rejects_existing_destination(self):

@@ -46,6 +46,14 @@ def sample():
 
 
 class SubmissionTests(unittest.TestCase):
+    def test_preserves_ultra_reasoning_for_original_work(self):
+        summary, analysis, profile, calls = sample()
+        summary["configuration"]["segments"][0]["configuration"]["effort"] = "ultra"
+        record = build_submission(summary, analysis, profile, calls)
+        self.assertEqual(record["work_setup"][0]["reasoning_effort"], "ultra")
+        self.assertEqual(record["setup_segments"][0]["setup"]["reasoning_effort"], "ultra")
+        self.assertEqual(record["provenance"]["evaluator"]["reasoning_effort"], "medium")
+
     def test_projection_omits_all_private_fields_and_normalizes_aliases(self):
         record = build_submission(*sample())
         encoded = json.dumps(record)
@@ -61,6 +69,25 @@ class SubmissionTests(unittest.TestCase):
         self.assertIsNone(record["work_usage"]["cached_input_tokens"])
         self.assertTrue(record["work_usage"]["partial"])
         self.assertIsNone(record["human_feedback"])
+
+    def test_work_dates_use_shanghai_days_and_preserve_legacy_compatibility(self):
+        summary, analysis, profile, calls = sample()
+        summary["session"].update(started_at="2026-11-05T15:55:00Z", ended_at="2026-11-05T16:04:00Z")
+        record = build_submission(summary, analysis, profile, calls)
+        timing = record["timing"]
+        self.assertEqual(timing["work_start_date"], "2026-11-05")
+        self.assertEqual(timing["work_date"], "2026-11-06")
+        self.assertEqual(timing["elapsed_minutes"], 9)
+        self.assertNotIn(summary["session"]["ended_at"], json.dumps(record))
+
+        for invalid in ("2026-02-30", "20261106", "2026-11-06T00:04:00+08:00"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(SubmissionError, "submission_invalid_date"):
+                validate_submission({**record, "timing": {**timing, "work_date": invalid}})
+        legacy = {**record, "timing": {key: value for key, value in timing.items()
+                                      if key not in {"work_start_date", "work_date"}}}
+        self.assertEqual(validate_submission(legacy), legacy)
+        summary["session"]["ended_at"] = "2026-11-05T16:04:00"
+        self.assertIsNone(build_submission(summary, analysis, profile, calls)["timing"]["work_date"])
 
     def test_rejects_extra_fields_at_every_object_depth(self):
         original = build_submission(*sample())

@@ -62,7 +62,7 @@ test('legacy analytics routes replace history and preserve the full query and an
     const page=harness(path,'?mode=actual&source=demo&start=2026-10-23&end=2026-10-29&extra=kept','#status-heading');
     const destination=new URL(page.redirected,'http://127.0.0.1');
     assert.equal(destination.pathname,'/');
-    assert.equal(destination.searchParams.get('configure'),'1');
+    assert.equal(destination.searchParams.get('configure'),null);
     assert.equal(destination.searchParams.get('mode'),'actual');
     assert.equal(destination.searchParams.get('source'),'demo');
     assert.equal(destination.searchParams.get('start'),'2026-10-23');

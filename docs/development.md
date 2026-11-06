@@ -17,7 +17,7 @@
 
 The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses exactly `gpt-6-luna` / medium for both requests. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
-A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
+A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 
 Build with `python3 scripts/build_skill.py`; verify the extracted `fbn-session-analysis/` bundle independently of the checkout. The generated archive includes canonical runtime modules, prompts, public configuration and maintained capture launchers. Never commit generated executable copies. Run `python3 scripts/check.py` for the complete repository gate. Tests use fictional input and controlled workspaces; human prompts use test doubles.
 
@@ -79,7 +79,14 @@ The recorded project is `https://fbn-demo.vercel.app`. Inspect the live linked p
 
 ## Protected read-only snapshot
 
-This separate mode exports selected, analytics-eligible summaries and exact-source human reviews, the validated latest saved analytics, and the captured-task dashboard projection. It does not copy the local database or raw logs. The two cohorts remain separate. Summaries load individually; the shared files may differ from their originals only when an explicit, source-hash-pinned redaction rule is supplied. The manifest records original and shared hashes and the approved changes. A pattern scan can identify known credential formats but cannot prove that an export is safe to share.
+Use `--restricted-submissions` to freeze the same batch used by the local summary, saved analysis and dashboard screens. The export includes validated restricted records, their embedded reviews and date windows calculated for the export day. It assigns neutral session labels and verifies file hashes. Detailed conversations, raw logs, captured tasks and the local database stay outside this export.
+
+~~~bash
+python3 scripts/export_snapshot.py --restricted-submissions --output data/local/hosted-snapshots/NEW-EXPORT
+python3 scripts/stage_snapshot.py --snapshot data/local/hosted-snapshots/NEW-EXPORT --output data/local/hosted-snapshots/NEW-STAGE
+~~~
+
+The legacy export mode exports selected, analytics-eligible summaries and exact-source human reviews, the validated latest saved analytics, and the captured-task dashboard projection. The two cohorts remain separate. Summaries load individually. Shared files may differ from their originals only when an explicit, source-hash-pinned redaction rule is supplied. The manifest records original and shared hashes and the approved changes. A pattern scan can identify known credential formats but cannot prove that an export is safe to share.
 
 Keep the export, redaction configuration, and stage in ignored `data/local/hosted-snapshots/`. Before each export, inspect the selection, review matching and intended sharing scope; audit the content for credentials. The redaction configuration is local and pins exact source hashes, locations and counts. A changed source causes the export to fail until the new version is reviewed and its rules explicitly updated. Never silently remove additional evidence.
 

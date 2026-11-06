@@ -68,6 +68,9 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = internals;
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
+  const frozen = $('frozen-analytics');
+  if (frozen && (!window.FBN_SNAPSHOT || window.FBN_RESTRICTED_SNAPSHOT)) return;
+  if (frozen) frozen.hidden = false;
   const state = $('analysis-status'), content = $('analysis-content');
   if (!state || !content) return;
   const configuration = $('analytics-configuration');

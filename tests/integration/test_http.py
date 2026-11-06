@@ -2,12 +2,16 @@ import json
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from fbn.dashboard.captured_tasks import Engine
 from fbn.app.server import make_server
+from fbn.session_analysis.submission import attach_feedback, build_submission
+from tests.session_analysis.test_submission import sample as submission_sample
 
 
 class HTTPTests(unittest.TestCase):
@@ -117,6 +121,111 @@ class HTTPTests(unittest.TestCase):
         _, config = self.request("/api/task-analytics/config")
         self.assertTrue(Path(config["library_input_dir"]).is_relative_to(self.engine.local.resolve()))
         self.assertTrue(Path(config["analytics_output_dir"]).is_relative_to(self.engine.local.resolve()))
+
+    def test_dashboard_reads_valid_local_submissions_and_latest_feedback(self):
+        route = "/api/dashboard/submissions"
+        self.assertFalse(self.request(route)[1]["available"])
+        folder = self.engine.local / "task-summary-2026-11-05"
+        folder.mkdir()
+        original = build_submission(*submission_sample())
+        file = folder / "batch-session-001-000000000001.json"
+        file.write_text(json.dumps(original))
+        (folder / "batch-status.json").write_text("{}")
+        (folder / "unrelated.json").write_text('{"narrative":"private marker"}')
+        (folder / "symlink.json").symlink_to(file)
+
+        _, initial = self.request(route)
+        self.assertTrue(initial["available"])
+        self.assertEqual(initial["invalid_count"], 2)
+        self.assertEqual(initial["sessions"], [{"label": "Batch session 001", "record": original}])
+        self.assertNotIn("private marker", json.dumps(initial))
+
+        reviewed = attach_feedback(original, {"will_use": False, "happy_with_work": "neutral", "worked_score": 3})
+        (folder / f"submission-{reviewed['record_id']}.json").write_text(json.dumps(reviewed))
+        _, loaded = self.request(route)
+        self.assertEqual(loaded["sessions"], [{"label": "Batch session 001", "record": reviewed}])
+        self.assertEqual(json.loads(file.read_bytes()), original)
+        with self.assertRaises(HTTPError) as err:
+            self.request(route, headers={"Origin": "https://example.org"})
+        self.assertEqual(err.exception.code, 403)
+
+    def test_default_summary_folder_reviews_restricted_records_directly(self):
+        folder = self.engine.local / "task-summary-2026-11-05"
+        folder.mkdir()
+        submission = folder / "batch-session-001-000000000001.json"
+        original = build_submission(*submission_sample())
+        submission.write_text(json.dumps(original))
+        _, config = self.request("/api/batch-review/config")
+        self.assertEqual(config["default_folder"], str(folder))
+        self.assertEqual(config["preferred_folder"], str(folder))
+        headers = {"X-Review-Token": config["token"]}
+        _, opened = self.request("/api/batch-review/open-folder", {"folder": config["default_folder"]}, headers=headers)
+        self.assertEqual(opened["files"], [submission.name])
+        self.assertEqual(opened["restricted_files"], [submission.name])
+        batch = {"batch_id": opened["batch_id"]}
+        _, loaded = self.request(f"/api/batch-review/document/{submission.name}?batch_id={opened['batch_id']}")
+        self.assertEqual(loaded["document"]["analytics"]["classification"]["primary_category"], "coding")
+        self.assertNotIn("conversation", loaded["document"])
+        _, availability = self.request("/api/task-library/availability/status", batch, headers=headers)
+        self.assertEqual(availability["files"], [])
+        _, saved = self.request("/api/batch-review/review", {**batch, "file": submission.name,
+                               "source_sha256": loaded["sha256"], "will_use": False,
+                               "happy_with_work": None, "worked_score": 3}, headers=headers)
+        self.assertEqual(saved["document"]["revision"], original["revision"] + 1)
+        self.assertFalse((folder / "batch-review-result.json").exists())
+        _, dashboard = self.request("/api/dashboard/submissions")
+        self.assertEqual(dashboard["sessions"][0]["record"], saved["document"])
+
+    def test_dashboard_calculates_windows_only_from_saved_work_dates(self):
+        folder = self.engine.local / "task-summary-2026-11-05"
+        folder.mkdir()
+        ids = {}
+        for label, day in (("newest", "2026-11-06"), ("seven", "2026-10-31"),
+                           ("fourteen", "2026-10-24"), ("thirty", "2026-10-08"),
+                           ("older", "2026-10-07"), ("future", "2026-11-07"), ("legacy", None)):
+            record = build_submission(*submission_sample())
+            if day:
+                record["timing"]["work_date"] = day
+            else:
+                record["timing"].pop("work_date", None)
+            ids[label] = record["record_id"]
+            (folder / (label + ".json")).write_text(json.dumps(record))
+
+        metadata = {"schema": "fbn-dashboard-batch-windows-1", "as_of": "2026-11-05",
+                    "dated_record_ids": [ids["legacy"], ids["older"]],
+                    "windows": {days: [ids["legacy"], ids["older"]] for days in ("7", "30", "60")}}
+        (folder / ".dashboard-windows.json").write_text(json.dumps(metadata))
+
+        instant = datetime(2026, 11, 5, 18, tzinfo=timezone.utc)
+        with patch("fbn.dashboard.submissions.datetime") as clock:
+            clock.now.side_effect = lambda zone: instant.astimezone(zone)
+            _, loaded = self.request("/api/dashboard/submissions")
+        self.assertEqual(loaded["invalid_count"], 0)
+        self.assertEqual(len(loaded["sessions"]), len(ids))
+        direct = loaded["date_windows"]
+        self.assertEqual(direct["as_of"], "2026-11-06")
+        self.assertCountEqual(direct["dated_record_ids"], [ids[label] for label in ids if label != "legacy"])
+        self.assertEqual(set(direct["windows"]), {"7", "14", "30"})
+        self.assertCountEqual(direct["windows"]["7"], [ids["newest"], ids["seven"]])
+        self.assertCountEqual(direct["windows"]["14"], [ids["newest"], ids["seven"], ids["fourteen"]])
+        self.assertCountEqual(direct["windows"]["30"], [ids["newest"], ids["seven"], ids["fourteen"], ids["thirty"]])
+
+    def test_mixed_summary_folder_excludes_restricted_records_from_legacy_availability(self):
+        folder = self.engine.local / "mixed"
+        folder.mkdir()
+        (folder / "restricted.json").write_text(json.dumps(build_submission(*submission_sample())))
+        (folder / "legacy.json").write_text(json.dumps({"schema": "fbn-session-summary-1", "summary_id": "legacy"}))
+        _, config = self.request("/api/batch-review/config")
+        self.assertNotIn("preferred_folder", config)
+        headers = {"X-Review-Token": config["token"]}
+        _, opened = self.request("/api/batch-review/open-folder", {"folder": str(folder)}, headers=headers)
+        batch = {"batch_id": opened["batch_id"]}
+        _, availability = self.request("/api/task-library/availability/status", batch, headers=headers)
+        self.assertEqual([entry["filename"] for entry in availability["files"]], ["legacy.json"])
+        with self.assertRaises(HTTPError) as err:
+            self.request("/api/task-library/availability",
+                         {**batch, "filenames": ["restricted.json"], "enabled": True}, headers=headers)
+        self.assertEqual(err.exception.code, 400)
 
 
 

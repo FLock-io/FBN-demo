@@ -1,9 +1,12 @@
 """Build restricted records from an allowlist, never by redacting private data."""
 from collections import Counter
 from copy import deepcopy
+from datetime import date, datetime
 import math
 import re
 from uuid import UUID, uuid4
+
+from fbn.session_analysis.output_policy import SHANGHAI
 
 
 SCHEMA = "fbn-session-submission-1"
@@ -19,7 +22,7 @@ MODELS = ("unknown", "gpt-6.1-luna", "gpt-6-luna", "gpt-6.1-sol", "gpt-6-sol",
           "gpt-6-astra", "gpt-6.1-terra", "gpt-5.4", "gpt-5.3-codex", "gpt-5.2-codex",
           "gpt-5.2", "gpt-5.1-codex", "gpt-5.1-codex-mini", "gpt-5", "gpt-4.1", "gpt-4o",
           "claude-opus-4-6", "claude-sonnet-4-6", "gemini-3-pro", "gemini-3-flash")
-EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "unknown")
+EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "unknown")
 PERMISSIONS = ("read-only", "workspace-write", "danger-full-access", "full-access", "external-sandbox",
                "on-request", "never", "untrusted", "on-failure", "user", "auto_review", "unknown")
 STATUSES = ("completed", "interrupted", "incomplete", "unknown")
@@ -59,6 +62,11 @@ def _array(item):
 COUNT = {"type": ["integer", "null"], "minimum": 0, "maximum": MAX_COUNT}
 BOOL = {"type": ["boolean", "null"]}
 DURATION = {"type": ["number", "null"], "minimum": 0, "maximum": MAX_COUNT}
+TIMING = _object({"elapsed_minutes": DURATION, "first_token_ms": DURATION,
+                  "work_turns": COUNT, "subsequent_instructions": COUNT})
+# Existing submissions omit these dates.
+for field in ("work_start_date", "work_date"):
+    TIMING["properties"][field] = {"type": ["string", "null"], "format": "date"}
 USAGE = _object(dict({key: COUNT for key in TOKEN_KEYS}, missing={"type": "boolean"}, partial={"type": "boolean"}))
 SETUP = _object({"harness": _enum(("codex", "claude-code", "gemini-cli", "unknown")),
                  "provider": _enum(("openai", "anthropic", "google", "unknown")),
@@ -89,8 +97,7 @@ SUBMISSION_SCHEMA = _object({
     "setup_segments": _array(_object({"segment": {"type": "integer", "minimum": 1, "maximum": MAX_COUNT},
                                       "setup": SETUP, "work_turns": COUNT, "usage": USAGE,
                                       "status_counts": _object({key: COUNT for key in STATUSES})})),
-    "timing": _object({"elapsed_minutes": DURATION, "first_token_ms": DURATION,
-                        "work_turns": COUNT, "subsequent_instructions": COUNT}),
+    "timing": TIMING,
     "work_usage": USAGE,
     "analytics": _object({
         "classification": _object({"primary_category": _enum(CATEGORIES), "secondary_categories": _array(_enum(CATEGORIES)),
@@ -151,6 +158,12 @@ def _validate(value, schema):
                 raise ValueError()
         except (ValueError, TypeError, AttributeError):
             raise SubmissionError("submission_invalid_identity") from None
+    if schema.get("format") == "date":
+        try:
+            if date.fromisoformat(value).isoformat() != value:
+                raise ValueError()
+        except ValueError:
+            raise SubmissionError("submission_invalid_date") from None
     if type(value) is dict:
         if not set(schema["required"]) <= set(value) or set(value) - set(schema["properties"]):
             raise SubmissionError("submission_invalid_fields")
@@ -209,6 +222,18 @@ def _count(value):
 
 def _duration(value):
     return value if type(value) in (int, float) and math.isfinite(value) and 0 <= value <= MAX_COUNT else None
+
+
+def _work_date(timestamp):
+    if not isinstance(timestamp, str):
+        return None
+    try:
+        observed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        if observed.utcoffset() is not None:
+            return observed.astimezone(SHANGHAI).date().isoformat()
+    except (ValueError, OverflowError):
+        pass
+    return None
 
 
 def _bool(value):
@@ -275,7 +300,7 @@ def _claim_projection(raw, labels):
 
 
 def build_submission(summary, analysis, profile, calls, feedback=None):
-    """Project only fixed numeric fields and public labels from validated stages."""
+    """Project allowlisted dates, numbers and labels from validated stages."""
     summary, analysis = _dict(summary), _dict(analysis)
     if analysis.get("schema") != "fbn-session-analytics-1" or _dict(analysis.get("quality")).get("processing_status") != "complete":
         raise SubmissionError("submission_incomplete_analysis")
@@ -378,7 +403,9 @@ def build_submission(summary, analysis, profile, calls, feedback=None):
               "tools": {"total_calls": _count(usage.get("tool_calls")), "counts": tool_counts, "counts_complete": tool_complete},
               "work_setup": setups, "setup_segments": segments,
               "timing": {"elapsed_minutes": _duration(session.get("elapsed_minutes")), "first_token_ms": _duration(usage.get("first_token_ms")),
-                         "work_turns": _count(usage.get("turns")), "subsequent_instructions": _count(usage.get("user_followups"))},
+                         "work_turns": _count(usage.get("turns")), "subsequent_instructions": _count(usage.get("user_followups")),
+                         "work_start_date": _work_date(session.get("started_at")),
+                         "work_date": _work_date(session.get("ended_at"))},
               "work_usage": work_usage,
               "analytics": {"classification": {"primary_category": _label(classification.get("primary_category"), CATEGORIES),
                                                   "secondary_categories": [v for v in _list(classification.get("secondary_categories")) if v in CATEGORIES],

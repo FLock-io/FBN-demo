@@ -17,7 +17,7 @@
 
 The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses exactly `gpt-6-luna` / medium for both requests. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content; Codex is launched directly with ephemeral sessions and disabled history, without an added operating-system write block. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
-A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
+A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 
 
 ## Components and dependencies
@@ -36,7 +36,7 @@ A restricted `fbn-session-submission-1` record contains only allowlisted labels,
 
 All maintained Python lives in the `fbn` package. Analytics no longer changes Python's module search path to load a sibling package. Pipeline modules do not import summary-generation or dashboard code; the application service coordinates them through saved records and the library. Summary commands load before server modules, retaining standalone use.
 
-The dashboard's comparison calculations and charts live in `web/dashboard/`. Its saved session input comes from analytics. Its task type × complexity comparison groups saved analytics sessions by their automatic classifications and exact model/reasoning membership, showing session counts and matching review scores. The separate captured-task interfaces in `fbn/dashboard/captured_tasks.py` and `projection.py` remain available to existing callers.
+The local Task Analytics page and the dashboard read the validated restricted submissions in `task-summary-2026-11-05` through the same read-only interface. Task Analytics displays the analysis stored in each file. The dashboard compares the batch by automatic classification and reported model and reasoning settings. Older saved analytics are available as a separate dashboard source. The captured-task interfaces in `fbn/dashboard/captured_tasks.py` and `projection.py` remain available to existing callers.
 
 ## Record and storage boundaries
 
@@ -81,10 +81,10 @@ Public addresses stay stable while source directories match component names:
 |---|---|
 | `/workflow.html` | `web/shared/workflow/` |
 | `/batch-review/index.html` | `web/task-summary/` |
-| `/` | `web/task-analytics/index.html`, controls and saved results |
+| `/` | `web/task-analytics/index.html`, saved results viewer |
 | `/observatory/index.html` | `web/dashboard/` |
 | `/plugin.html` | Shared redirect to task summary |
-| `/task-analytics.html`, `/task-analytics/index.html` | Shared redirect to analytics with configuration open |
+| `/task-analytics.html`, `/task-analytics/index.html` | Shared redirect to the saved results viewer |
 | Six former `/observatory/01-…06-….html` concept addresses | Shared redirect to the consolidated dashboard |
 
 `fbn/app/assets.py` is the exact allowlist used for local serving and hosted builds. Redirects preserve source/query context and fragments. Private files, source paths and directory traversal are not public routes.

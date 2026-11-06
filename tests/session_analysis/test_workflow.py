@@ -81,7 +81,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(result.status, "complete", result.as_dict())
         self.assertEqual(len(prompts), 1)
         self.assertEqual([item["question"] for item in prompts[0]], ["Will I use this result?", "Was I happy with the work?", "Did the result actually work?"])
-        self.assertEqual(json.loads(path.read_text())["human_feedback"]["worked_score"], 4)
+        saved = json.loads(path.read_text())
+        self.assertEqual(saved["human_feedback"]["worked_score"], 4)
+        self.assertEqual(saved["timing"]["work_start_date"], "2026-10-25")
+        self.assertEqual(saved["timing"]["work_date"], "2026-10-25")
+        self.assertEqual(saved["timing"]["elapsed_minutes"], 5)
 
     def test_feedback_preserves_restricted_preview_identity(self):
         identities = []

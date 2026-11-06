@@ -22,6 +22,7 @@ from fbn.session_analysis.library import SessionLibrary
 from fbn.session_analysis.service import SessionAnalyticsService
 from fbn.dashboard.captured_tasks import Engine
 from fbn.dashboard.projection import dashboard_data
+from fbn.dashboard.submissions import dashboard_submissions
 
 REPLACEMENT = '[Signed URL removed from shared copy]'
 PATTERNS = (
@@ -259,6 +260,47 @@ def export_snapshot(destination, *, root=ROOT, local_root=None, redaction_config
                           'excluded': ['raw logs', 'databases', 'authentication files', 'unrelated local files'],
                           'credential_scan': 'passed', 'source_consistency': 'passed'}}
     payloads['manifest.json'] = encode(manifest)
+    publish(destination, payloads)
+    return manifest
+
+
+def export_restricted_snapshot(destination, *, local_root=None):
+    """Export only the validated restricted submissions used by the dashboard."""
+    local = Path(local_root or ROOT / 'data/local').resolve()
+    destination = Path(destination).resolve()
+    if destination.exists() or not destination.is_relative_to(local / 'hosted-snapshots'):
+        raise ValueError('Use a new destination under the selected workspace data/local/hosted-snapshots.')
+    data = dashboard_submissions(local)
+    if not data['available'] or not data['sessions'] or data['invalid_count']:
+        raise ValueError('Restricted submissions are unavailable, empty or invalid.')
+    timestamp = datetime.now(timezone.utc).isoformat()
+    payloads, documents = {}, {}
+    for position, session in enumerate(data['sessions'], 1):
+        name = f'Session {position:03}.json'
+        raw = encode(session['record'])
+        checksum = digest(raw)
+        path = f'summaries/{checksum}.json'
+        payloads[path] = raw
+        documents[name] = {'path': path, 'sha256': checksum}
+    index = {'schema': 'fbn-readonly-snapshot-index-1', 'exported_at': timestamp,
+             'files': list(documents), 'documents': documents, 'reviews': {}}
+    projected = {**data, 'sessions': [{**session, 'label': name.removesuffix('.json')}
+                                      for session, name in zip(data['sessions'], documents)]}
+    payloads.update({'index.json': encode(index), 'submissions.json': encode(projected)})
+    for name, raw in payloads.items():
+        scan(raw, name)
+    if data != dashboard_submissions(local):
+        raise ValueError('Restricted submissions changed during export; no snapshot saved.')
+    manifest = {'schema': 'fbn-restricted-snapshot-1', 'exported_at': timestamp,
+                'counts': {'summaries': len(documents)},
+                'audit': {'credential_scan': 'passed', 'source_consistency': 'passed'},
+                'files': {name: {'sha256': digest(raw), 'bytes': len(raw)} for name, raw in sorted(payloads.items())}}
+    payloads['manifest.json'] = encode(manifest)
+    publish(destination, payloads)
+    return manifest
+
+
+def publish(destination, payloads):
     destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     stage = Path(tempfile.mkdtemp(prefix='.snapshot-', dir=destination.parent))
     try:
@@ -271,12 +313,12 @@ def export_snapshot(destination, *, root=ROOT, local_root=None, redaction_config
     finally:
         if stage.exists():
             shutil.rmtree(stage)
-    return manifest
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True)
+    parser.add_argument('--restricted-submissions', action='store_true')
     parser.add_argument('--local-root', type=Path)
     parser.add_argument('--redaction-config', type=Path)
     parser.add_argument('--exported-at')
@@ -284,8 +326,13 @@ def main():
     parser.add_argument('--end')
     args = parser.parse_args()
     try:
-        result = export_snapshot(args.output, local_root=args.local_root, redaction_config=args.redaction_config,
-                                 exported_at=args.exported_at, start=args.start, end=args.end)
+        if args.restricted_submissions:
+            if any((args.redaction_config, args.exported_at, args.start, args.end)):
+                parser.error('Legacy export options cannot be combined with --restricted-submissions.')
+            result = export_restricted_snapshot(args.output, local_root=args.local_root)
+        else:
+            result = export_snapshot(args.output, local_root=args.local_root, redaction_config=args.redaction_config,
+                                     exported_at=args.exported_at, start=args.start, end=args.end)
     except (ValueError, OSError, sqlite3.Error) as error:
         print(str(error), file=sys.stderr)
         return 1

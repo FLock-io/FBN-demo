@@ -25,7 +25,7 @@ FILES = {
 }
 for name in ("index.html", "panel.html", "review.js", "review.css", "browser.js", "standalone.js"):
     FILES["/batch-review/" + name] = "task-summary/" + name
-for name in ("task-analytics.js", "task-analytics.css", "session-analysis.js"):
+for name in ("task-analytics.js", "task-analytics.css", "session-analysis.js", "model-breakdown.js", "saved-results.js"):
     FILES["/task-analytics/" + name] = "task-analytics/" + name
 for name in ("01-task-atlas", "02-interaction-lens", "03-value-frontier", "04-comparison-lab",
              "05-plugin-companion", "06-community-experience"):

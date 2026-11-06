@@ -17,7 +17,7 @@ for (const page of ['01-task-atlas', '02-interaction-lens', '03-value-frontier',
 }
 test('old summary and analytics links retain their query and destination', () => {
   for (const [pathname, expected] of [['/plugin.html','/batch-review/index.html?mode=actual#details'],
-    ['/task-analytics.html','/?mode=actual&configure=1#details']]) {
+    ['/task-analytics.html','/?mode=actual#details']]) {
     let destination;
     vm.runInNewContext(bootstrap, {URLSearchParams, document: {getElementById: () => null},
       location: {pathname, search: '?mode=actual', hash: '#details', replace: value => {destination = value;}}});

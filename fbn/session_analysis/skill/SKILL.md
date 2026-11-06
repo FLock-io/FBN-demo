@@ -10,8 +10,10 @@ description: Capture a selected Codex session, generate its narrative and eviden
 - FBN: FLock Benchmark Network.
 - Session: one saved conversation, potentially covering several objectives.
 - Harness: the agent environment, initially Codex.
+- Reasoning effort: the reported setting for how much reasoning a model uses. `ultra` is one such setting.
 - Worker: a separate, configured model execution, distinct from this invoking chat.
-- Submission: a restricted record containing permitted labels, numerical metadata, analytic results and optional human feedback.
+- Submission: a restricted record containing permitted labels, dates, numerical metadata, analytic results and optional human feedback.
+- Work date: the Shanghai calendar day on which the selected work ended.
 - Private archive: an explicitly requested detailed local record containing the conversation, narrative and evidence.
 - Cutoff: the instant before this invocation; later workflow and feedback dialogue is excluded from the work analysed.
 - JSON: structured text records. Standard input: the running command's input stream.
@@ -41,7 +43,9 @@ When invoked inside the conversation being analysed, use **in-session** mode wit
 
 Restricted submission saving defaults on. Detailed private archive saving defaults off. A destination, feedback answer, reading an existing archive or saving a submission never enables detailed saving.
 
-- By default, save the validated restricted record under `data/local/task-summary-YYYY-MM-DD/<session-label>-<random-id>.json` (Asia/Shanghai date). Choose a short, indicative label with `--session-name LABEL`; otherwise the source filename supplies the label. The JSON itself remains restricted and does not gain a title or source identity.
+- By default, save the validated restricted record under `data/local/task-summary-YYYY-MM-DD/<session-label>-<random-id>.json`. The folder uses the save date in Shanghai. Choose a short, indicative label with `--session-name LABEL`; otherwise the source filename supplies the label.
+- The shareable submission includes `timing.work_start_date` and `timing.work_date` from the recorded work interval, expressed as Shanghai calendar dates. It also includes elapsed minutes for the selected work and time to the first token when measured. Unavailable dates and timings are `null`. The record excludes exact timestamps, titles and source identities.
+- The submission preserves recorded reasoning effort for the original work, including `ultra`.
 - `--save-submission` uses that default; `--save-submission /path/to/submission.json` overrides the destination. `--no-save-submission` disables this save. `--submission-root DIRECTORY` changes the default `data/local` root, including in a portable bundle.
 - `--save-private-archive /path/to/private-session-archive.json` independently saves an owner-only detailed archive. This explicit option is required for durable detailed-stage recovery.
 

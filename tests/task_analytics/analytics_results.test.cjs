@@ -68,7 +68,7 @@ function saved() {
     sessions:[{id:'session-1',objective:'A saved objective',category:'coding',configurations:[],assessment:{},evidence:[],events:[]}],
     indicators:{category_mix:{coding:1}},feedback:{overall:{},configurations:[]},activity:{windows:[]}};
 }
-function harness(search='',responses=[missing()]) {
+function harness(search='',responses=[missing()],{frozenPage=false,snapshot=false}={}) {
   const elements = new Map(), handlers = new Map(), timers=[];
   function el(id) {
     if(!elements.has(id)) elements.set(id,{id,open:false,value:'',hidden:false,innerHTML:'',textContent:'',
@@ -78,14 +78,25 @@ function harness(search='',responses=[missing()]) {
   }
   const requests=[];
   const location={search,hash:'',href:'http://127.0.0.1:8784/'+search};
-  const window={addEventListener(name,fn){handlers.set(name,fn);}};
-  const context={document:{getElementById:el,createElement:()=>el('option')},window,location,URL,URLSearchParams,Intl,Map,Set,Date,JSON,Number,String,Array,Promise,Error,
+  const window={FBN_SNAPSHOT:snapshot,addEventListener(name,fn){handlers.set(name,fn);}};
+  const document={getElementById:id=>id==='frozen-analytics'&&!frozenPage?null:el(id),createElement:()=>el('option')};
+  const context={document,window,location,URL,URLSearchParams,Intl,Map,Set,Date,JSON,Number,String,Array,Promise,Error,
     setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},
     fetch:async url=>{requests.push(url);const response=responses.length>1?responses.shift():responses[0];if(response instanceof Error)throw response;return {ok:true,json:async()=>await response};}};
   vm.runInNewContext(fs.readFileSync('web/task-analytics/analytics-results.js','utf8'),context);
   return {elements,requests,handlers,timers};
 }
 async function flush(){await Promise.resolve();await Promise.resolve();await new Promise(resolve=>setTimeout(resolve,0));}
+
+test('the current page reserves legacy analytics loading for frozen snapshots',async()=>{
+  const local=harness('?configure=1',[saved()],{frozenPage:true});
+  const frozen=harness('',[saved()],{frozenPage:true,snapshot:true});
+  await flush();
+  assert.deepEqual(local.requests,[]);
+  assert.deepEqual(frozen.requests,['/api/task-analytics/latest']);
+  assert.equal(frozen.elements.get('analysis-content').hidden,false);
+  assert.equal(frozen.elements.get('[data-open-configuration]').hidden,true);
+});
 
 test('empty combined page opens configuration without substituting captured records',async()=>{
   const page=harness();await flush();

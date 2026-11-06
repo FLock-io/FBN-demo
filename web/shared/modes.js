@@ -3,8 +3,7 @@
   const legacyAnalytics = ['/task-analytics.html','/task-analytics/index.html','/task-analytics/','/analytics.html'].includes(location.pathname);
   if (legacyAnalytics) {
     const query = new URLSearchParams(location.search);
-    if (!query.has('configure')) query.set('configure','1');
-    const destination = '/?' + query + (location.hash || '');
+    const destination = '/' + (query.toString() ? '?' + query : '') + (location.hash || '');
     const fallback = document.getElementById('merged-analytics-link');
     if (fallback) fallback.href = destination;
     location.replace(destination);
@@ -37,6 +36,6 @@
   }
   if(page==='workflow'||page==='task-summary'||page==='analytics'){
     for(const a of document.querySelectorAll('a[href="/"],a[href="/observatory/index.html"],a[href="/workflow.html"],a[href="/plugin.html"],a[href="/batch-review/index.html"]'))a.href=a.getAttribute('href')+'?'+context;
-    for(const a of document.querySelectorAll('a[href="/task-analytics.html"],a[href="/task-analytics/index.html"],a[href="/analytics.html"]'))a.href='/?'+context+'&configure=1';
+    for(const a of document.querySelectorAll('a[href="/task-analytics.html"],a[href="/task-analytics/index.html"],a[href="/analytics.html"]'))a.href='/?'+context;
   }
 })();

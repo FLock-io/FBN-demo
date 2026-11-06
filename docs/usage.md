@@ -15,7 +15,7 @@
 
 The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses exactly `gpt-6-luna` / medium for both requests. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content; Codex is launched directly with ephemeral sessions and disabled history, without an added operating-system write block. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
-A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
+A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 
 ```bash
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE
@@ -48,9 +48,9 @@ By default, capture imports seven days and refreshes every 60 seconds. `--interv
 
 ## 01 Task summary
 
-Open `/batch-review/index.html?mode=actual&source=personal`. Select a folder or one supported summary file. Inspect the request, outputs and conversation; save optional answers about reuse, satisfaction and whether the result worked. Unanswered fields stay unknown.
+Open `/batch-review/index.html?mode=actual&source=personal`. The page opens `task-summary-2026-11-05` when present unless another default is saved in Settings. You can open a different folder or choose one summary file. Restricted submissions show the saved summary information and automatic classification. A conversation is shown when the record contains one.
 
-Folder reviews are saved as `batch-review-result.json` beside the source summaries. Original summary files remain unchanged. Single-file reviews and explicitly available inputs persist in `data/local/task-summary-library/`. Matching uses summary identity, revision and exact source hash; changed files require a new selection/review match.
+Save optional answers about reuse, satisfaction and whether the result worked. Unanswered fields stay unknown. In a local folder, restricted submissions save the three answers inside the selected summary file. For a browser-selected restricted file, download the revised summary to keep the answers. Legacy folder reviews are saved separately in `batch-review-result.json`. Legacy single-file reviews and explicitly available inputs persist in `data/local/task-summary-library/`. Matching uses summary identity, revision and exact source hash.
 
 Mark eligible sessions **available for analytics**, individually or in bulk. The selection covers available sessions across folders. Task-only and unfinished records remain reviewable but do not enter the current session pipeline. Removing/resetting library content affects managed copies; it does not remove original source folders. Previously generated reports have their own lifecycle.
 
@@ -82,15 +82,9 @@ This serves the shared reviewer and saves folder reviews; use the complete appli
 
 ## 02 Task analytics
 
-Open `/?mode=actual&source=personal`. Expand **Analysis configuration** to choose an evaluator and reasoning setting. The default is `gpt-6-luna`, medium reasoning, using the local Codex transport.
+Open `/?mode=actual&source=personal` to inspect the results already saved in `data/local/task-summary-2026-11-05`. The batch overview compares session counts, primary categories, difficulty and reasoning levels by work model. A session counts once per model it used, so model totals can overlap. Choose a session to see its saved classification, outcomes, interaction signals, processing coverage and human feedback. Reload the page to read changes saved by the summary reviewer.
 
-- **Clear analytics data** asks for confirmation, then deletes saved runs and reports under `data/local/session-analytics/`, frozen analytics inputs and run history. Session summaries, selections and reviews are kept. Clearing is blocked during an active operation. Custom command-line output folders are outside this cleanup.
-- **Run analytics** sends retained conversation evidence and optional tool excerpts to the chosen evaluator. This may contain private information.
-- Saved results show evidence, processing coverage, human reviews and automatic interpretations separately. Changes to selected inputs or reviews mark them stale.
-
-The latest saved result loads without running a model. Run progress continues while configuration is collapsed. Failed/partial runs remain visible and do not count as a current successful analysis.
-
-Standalone commands use the same pipeline:
+Use the standalone analytics commands for older detailed summaries and reports:
 
 ```bash
 python3 -m fbn analytics --help
@@ -103,13 +97,15 @@ python3 -m fbn analytics report \
   --output-dir data/local/session-analytics/example
 ```
 
-`validate` and `report` require a completed or partially completed saved run; a prepare-only directory has no assessments to validate/report. These commands make no model calls. Use `run --help` for automated execution settings. Report regeneration can refresh matching human reviews without rerunning assessments. The current application can also regenerate a report for its selected saved output.
+`validate` and `report` require a completed or partially completed saved run with assessments. These commands make no model calls. Use `run --help` for automated execution settings. Report regeneration can refresh matching human reviews without rerunning assessments.
 
 ## 03 Dashboard
 
-Open `/observatory/index.html?source=personal`. Inspect rolling activity, reviewed scores and configuration comparisons. The adjustable aggregate combines relative work-turn activity with the human worked score; both inputs must exist. It is a descriptive personal measure, not a community quality benchmark.
+Open `/observatory/index.html?source=personal`. When the local workspace contains `task-summary-2026-11-05`, the dashboard opens that batch by default. Use **Session window** in Aggregate experience to view the full batch or the last 7, 14, or 30 days. The dashboard uses the work date in each summary file and counts calendar days through today in Shanghai. Usage and feedback both cover those same sessions. Summaries without a work date appear in the full batch. The comparison view shows reuse, satisfaction and worked scores by model and reasoning setting. Open Task Analytics or Task Summary to see feedback for an individual session. Reload the dashboard to pick up saved changes.
 
-Human feedback covers selected sessions; activity uses the displayed rolling window. Sessions using multiple configurations can appear in several rows. The task type × complexity comparison uses automatic classifications from saved session analytics. Each selected configuration shows matching session counts and mean worked-as-intended review scores for each type/complexity combination. Missing classifications remain unknown; missing scores remain unavailable. These counts cover all analyzed sessions, independently of the usage window.
+Choose saved analytics in the evidence source menu to inspect the older selection and its rolling activity windows. The adjustable aggregate combines relative work-turn activity with the human worked score when both inputs are available. It describes one participant's experience.
+
+In the older saved analytics view, human feedback and task classifications cover all analyzed sessions, while activity uses the displayed rolling window. Sessions using multiple configurations can appear in several rows. The task type × complexity comparison shows matching session counts and mean worked-as-intended review scores for each type and complexity combination. Missing classifications remain unknown. Missing scores remain unavailable.
 
 Choose the illustrative example to explore fictional data. Missing personal results stay unavailable instead of falling back to examples.
 

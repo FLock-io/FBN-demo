@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-async function page(initialSettings, {rejectSettingsSave=false}={}) {
+async function page(initialSettings, {rejectSettingsSave=false, snapshot=false}={}) {
   class Element {
     constructor() { this.children=[]; this.value=''; this.textContent=''; this.disabled=false; this.classList={toggle(){}}; }
     append(...children) { this.children.push(...children); }
@@ -14,7 +14,7 @@ async function page(initialSettings, {rejectSettingsSave=false}={}) {
   }
   const elements = new Map();
   const element = id => { if (!elements.has(id)) elements.set(id,new Element()); return elements.get(id); };
-  const root = {querySelector(selector) { return element(selector.match(/\[id="(.*)"\]/)[1]); }, querySelectorAll() { return []; }};
+  const root = {querySelector(selector) { const id = selector.match(/\[id="(.*)"\]/)?.[1]; return id ? element(id) : null; }, querySelectorAll() { return []; }};
   const calls=[];
   const stored=new Map([['fbn-session-review-folder','/old-tab-folder']]);
   let settings={...initialSettings};
@@ -43,7 +43,21 @@ async function page(initialSettings, {rejectSettingsSave=false}={}) {
     }};
   vm.createContext(context);
   vm.runInContext(fs.readFileSync('web/task-summary/review.js','utf8'),context);
-  await context.window.initBatchReview(root,'/api/batch-review');
+  const adapter = snapshot ? {
+    readOnly:true,
+    attach() {},
+    request(path, options={}) {
+      calls.push({path, method:options.method || 'GET'});
+      if (path === '/api/config') return {default_folder:'/frozen'};
+      if (path === '/api/open-folder') return {
+        folder:'/frozen', batch_id:'frozen', files:['reviewed.json','unreviewed.json'],
+        result:{reviews:{'reviewed.json':{source_sha256:'sha', will_use:false, happy_with_work:'neutral', worked_score:4}}},
+      };
+      if (path.startsWith('/api/document/')) return {sha256:'sha', document:{schema:'fbn-session-summary-1',conversation:{messages:[]}}};
+      throw Error('Unexpected request '+path);
+    },
+  } : null;
+  await context.window.initBatchReview(root,'/api/batch-review',adapter);
   return {element,calls,stored,settings};
 }
 
@@ -99,4 +113,23 @@ test('reset clears displayed evidence and persists blank startup until a new loa
   const resumed=blank.calls.find(call=>call.path==='/api/task-library/settings'&&call.method==='POST');
   assert.equal(resumed.payload.start_blank,false);
   assert.equal(blank.element('position').textContent,'1 / 1');
+});
+
+test('frozen summaries show saved answers without editable feedback or download controls',async()=>{
+  const ui=await page({}, {snapshot:true});
+  const values=ui.element('snapshot-review-values');
+  await ui.element('previous').onclick();
+  assert.equal(ui.element('review').hidden,true);
+  assert.equal(values.hidden,false);
+  assert.deepEqual(values.children.map(child=>child.textContent),[
+    'Will I use this result?','No','Was I happy with the work?','Neutral','Did the result actually work?','4 / 5',
+  ]);
+  const reads=ui.calls.length;
+  await ui.element('review').onsubmit({preventDefault(){}});
+  ui.element('export').onclick();
+  assert.equal(ui.calls.length,reads);
+  await ui.element('next').onclick();
+  assert.equal(values.hidden,true);
+  assert.equal(values.children.length,0);
+  assert.match(ui.element('status').textContent,/No matching human review/);
 });

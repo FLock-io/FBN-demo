@@ -1,7 +1,9 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
 const {
-  configurationKey, aggregateRows, chooseConfigurations, taskStats, overlapNote,
+  configurationKey, aggregateRows, chooseConfigurations, taskStats, overlapNote, projectSubmissions,
 } = require('../../web/dashboard/dashboard.js');
 
 const activity = (model, effort, turns, sessions = 1) => ({
@@ -132,4 +134,139 @@ test('classification comparison groups saved task types and complexity by exact 
   assert.deepEqual(groups[1].cells,[{sessions:2,answered:2,mean:3},{sessions:1,answered:1,mean:4}]);
   assert.deepEqual(groups[0].cells,[{sessions:1,answered:0,mean:null},{sessions:0,answered:0,mean:null}]);
   assert.deepEqual(classificationRows([], [a]), []);
+});
+
+const setup = (model, reasoning_effort) => ({model, reasoning_effort});
+function submission(label, review, turns, workSetup, segments) {
+  return {label, record:{
+    analytics:{classification:{primary_category:'coding', difficulty:'complex'}},
+    human_feedback:review ? {source:'user_review', ...review} : null,
+    timing:{work_turns:turns}, work_setup:workSetup,
+    setup_segments:segments.map(([setup, work_turns]) => ({setup, work_turns})),
+  }};
+}
+const alpha = setup('alpha', 'high'), beta = setup('beta', 'medium');
+const batch = {
+  schema:'fbn-dashboard-submissions-1', available:true, folder:'task-summary-2026-11-05', invalid_count:0,
+  sessions:[
+    submission('Example <one>', {will_use:false, happy_with_work:'neutral', worked_score:2}, 5,
+      [alpha,beta,alpha], [[alpha,1], [alpha,2], [beta,2]]),
+    submission('Example two', {will_use:true, happy_with_work:null, worked_score:5}, 3, [alpha], [[alpha,3]]),
+    submission('Example three', null, null, [beta], [[beta,null]]),
+  ],
+};
+
+test('submission feedback tracks each answer and counts a mixed session once per work configuration', () => {
+  const projected = projectSubmissions(batch);
+  const {overall, configurations} = projected.feedback;
+  assert.deepEqual(overall.review_coverage, {numerator:2, denominator:3});
+  assert.deepEqual(overall.will_use, {yes:1, no:1, answered:2});
+  assert.deepEqual(overall.satisfaction, {positive:0, neutral:1, negative:0, answered:1});
+  assert.deepEqual(overall.worked_score, {mean:3.5, answered:2});
+  assert.equal(configurations[0].session_summaries, 2);
+  assert.equal(configurations[1].reviewed_session_summaries, 1);
+  assert.equal(projected.activity.cohort.work_turns, null);
+  assert.equal(projected.activity.cohort.configurations[0].work_turns, 6);
+  assert.equal(projected.activity.cohort.configurations[1].work_turns, null);
+  assert.equal(find(aggregateRows(projected, 7), 'alpha', 'high').usageScore, 100);
+});
+
+const script = readFileSync(require.resolve('../../web/dashboard/dashboard.js'), 'utf8');
+const legacy = {...result([activity('legacy', 'low', 15)], [feedback('legacy', 'low', 4)]),
+  schema:'fbn-latest-session-analytics-1', available:true, sessions:[{category:'coding'}]};
+async function openDashboard(search, sources, window = {}) {
+  const elements = new Map(), calls = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {closest:() => ({style:{}})});
+    return elements.get(id);
+  };
+  const location = {search, pathname:'/observatory/index.html'};
+  vm.runInNewContext(script, {
+    URL, URLSearchParams, location, window,
+    document:{getElementById:element, querySelector:element, querySelectorAll:() => []},
+    fetch:async path => {
+      calls.push(path);
+      if (!sources[path]) throw Error('Unexpected request');
+      return {ok:true, json:async () => sources[path]};
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  return {calls, element, location};
+}
+
+test('the local dashboard compares November 5 feedback by configuration without a session feedback section', async () => {
+  const {calls, element, location} = await openDashboard('?source=personal', {'/api/dashboard/submissions':batch});
+  assert.deepEqual(calls, ['/api/dashboard/submissions']);
+  const markup = element('app').innerHTML;
+  assert.match(markup, /task-summary-2026-11-05/);
+  assert.doesNotMatch(markup, /Your session feedback|See feedback by session/);
+  const summary = element('dashboard-summary').innerHTML;
+  assert.match(summary, /Matching user reviews/);
+  assert.match(summary, /3\.5 <small>\/ 5<\/small>/);
+  const comparison = element('comparison-table').innerHTML;
+  assert.match(comparison, /Configuration feedback comparison/);
+  assert.match(comparison, /Would use/);
+  assert.match(comparison, /Positive \/ neutral \/ negative/);
+  assert.match(comparison, /Worked as intended/);
+  assert.doesNotMatch(markup, /Last 7 days/);
+  const select = element('evidence-source');
+  assert.equal(select.value, 'batch');
+  select.value = 'actual';
+  select.onchange();
+  assert.equal(location.href, '/observatory/index.html?source=personal&mode=actual&cohort=saved');
+});
+
+test('the batch selector applies one session window to usage, feedback and the combined score', async () => {
+  const indexed = {
+    ...batch,
+    sessions: batch.sessions.map(({label, record}, i) => ({label, record:{...record, record_id:String(i)}})),
+    date_windows:{as_of:'2026-11-06', dated_record_ids:['0','1'], windows:{7:[], 14:['1'], 30:['0','1']}},
+  };
+  const {calls, element} = await openDashboard('?source=personal&cohort=saved',
+    {'/api/dashboard/submissions':indexed}, {FBN_HOSTED:true, FBN_SNAPSHOT:true, FBN_RESTRICTED_SNAPSHOT:true});
+  const select = element('usage-days');
+  const summary = () => element('dashboard-summary').innerHTML;
+  const comparison = () => element('comparison-table').innerHTML;
+  const show = days => { select.value = String(days); select.onchange(); };
+
+  assert.equal(select.value, '0');
+  assert.match(element('app').innerHTML, /Last 7 days.*Last 14 days.*Last 30 days/);
+  assert.match(element('batch-period-note').textContent, /Nov 6, 2026.*1 undated session/);
+  assert.match(summary(), /3\.5 <small>\/ 5<\/small>/);
+  show(14);
+  assert.match(summary(), /Work turns · last 14 days<\/span><strong>3<\/strong>/);
+  assert.match(summary(), /5 <small>\/ 5<\/small>/);
+  assert.match(comparison(), /Aggregate \/ 100<\/td><td>100<\/td>/);
+  assert.doesNotMatch(comparison(), /beta/);
+  show(30);
+  assert.match(summary(), /Work turns · last 30 days<\/span><strong>8<\/strong>/);
+  assert.match(summary(), /3\.5 <small>\/ 5<\/small>/);
+  assert.match(comparison(), /Aggregate \/ 100<\/td><td>81\.3<\/td>/);
+  show(7);
+  assert.match(element('experience-chart').innerHTML, /No dated sessions in this window/);
+  assert.match(summary(), /Work turns · last 7 days<\/span><strong>0<\/strong>/);
+  show(0);
+  assert.match(summary(), /<strong>3<\/strong><small>3 analyzed/);
+  assert.match(element('experience-chart').innerHTML, /beta/);
+  assert.deepEqual(calls, ['/api/dashboard/submissions']);
+});
+
+test('saved analytics remains available when the batch is absent or explicitly deselected', async () => {
+  const paths = {'/api/dashboard/submissions':{...batch, available:false, sessions:[]}, '/api/task-analytics/latest':legacy};
+  const missing = await openDashboard('?source=personal', paths);
+  assert.deepEqual(missing.calls, ['/api/dashboard/submissions','/api/task-analytics/latest']);
+  assert.match(missing.element('app').innerHTML, /Last 7 days/);
+  assert.doesNotMatch(missing.element('app').innerHTML, /Your session feedback/);
+  const saved = await openDashboard('?source=personal&cohort=saved', paths);
+  assert.deepEqual(saved.calls, ['/api/task-analytics/latest']);
+  const select = saved.element('evidence-source');
+  assert.equal(select.value, 'actual');
+  select.value = 'batch';
+  select.onchange();
+  assert.equal(saved.location.href, '/observatory/index.html?source=personal&mode=actual');
+  const snapshot = await openDashboard('?source=personal', paths, {FBN_SNAPSHOT:true});
+  assert.deepEqual(snapshot.calls, ['/api/task-analytics/latest']);
+  const demo = await openDashboard('?source=demo&mode=synthetic', paths);
+  assert.deepEqual(demo.calls, []);
+  assert.match(demo.element('app').innerHTML, /Illustrative example/);
 });

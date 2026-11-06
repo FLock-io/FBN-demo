@@ -3,96 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Configure session analytics and explore saved analysis with your reviews and conversation evidence.">
+  <meta name="description" content="Inspect saved session analysis, including automatic classification, outcomes and coverage.">
   <title>02 task analytics · FBN</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/modes.css">
-  <link rel="stylesheet" href="/task-analytics/task-analytics.css">
   <link rel="stylesheet" href="/analytics-results.css">
   <script src="/modes.js" defer></script>
-  <script src="/task-analytics/task-analytics.js" defer></script>
+  <script src="/task-analytics/model-breakdown.js" defer></script>
+  <script src="/task-analytics/saved-results.js" defer></script>
   <script src="/analytics-results.js" defer></script>
-  <script src="/task-analytics/session-analysis.js" defer></script>
 </head>
 <body>
 <div class="shell">
   <header class="top results-top">
     <a class="brand" href="/">FBN<span> / task analytics</span></a>
-    <span class="badge observed">02 / Configure and explore</span>
+    <span class="badge observed">02 / Saved results</span>
   </header>
-  <div id="analytics-error" class="alert" role="alert" hidden></div>
-  <div id="analytics-notice" class="notice" role="status" aria-live="polite"></div>
-  <section id="session-analysis-panel" class="panel" hidden aria-labelledby="session-analysis-heading">
-    <h2 id="session-analysis-heading">Session analysis</h2>
-    <p>Capture and analyse a saved session in one run. Detailed content stays in memory unless you choose to save a private archive.</p>
-    <p id="session-analysis-profile" class="muted small"></p>
-    <form id="session-analysis-form" class="analytics-form">
-      <label>Saved session path inside the local workspace<input id="session-analysis-source" required spellcheck="false"></label>
-      <label>Optional session name for the filename<input id="session-analysis-name" spellcheck="false" aria-describedby="session-analysis-save-hint"></label>
-      <label><input id="session-analysis-save-submission" type="checkbox" checked> Save restricted submission</label>
-      <p id="session-analysis-save-hint" class="muted small">Saved by default in <code>data/local/task-summary-YYYY-MM-DD/</code> as <code>&lt;session-name&gt;-&lt;random-id&gt;.json</code>. Without a name, the filename uses the selected source file’s name without its extension. The name is used only for the filename and is not added to the submission.</p>
-      <label id="session-analysis-submission-label">Optional submission destination<input id="session-analysis-submission-path" spellcheck="false" placeholder="Leave blank to use the default dated folder"></label>
-      <label><input id="session-analysis-save-archive" type="checkbox"> Save detailed private archive</label>
-      <label id="session-analysis-archive-label" hidden>Private archive destination<input id="session-analysis-archive-path" spellcheck="false"></label>
-      <button id="session-analysis-run" type="submit" class="primary">Analyse session</button>
-    </form>
-    <p id="session-analysis-status" role="status" aria-live="polite"></p>
-    <pre id="session-analysis-preview" class="analytics-output" hidden></pre>
-    <button id="session-analysis-download" type="button" hidden>Download restricted submission</button>
-    <p class="muted small">Review the downloaded submission in 01 task summary to add the three optional feedback answers.</p>
-  </section>
-  <details id="analytics-configuration" class="analytics-configuration">
-    <summary>
-      <span class="configuration-summary-copy"><strong>Private analytics maintenance</strong><small>Existing saved-summary workflow and detailed artifacts</small></span>
-      <span class="configuration-toggle configuration-show">Show configuration <span aria-hidden="true">+</span></span>
-      <span class="configuration-toggle configuration-hide">Hide configuration <span aria-hidden="true">−</span></span>
-    </summary>
-    <div class="configuration-content">
-    <section class="analytics-layout">
-      <form id="analytics-form" class="panel analytics-form">
-        <div class="section-head"><div><p class="eyebrow">Pipeline configuration</p><h2>Choose the analysis</h2></div></div>
-        <p class="muted small">This run uses every session summary made available for analytics on the task-summary page. Update the selections there, then refresh this page before running analytics.</p>
-        <div class="form-grid">
-          <label>Model label<input id="model" name="model" required value="gpt-6-luna" spellcheck="false"></label>
-          <label>Reasoning<select id="reasoning" name="reasoning"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
-          <label>Provider<select id="provider" name="provider"><option value="codex" selected>Codex runtime</option><option value="openai-responses">OpenAI Responses API</option></select></label>
-          <label>Optional tool excerpts<input id="tool-excerpts" name="tool_excerpts" type="number" min="0" value="0"></label>
-        </div>
-        <div class="analytics-actions">
-          <button id="refresh-library" type="button">Refresh available sessions</button>
-          <button id="run" type="submit" class="primary">Run analytics</button>
-          <button id="clear-analytics" type="button">Clear analytics data</button>
-        </div>
-        <p class="note"><strong>Run analytics</strong> sends retained conversation text and selected tool excerpts to the chosen provider; this may contain private project or personal information. Clear analytics data removes saved analytics runs, reports and run history, while keeping session summaries and reviews.</p>
-      </form>
-
-      <aside class="panel analytics-boundary">
-        <p class="eyebrow">Evidence boundary</p>
-        <h2>What this page records</h2>
-        <p id="library-status" class="library-status" role="status">Checking stored sessions…</p>
-        <p id="reviewed-feedback-status" class="muted small" role="status"></p>
-        <ul>
-          <li>Independent annotations and exact evidence quotes.</li>
-          <li>Input fingerprints, run status, coverage and evaluator usage.</li>
-          <li>Reports that remain outside usage totals and dashboard feedback.</li>
-        </ul>
-        <p class="muted small">Automatic assessments and your saved review answers are reported separately. Feedback statistics use the recorded work model and reasoning setting. Unknown acceptance, satisfaction, and success stay unknown.</p>
-      </aside>
-    </section>
-
-    <section class="panel analytics-status" aria-labelledby="status-heading">
-      <div class="section-head"><div><p class="eyebrow">Run status</p><h2 id="status-heading">Waiting for a pipeline action</h2></div><span id="status-badge" class="badge">Not started</span></div>
-      <p id="status-message" class="muted">Refresh the available sessions, then start a run.</p>
-      <progress id="status-progress" max="1" value="0" hidden></progress>
-      <dl id="status-details" class="status-details"></dl>
-      <div id="report-links" class="report-links" hidden></div>
-      <pre id="status-output" class="analytics-output" hidden></pre>
-    </section>
-    </div>
-  </details>
   <main id="analytics-result" aria-label="Session analytics results">
-    <div id="analysis-status" class="result-state" role="status">Loading saved session analytics…</div>
-    <div id="analysis-content" hidden></div>
+    <div id="saved-results">
+      <div class="result-state" role="status">Loading saved session analysis…</div>
+    </div>
+    <div id="frozen-analytics" hidden>
+      <div id="analysis-status" class="result-state" role="status">Loading saved session analytics…</div>
+      <div id="analysis-content" hidden></div>
+    </div>
   </main>
 </div>
 </body>

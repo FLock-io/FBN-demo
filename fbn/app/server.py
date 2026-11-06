@@ -7,8 +7,9 @@ from urllib.parse import parse_qs, urlparse
 
 from fbn.dashboard.captured_tasks import redacted_export, window
 from fbn.dashboard.projection import dashboard_data
+from fbn.dashboard.submissions import dashboard_submissions
 from fbn.app.assets import asset_path
-from fbn.session_analysis.review import ReviewService, PAGE
+from fbn.session_analysis.review import DEFAULT_FOLDER, PAGE, ReviewService
 from fbn.session_analysis.service import SessionAnalyticsService, SessionAnalysisService
 from fbn.session_analysis.library import SessionLibrary, MAX_TOTAL_UPLOAD_BYTES
 
@@ -17,7 +18,7 @@ def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=Non
     if host != "127.0.0.1":
         raise ValueError("The personal dashboard must bind to 127.0.0.1.")
 
-    reviews = ReviewService()
+    reviews = ReviewService(default_folder=engine.local / DEFAULT_FOLDER.name)
     combined = session_analysis or SessionAnalysisService(engine.local)
     if library is None:
         library = getattr(analytics, "library", None) or SessionLibrary(library_root=engine.local / "task-summary-library")
@@ -51,16 +52,19 @@ def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=Non
         batch = reviews.batches.get(key) if isinstance(key, str) else None
         if batch is None:
             raise ValueError("Reload the summary folder before changing analytics availability.")
-        names = body.get("filenames") if changing else list(batch.files)
+        sources = {name: path for name, path in batch.files.items() if name not in batch.restricted_files}
+        if not changing and not sources:
+            return [], []
+        names = body.get("filenames") if changing else list(sources)
         if not isinstance(names, list) or not names or len(names) > library.MAX_FILES_PER_UPLOAD:
             raise ValueError("Choose summary filenames from the loaded folder.")
-        if len(set(names)) != len(names) or any(not isinstance(name, str) or name not in batch.files for name in names):
-            raise ValueError("A selected summary is not in the loaded folder.")
+        if any(not isinstance(name, str) or name not in sources for name in names) or len(set(names)) != len(names):
+            raise ValueError("Select summaries from the loaded folder that support session analytics.")
         expected = body.get("source_sha256") or {}
         if not isinstance(expected, dict):
             raise ValueError("Summary fingerprints must be an object.")
         records = []
-        for name, source in batch.files.items():
+        for name, source in sources.items():
             if source.is_symlink() or source.resolve().parent != batch.folder or not source.is_file():
                 raise ValueError("A summary is missing or changed. Reload the folder.")
             if source.stat().st_size > library.MAX_FILE_BYTES:
@@ -110,6 +114,12 @@ def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=Non
                 return self.send({"error": "Invalid local host."}, 403)
             path, opts = self.query()
             try:
+                if path == "/api/dashboard/submissions":
+                    origin = self.headers.get("Origin")
+                    if ((origin and origin != "http://" + self.headers["Host"])
+                            or self.headers.get("Sec-Fetch-Site") == "cross-site"):
+                        return self.send({"error": "Use the local dashboard origin."}, 403)
+                    return self.send(dashboard_submissions(engine.local))
                 if path == "/api/session-analysis/config":
                     return self.send(combined.config())
                 if path == "/api/session-analysis/schema":
@@ -244,6 +254,9 @@ def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=Non
                             selected, all_files = availability_files(body, changing=library_route == "/availability")
                             if library_route == "/availability":
                                 library.set_availability(selected, body.get("enabled"), reviews=body.get("reviews"))
+                            elif body.get("batch_id") is not None and not all_files:
+                                return self.send({"files": [], "total_count": 0, "eligible_count": 0, "available_count": 0,
+                                                  "global_available_count": library.list()["session_summary_count"]})
                             return self.send(library.availability(all_files))
                     if library_route == "/review":
                         return self.send(library.record_user_review(body))

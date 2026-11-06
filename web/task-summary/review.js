@@ -1,6 +1,6 @@
 // Restricted records use their own validated in-memory path, never the private summary library.
 window.FBNRestrictedRecords = (() => {
-  const schema = {"type":"object","properties":{"schema":{"type":"string","enum":["fbn-session-submission-1"]},"record_id":{"type":"string","format":"uuid4"},"revision":{"type":"integer","minimum":1,"maximum":1000000000000000},"scope":{"type":"object","properties":{"unit":{"type":"string","enum":["session"]},"execution_status":{"type":"string","enum":["completed","interrupted","incomplete","unknown"]},"interval_complete":{"type":["boolean","null"]},"source_coverage":{"type":"string","enum":["complete","partial","unknown"]}},"required":["unit","execution_status","interval_complete","source_coverage"],"additionalProperties":false},"tools":{"type":"object","properties":{"total_calls":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"counts":{"type":"object","properties":{"terminal":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"file":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"search":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"browser":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"other":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["terminal","file","search","browser","other"],"additionalProperties":false},"counts_complete":{"type":["boolean","null"]}},"required":["total_calls","counts","counts_complete"],"additionalProperties":false},"work_setup":{"type":"array","items":{"type":"object","properties":{"harness":{"type":"string","enum":["codex","claude-code","gemini-cli","unknown"]},"provider":{"type":"string","enum":["openai","anthropic","google","unknown"]},"model":{"type":"string","enum":["unknown","gpt-6.1-luna","gpt-6-luna","gpt-6.1-sol","gpt-6-sol","gpt-6-astra","gpt-6.1-terra","gpt-5.4","gpt-5.3-codex","gpt-5.2-codex","gpt-5.2","gpt-5.1-codex","gpt-5.1-codex-mini","gpt-5","gpt-4.1","gpt-4o","claude-opus-4-6","claude-sonnet-4-6","gemini-3-pro","gemini-3-flash"]},"reasoning_effort":{"type":"string","enum":["none","minimal","low","medium","high","xhigh","max","unknown"]},"runtime_version":{"type":["string","null"],"format":"public_version"},"permissions":{"type":"array","items":{"type":"string","enum":["read-only","workspace-write","danger-full-access","full-access","external-sandbox","on-request","never","untrusted","on-failure","user","auto_review","unknown"]}}},"required":["harness","provider","model","reasoning_effort","runtime_version","permissions"],"additionalProperties":false}},"setup_segments":{"type":"array","items":{"type":"object","properties":{"segment":{"type":"integer","minimum":1,"maximum":1000000000000000},"setup":{"type":"object","properties":{"harness":{"type":"string","enum":["codex","claude-code","gemini-cli","unknown"]},"provider":{"type":"string","enum":["openai","anthropic","google","unknown"]},"model":{"type":"string","enum":["unknown","gpt-6.1-luna","gpt-6-luna","gpt-6.1-sol","gpt-6-sol","gpt-6-astra","gpt-6.1-terra","gpt-5.4","gpt-5.3-codex","gpt-5.2-codex","gpt-5.2","gpt-5.1-codex","gpt-5.1-codex-mini","gpt-5","gpt-4.1","gpt-4o","claude-opus-4-6","claude-sonnet-4-6","gemini-3-pro","gemini-3-flash"]},"reasoning_effort":{"type":"string","enum":["none","minimal","low","medium","high","xhigh","max","unknown"]},"runtime_version":{"type":["string","null"],"format":"public_version"},"permissions":{"type":"array","items":{"type":"string","enum":["read-only","workspace-write","danger-full-access","full-access","external-sandbox","on-request","never","untrusted","on-failure","user","auto_review","unknown"]}}},"required":["harness","provider","model","reasoning_effort","runtime_version","permissions"],"additionalProperties":false},"work_turns":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"usage":{"type":"object","properties":{"input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"cached_input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"reasoning_output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"total_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"missing":{"type":"boolean"},"partial":{"type":"boolean"}},"required":["input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens","total_tokens","missing","partial"],"additionalProperties":false},"status_counts":{"type":"object","properties":{"completed":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"interrupted":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"incomplete":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"unknown":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["completed","interrupted","incomplete","unknown"],"additionalProperties":false}},"required":["segment","setup","work_turns","usage","status_counts"],"additionalProperties":false}},"timing":{"type":"object","properties":{"elapsed_minutes":{"type":["number","null"],"minimum":0,"maximum":1000000000000000},"first_token_ms":{"type":["number","null"],"minimum":0,"maximum":1000000000000000},"work_turns":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"subsequent_instructions":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["elapsed_minutes","first_token_ms","work_turns","subsequent_instructions"],"additionalProperties":false},"work_usage":{"type":"object","properties":{"input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"cached_input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"reasoning_output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"total_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"missing":{"type":"boolean"},"partial":{"type":"boolean"}},"required":["input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens","total_tokens","missing","partial"],"additionalProperties":false},"analytics":{"type":"object","properties":{"classification":{"type":"object","properties":{"primary_category":{"type":"string","enum":["coding","research","writing","data","operations","other","unknown"]},"secondary_categories":{"type":"array","items":{"type":"string","enum":["coding","research","writing","data","operations","other","unknown"]}},"difficulty":{"type":"string","enum":["routine","complex","unknown"]},"multiple_objectives":{"type":["boolean","null"]}},"required":["primary_category","secondary_categories","difficulty","multiple_objectives"],"additionalProperties":false},"outcomes":{"type":"object","properties":{"acceptance":{"type":"object","properties":{"label":{"type":"string","enum":["accepted","partially_accepted","rejected","unknown"]},"scope":{"type":"string","enum":["whole_session","specific_result","prior_or_external","unclear"]},"applies_to_latest_scope":{"type":["boolean","null"]},"confidence":{"type":"string","enum":["high","medium","low","unknown"]},"basis":{"type":"string","enum":["explicit_user_statement","contextual_inference","recorded_check","none"]},"unknown_reasons":{"type":"array","items":{"type":"string","enum":["no_feedback","ambiguous_target","conflicting_evidence","latest_result_unreviewed","multiple_objectives_unresolved","missing_attachment_content","incomplete_analysis","no_process_appraisal","no_success_evidence","bounded_check_only","scope_not_established","unverified_technical_success","no_explicit_use_decision","insufficient_evidence","unsupported_or_invalid_evidence","missing_basis","ambiguous_or_external_scope","invalid_target","substantive_result_after_feedback","no_matching_current_user_statement","no_explicit_mixed_appraisal","no_relevant_current_user_reaction","no_recorded_check_evidence","checks_do_not_establish_satisfaction","other"]}}},"required":["label","scope","applies_to_latest_scope","confidence","basis","unknown_reasons"],"additionalProperties":false},"satisfaction":{"type":"object","properties":{"label":{"type":"string","enum":["positive","mixed","negative","unknown"]},"scope":{"type":"string","enum":["whole_session","specific_result","prior_or_external","unclear"]},"applies_to_latest_scope":{"type":["boolean","null"]},"confidence":{"type":"string","enum":["high","medium","low","unknown"]},"basis":{"type":"string","enum":["explicit_user_statement","contextual_inference","recorded_check","none"]},"unknown_reasons":{"type":"array","items":{"type":"string","enum":["no_feedback","ambiguous_target","conflicting_evidence","latest_result_unreviewed","multiple_objectives_unresolved","missing_attachment_content","incomplete_analysis","no_process_appraisal","no_success_evidence","bounded_check_only","scope_not_established","unverified_technical_success","no_explicit_use_decision","insufficient_evidence","unsupported_or_invalid_evidence","missing_basis","ambiguous_or_external_scope","invalid_target","substantive_result_after_feedback","no_matching_current_user_statement","no_explicit_mixed_appraisal","no_relevant_current_user_reaction","no_recorded_check_evidence","checks_do_not_establish_satisfaction","other"]}}},"required":["label","scope","applies_to_latest_scope","confidence","basis","unknown_reasons"],"additionalProperties":false},"task_success":{"type":"object","properties":{"label":{"type":"string","enum":["succeeded","partially_succeeded","failed","unknown"]},"scope":{"type":"string","enum":["whole_session","specific_result","prior_or_external","unclear"]},"applies_to_latest_scope":{"type":["boolean","null"]},"confidence":{"type":"string","enum":["high","medium","low","unknown"]},"basis":{"type":"string","enum":["explicit_user_statement","contextual_inference","recorded_check","none"]},"unknown_reasons":{"type":"array","items":{"type":"string","enum":["no_feedback","ambiguous_target","conflicting_evidence","latest_result_unreviewed","multiple_objectives_unresolved","missing_attachment_content","incomplete_analysis","no_process_appraisal","no_success_evidence","bounded_check_only","scope_not_established","unverified_technical_success","no_explicit_use_decision","insufficient_evidence","unsupported_or_invalid_evidence","missing_basis","ambiguous_or_external_scope","invalid_target","substantive_result_after_feedback","no_matching_current_user_statement","no_explicit_mixed_appraisal","no_relevant_current_user_reaction","no_recorded_check_evidence","checks_do_not_establish_satisfaction","other"]}}},"required":["label","scope","applies_to_latest_scope","confidence","basis","unknown_reasons"],"additionalProperties":false}},"required":["acceptance","satisfaction","task_success"],"additionalProperties":false},"signals":{"type":"object","properties":{"followup_intent_counts":{"type":"object","properties":{"correction":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"refinement":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"clarification":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"new_requirement":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"exploration":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"authorization":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"status_request":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"topic_change":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"other":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"unknown":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["correction","refinement","clarification","new_requirement","exploration","authorization","status_request","topic_change","other","unknown"],"additionalProperties":false},"reaction_counts":{"type":"object","properties":{"acceptance":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"partial_acceptance":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"rejection":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"iteration_request":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"positive_experience":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"negative_experience":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"success_report":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"failure_report":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"withdrawal":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["acceptance","partial_acceptance","rejection","iteration_request","positive_experience","negative_experience","success_report","failure_report","withdrawal"],"additionalProperties":false},"correction_message_lower_bound":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"unknown_intent_messages":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"substantive_followup_messages":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"correction_count_complete_for_retained_messages":{"type":["boolean","null"]},"acceptance_after_observed_corrections":{"type":["boolean","null"]},"explicit_acceptance_delay_minutes":{"type":["number","null"],"minimum":0,"maximum":1000000000000000},"negative_experience_detected":{"type":["boolean","null"]},"success_report_events":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"failure_report_events":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"iteration_ever_requested":{"type":["boolean","null"]},"iteration_kinds":{"type":"array","items":{"type":"string","enum":["correction","refinement","new_requirement"]}},"iteration_state":{"type":"string","enum":["unknown","closed_by_user","response_recorded_unconfirmed","open_request"]}},"required":["followup_intent_counts","reaction_counts","correction_message_lower_bound","unknown_intent_messages","substantive_followup_messages","correction_count_complete_for_retained_messages","acceptance_after_observed_corrections","explicit_acceptance_delay_minutes","negative_experience_detected","success_report_events","failure_report_events","iteration_ever_requested","iteration_kinds","iteration_state"],"additionalProperties":false}},"required":["classification","outcomes","signals"],"additionalProperties":false},"quality":{"type":"object","properties":{"processing_status":{"type":"string","enum":["complete"]},"source_coverage":{"type":"string","enum":["complete","partial","unknown"]},"analysis_coverage":{"type":"string","enum":["all_retained_messages_declared","partial","unknown"]},"quote_validation":{"type":"string","enum":["passed","partial","unknown"]},"validated_evidence_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"rejected_evidence_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"downgraded_claim_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"excluded_message_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"retained_message_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"inspected_message_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"tool_event_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"inspected_tool_event_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"omitted_tool_event_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"attachment_reference_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"input_truncated":{"type":"boolean"},"tool_coverage":{"type":"string","enum":["none","complete","partial","unknown"]},"warning_codes":{"type":"array","items":{"type":"string","enum":["partial_source_coverage","partial_usage","unknown_configuration","unsupported_event","known_tool_refs_in_message_coverage","rejected_evidence","downgraded_claims","attachment_content_unavailable","excluded_messages","model_identity_unverified","other"]}}},"required":["processing_status","source_coverage","analysis_coverage","quote_validation","validated_evidence_count","rejected_evidence_count","downgraded_claim_count","excluded_message_count","retained_message_count","inspected_message_count","tool_event_count","inspected_tool_event_count","omitted_tool_event_count","attachment_reference_count","input_truncated","tool_coverage","warning_codes"],"additionalProperties":false},"provenance":{"type":"object","properties":{"skill_version":{"type":"string","enum":["1.0.0"]},"pipeline_version":{"type":"string","enum":["1.0.0"]},"submission_contract":{"type":"string","enum":["fbn-session-submission-1"]},"evaluator":{"type":"object","properties":{"harness":{"type":"string","enum":["codex","unknown"]},"model":{"type":"string","enum":["unknown","gpt-6.1-luna","gpt-6-luna","gpt-6.1-sol","gpt-6-sol","gpt-6-astra","gpt-6.1-terra","gpt-5.4","gpt-5.3-codex","gpt-5.2-codex","gpt-5.2","gpt-5.1-codex","gpt-5.1-codex-mini","gpt-5","gpt-4.1","gpt-4o","claude-opus-4-6","claude-sonnet-4-6","gemini-3-pro","gemini-3-flash"]},"reasoning_effort":{"type":"string","enum":["none","minimal","low","medium","high","xhigh","max","unknown"]},"model_identity":{"type":"string","enum":["reported_match","unverified"]}},"required":["harness","model","reasoning_effort","model_identity"],"additionalProperties":false},"evaluation_usage":{"type":"object","properties":{"input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"cached_input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"reasoning_output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"total_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"missing":{"type":"boolean"},"partial":{"type":"boolean"}},"required":["input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens","total_tokens","missing","partial"],"additionalProperties":false},"model_requests":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["skill_version","pipeline_version","submission_contract","evaluator","evaluation_usage","model_requests"],"additionalProperties":false},"human_feedback":{"type":["object","null"],"properties":{"will_use":{"type":["boolean","null"]},"happy_with_work":{"type":["string","null"],"enum":["positive","neutral","negative",null]},"worked_score":{"type":["integer","null"],"minimum":1,"maximum":5},"source":{"type":"string","enum":["user_review"]}},"required":["will_use","happy_with_work","worked_score"],"additionalProperties":false}},"required":["schema","record_id","revision","scope","tools","work_setup","setup_segments","timing","work_usage","analytics","quality","provenance","human_feedback"],"additionalProperties":false};
+  const schema = {"type":"object","properties":{"schema":{"type":"string","enum":["fbn-session-submission-1"]},"record_id":{"type":"string","format":"uuid4"},"revision":{"type":"integer","minimum":1,"maximum":1000000000000000},"scope":{"type":"object","properties":{"unit":{"type":"string","enum":["session"]},"execution_status":{"type":"string","enum":["completed","interrupted","incomplete","unknown"]},"interval_complete":{"type":["boolean","null"]},"source_coverage":{"type":"string","enum":["complete","partial","unknown"]}},"required":["unit","execution_status","interval_complete","source_coverage"],"additionalProperties":false},"tools":{"type":"object","properties":{"total_calls":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"counts":{"type":"object","properties":{"terminal":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"file":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"search":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"browser":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"other":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["terminal","file","search","browser","other"],"additionalProperties":false},"counts_complete":{"type":["boolean","null"]}},"required":["total_calls","counts","counts_complete"],"additionalProperties":false},"work_setup":{"type":"array","items":{"type":"object","properties":{"harness":{"type":"string","enum":["codex","claude-code","gemini-cli","unknown"]},"provider":{"type":"string","enum":["openai","anthropic","google","unknown"]},"model":{"type":"string","enum":["unknown","gpt-6.1-luna","gpt-6-luna","gpt-6.1-sol","gpt-6-sol","gpt-6-astra","gpt-6.1-terra","gpt-5.4","gpt-5.3-codex","gpt-5.2-codex","gpt-5.2","gpt-5.1-codex","gpt-5.1-codex-mini","gpt-5","gpt-4.1","gpt-4o","claude-opus-4-6","claude-sonnet-4-6","gemini-3-pro","gemini-3-flash"]},"reasoning_effort":{"type":"string","enum":["none","minimal","low","medium","high","xhigh","max","ultra","unknown"]},"runtime_version":{"type":["string","null"],"format":"public_version"},"permissions":{"type":"array","items":{"type":"string","enum":["read-only","workspace-write","danger-full-access","full-access","external-sandbox","on-request","never","untrusted","on-failure","user","auto_review","unknown"]}}},"required":["harness","provider","model","reasoning_effort","runtime_version","permissions"],"additionalProperties":false}},"setup_segments":{"type":"array","items":{"type":"object","properties":{"segment":{"type":"integer","minimum":1,"maximum":1000000000000000},"setup":{"type":"object","properties":{"harness":{"type":"string","enum":["codex","claude-code","gemini-cli","unknown"]},"provider":{"type":"string","enum":["openai","anthropic","google","unknown"]},"model":{"type":"string","enum":["unknown","gpt-6.1-luna","gpt-6-luna","gpt-6.1-sol","gpt-6-sol","gpt-6-astra","gpt-6.1-terra","gpt-5.4","gpt-5.3-codex","gpt-5.2-codex","gpt-5.2","gpt-5.1-codex","gpt-5.1-codex-mini","gpt-5","gpt-4.1","gpt-4o","claude-opus-4-6","claude-sonnet-4-6","gemini-3-pro","gemini-3-flash"]},"reasoning_effort":{"type":"string","enum":["none","minimal","low","medium","high","xhigh","max","ultra","unknown"]},"runtime_version":{"type":["string","null"],"format":"public_version"},"permissions":{"type":"array","items":{"type":"string","enum":["read-only","workspace-write","danger-full-access","full-access","external-sandbox","on-request","never","untrusted","on-failure","user","auto_review","unknown"]}}},"required":["harness","provider","model","reasoning_effort","runtime_version","permissions"],"additionalProperties":false},"work_turns":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"usage":{"type":"object","properties":{"input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"cached_input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"reasoning_output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"total_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"missing":{"type":"boolean"},"partial":{"type":"boolean"}},"required":["input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens","total_tokens","missing","partial"],"additionalProperties":false},"status_counts":{"type":"object","properties":{"completed":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"interrupted":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"incomplete":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"unknown":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["completed","interrupted","incomplete","unknown"],"additionalProperties":false}},"required":["segment","setup","work_turns","usage","status_counts"],"additionalProperties":false}},"timing":{"type":"object","properties":{"elapsed_minutes":{"type":["number","null"],"minimum":0,"maximum":1000000000000000},"first_token_ms":{"type":["number","null"],"minimum":0,"maximum":1000000000000000},"work_turns":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"subsequent_instructions":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"work_start_date":{"type":["string","null"],"format":"date"},"work_date":{"type":["string","null"],"format":"date"}},"required":["elapsed_minutes","first_token_ms","work_turns","subsequent_instructions"],"additionalProperties":false},"work_usage":{"type":"object","properties":{"input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"cached_input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"reasoning_output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"total_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"missing":{"type":"boolean"},"partial":{"type":"boolean"}},"required":["input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens","total_tokens","missing","partial"],"additionalProperties":false},"analytics":{"type":"object","properties":{"classification":{"type":"object","properties":{"primary_category":{"type":"string","enum":["coding","research","writing","data","operations","other","unknown"]},"secondary_categories":{"type":"array","items":{"type":"string","enum":["coding","research","writing","data","operations","other","unknown"]}},"difficulty":{"type":"string","enum":["routine","complex","unknown"]},"multiple_objectives":{"type":["boolean","null"]}},"required":["primary_category","secondary_categories","difficulty","multiple_objectives"],"additionalProperties":false},"outcomes":{"type":"object","properties":{"acceptance":{"type":"object","properties":{"label":{"type":"string","enum":["accepted","partially_accepted","rejected","unknown"]},"scope":{"type":"string","enum":["whole_session","specific_result","prior_or_external","unclear"]},"applies_to_latest_scope":{"type":["boolean","null"]},"confidence":{"type":"string","enum":["high","medium","low","unknown"]},"basis":{"type":"string","enum":["explicit_user_statement","contextual_inference","recorded_check","none"]},"unknown_reasons":{"type":"array","items":{"type":"string","enum":["no_feedback","ambiguous_target","conflicting_evidence","latest_result_unreviewed","multiple_objectives_unresolved","missing_attachment_content","incomplete_analysis","no_process_appraisal","no_success_evidence","bounded_check_only","scope_not_established","unverified_technical_success","no_explicit_use_decision","insufficient_evidence","unsupported_or_invalid_evidence","missing_basis","ambiguous_or_external_scope","invalid_target","substantive_result_after_feedback","no_matching_current_user_statement","no_explicit_mixed_appraisal","no_relevant_current_user_reaction","no_recorded_check_evidence","checks_do_not_establish_satisfaction","other"]}}},"required":["label","scope","applies_to_latest_scope","confidence","basis","unknown_reasons"],"additionalProperties":false},"satisfaction":{"type":"object","properties":{"label":{"type":"string","enum":["positive","mixed","negative","unknown"]},"scope":{"type":"string","enum":["whole_session","specific_result","prior_or_external","unclear"]},"applies_to_latest_scope":{"type":["boolean","null"]},"confidence":{"type":"string","enum":["high","medium","low","unknown"]},"basis":{"type":"string","enum":["explicit_user_statement","contextual_inference","recorded_check","none"]},"unknown_reasons":{"type":"array","items":{"type":"string","enum":["no_feedback","ambiguous_target","conflicting_evidence","latest_result_unreviewed","multiple_objectives_unresolved","missing_attachment_content","incomplete_analysis","no_process_appraisal","no_success_evidence","bounded_check_only","scope_not_established","unverified_technical_success","no_explicit_use_decision","insufficient_evidence","unsupported_or_invalid_evidence","missing_basis","ambiguous_or_external_scope","invalid_target","substantive_result_after_feedback","no_matching_current_user_statement","no_explicit_mixed_appraisal","no_relevant_current_user_reaction","no_recorded_check_evidence","checks_do_not_establish_satisfaction","other"]}}},"required":["label","scope","applies_to_latest_scope","confidence","basis","unknown_reasons"],"additionalProperties":false},"task_success":{"type":"object","properties":{"label":{"type":"string","enum":["succeeded","partially_succeeded","failed","unknown"]},"scope":{"type":"string","enum":["whole_session","specific_result","prior_or_external","unclear"]},"applies_to_latest_scope":{"type":["boolean","null"]},"confidence":{"type":"string","enum":["high","medium","low","unknown"]},"basis":{"type":"string","enum":["explicit_user_statement","contextual_inference","recorded_check","none"]},"unknown_reasons":{"type":"array","items":{"type":"string","enum":["no_feedback","ambiguous_target","conflicting_evidence","latest_result_unreviewed","multiple_objectives_unresolved","missing_attachment_content","incomplete_analysis","no_process_appraisal","no_success_evidence","bounded_check_only","scope_not_established","unverified_technical_success","no_explicit_use_decision","insufficient_evidence","unsupported_or_invalid_evidence","missing_basis","ambiguous_or_external_scope","invalid_target","substantive_result_after_feedback","no_matching_current_user_statement","no_explicit_mixed_appraisal","no_relevant_current_user_reaction","no_recorded_check_evidence","checks_do_not_establish_satisfaction","other"]}}},"required":["label","scope","applies_to_latest_scope","confidence","basis","unknown_reasons"],"additionalProperties":false}},"required":["acceptance","satisfaction","task_success"],"additionalProperties":false},"signals":{"type":"object","properties":{"followup_intent_counts":{"type":"object","properties":{"correction":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"refinement":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"clarification":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"new_requirement":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"exploration":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"authorization":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"status_request":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"topic_change":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"other":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"unknown":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["correction","refinement","clarification","new_requirement","exploration","authorization","status_request","topic_change","other","unknown"],"additionalProperties":false},"reaction_counts":{"type":"object","properties":{"acceptance":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"partial_acceptance":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"rejection":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"iteration_request":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"positive_experience":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"negative_experience":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"success_report":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"failure_report":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"withdrawal":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["acceptance","partial_acceptance","rejection","iteration_request","positive_experience","negative_experience","success_report","failure_report","withdrawal"],"additionalProperties":false},"correction_message_lower_bound":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"unknown_intent_messages":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"substantive_followup_messages":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"correction_count_complete_for_retained_messages":{"type":["boolean","null"]},"acceptance_after_observed_corrections":{"type":["boolean","null"]},"explicit_acceptance_delay_minutes":{"type":["number","null"],"minimum":0,"maximum":1000000000000000},"negative_experience_detected":{"type":["boolean","null"]},"success_report_events":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"failure_report_events":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"iteration_ever_requested":{"type":["boolean","null"]},"iteration_kinds":{"type":"array","items":{"type":"string","enum":["correction","refinement","new_requirement"]}},"iteration_state":{"type":"string","enum":["unknown","closed_by_user","response_recorded_unconfirmed","open_request"]}},"required":["followup_intent_counts","reaction_counts","correction_message_lower_bound","unknown_intent_messages","substantive_followup_messages","correction_count_complete_for_retained_messages","acceptance_after_observed_corrections","explicit_acceptance_delay_minutes","negative_experience_detected","success_report_events","failure_report_events","iteration_ever_requested","iteration_kinds","iteration_state"],"additionalProperties":false}},"required":["classification","outcomes","signals"],"additionalProperties":false},"quality":{"type":"object","properties":{"processing_status":{"type":"string","enum":["complete"]},"source_coverage":{"type":"string","enum":["complete","partial","unknown"]},"analysis_coverage":{"type":"string","enum":["all_retained_messages_declared","partial","unknown"]},"quote_validation":{"type":"string","enum":["passed","partial","unknown"]},"validated_evidence_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"rejected_evidence_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"downgraded_claim_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"excluded_message_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"retained_message_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"inspected_message_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"tool_event_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"inspected_tool_event_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"omitted_tool_event_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"attachment_reference_count":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"input_truncated":{"type":"boolean"},"tool_coverage":{"type":"string","enum":["none","complete","partial","unknown"]},"warning_codes":{"type":"array","items":{"type":"string","enum":["partial_source_coverage","partial_usage","unknown_configuration","unsupported_event","known_tool_refs_in_message_coverage","rejected_evidence","downgraded_claims","attachment_content_unavailable","excluded_messages","model_identity_unverified","other"]}}},"required":["processing_status","source_coverage","analysis_coverage","quote_validation","validated_evidence_count","rejected_evidence_count","downgraded_claim_count","excluded_message_count","retained_message_count","inspected_message_count","tool_event_count","inspected_tool_event_count","omitted_tool_event_count","attachment_reference_count","input_truncated","tool_coverage","warning_codes"],"additionalProperties":false},"provenance":{"type":"object","properties":{"skill_version":{"type":"string","enum":["1.0.0"]},"pipeline_version":{"type":"string","enum":["1.0.0"]},"submission_contract":{"type":"string","enum":["fbn-session-submission-1"]},"evaluator":{"type":"object","properties":{"harness":{"type":"string","enum":["codex","unknown"]},"model":{"type":"string","enum":["unknown","gpt-6.1-luna","gpt-6-luna","gpt-6.1-sol","gpt-6-sol","gpt-6-astra","gpt-6.1-terra","gpt-5.4","gpt-5.3-codex","gpt-5.2-codex","gpt-5.2","gpt-5.1-codex","gpt-5.1-codex-mini","gpt-5","gpt-4.1","gpt-4o","claude-opus-4-6","claude-sonnet-4-6","gemini-3-pro","gemini-3-flash"]},"reasoning_effort":{"type":"string","enum":["none","minimal","low","medium","high","xhigh","max","ultra","unknown"]},"model_identity":{"type":"string","enum":["reported_match","unverified"]}},"required":["harness","model","reasoning_effort","model_identity"],"additionalProperties":false},"evaluation_usage":{"type":"object","properties":{"input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"cached_input_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"reasoning_output_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"total_tokens":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000},"missing":{"type":"boolean"},"partial":{"type":"boolean"}},"required":["input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens","total_tokens","missing","partial"],"additionalProperties":false},"model_requests":{"type":["integer","null"],"minimum":0,"maximum":1000000000000000}},"required":["skill_version","pipeline_version","submission_contract","evaluator","evaluation_usage","model_requests"],"additionalProperties":false},"human_feedback":{"type":["object","null"],"properties":{"will_use":{"type":["boolean","null"]},"happy_with_work":{"type":["string","null"],"enum":["positive","neutral","negative",null]},"worked_score":{"type":["integer","null"],"minimum":1,"maximum":5},"source":{"type":"string","enum":["user_review"]}},"required":["will_use","happy_with_work","worked_score"],"additionalProperties":false}},"required":["schema","record_id","revision","scope","tools","work_setup","setup_segments","timing","work_usage","analytics","quality","provenance","human_feedback"],"additionalProperties":false};
   function check(value, rule) {
     if (rule.anyOf) {
       if (!rule.anyOf.some(option => { try { check(value, option); return true; } catch (_) { return false; } })) throw Error('Invalid restricted submission.');
@@ -15,6 +15,11 @@ window.FBNRestrictedRecords = (() => {
     if (typeof value === 'number' && ((rule.minimum !== undefined && value < rule.minimum) || (rule.maximum !== undefined && value > rule.maximum))) throw Error('Invalid restricted submission.');
     if (typeof value === 'string' && rule.format === 'uuid4' && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)) throw Error('Invalid restricted submission.');
     if (typeof value === 'string' && rule.format === 'public_version' && !/^[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}(?:-(?:alpha|beta|rc)\.[0-9]{1,4})?$/.test(value)) throw Error('Invalid restricted submission.');
+    if (rule.format === 'date') {
+      if (typeof value !== 'string' || !/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.length !== 10) throw Error('Invalid restricted submission.');
+      const date = new Date(value + 'T00:00:00Z');
+      if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw Error('Invalid restricted submission.');
+    }
     if (typeof value === 'string' && ((rule.pattern && !(new RegExp(rule.pattern)).test(value)) || (rule.maxLength !== undefined && value.length > rule.maxLength) || (rule.minLength !== undefined && value.length < rule.minLength))) throw Error('Invalid restricted submission.');
     if (Array.isArray(value)) {
       if (value.length > 100000) throw Error('Invalid restricted submission.');
@@ -60,6 +65,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
   const readOnly = Boolean(adapter?.readOnly);
   let token;
   const $ = id => root.querySelector('[id="' + id + '"]');
+  if (readOnly) $('review').hidden = true;
   let batch;
   let index = 0;
   let current;
@@ -91,12 +97,18 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     availabilityControls(disabled);
     settingsControls(disabled);
   }
+  function restrictedFile(file) {
+    return Boolean(restrictedRecords?.has(file) || batch?.restricted_files?.includes(file));
+  }
+  function legacyFileCount() {
+    return batch ? batch.files.filter(file => !restrictedFile(file)).length : 0;
+  }
   function availabilityControls(disabled = false) {
     const choice = $('session-analytics-available');
     const all = $('make-all-available');
-    const ready = !restrictedRecords && !disabled && !busy && !libraryBusy && !settingsBusy && !availabilityLoading && !adapter && Boolean(batch && availability);
+    const ready = !disabled && !busy && !libraryBusy && !settingsBusy && !availabilityLoading && !adapter && Boolean(batch && availability);
     const record = availability?.files?.find(item => item.filename === batch?.files[index] && item.sha256 === current?.sha256);
-    if (choice) choice.disabled = !ready || !record?.eligible;
+    if (choice) choice.disabled = !ready || restrictedFile(batch?.files[index]) || !record?.eligible;
     if (all) all.disabled = !ready || !availability.eligible_count || availability.available_count >= availability.eligible_count;
   }
   function settingsControls(disabled = false) {
@@ -146,15 +158,19 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     return Array.isArray(items) ? items : [];
   }
   function renderAvailability() {
-    const total = batch?.files.length || 0;
+    const total = legacyFileCount();
+    const restricted = (batch?.files.length || 0) - total;
     const available = availability?.available_count || 0;
-    if ($('library-count')) $('library-count').textContent = restrictedRecords ? `${total} restricted submissions; no private summary copies` : `${available} out of ${total} ${total === 1 ? 'summary' : 'summaries'} available for session analytics`;
+    if ($('library-count')) $('library-count').textContent = restricted && !total
+      ? `${restricted} restricted ${restricted === 1 ? 'submission' : 'submissions'}`
+      : `${available} out of ${total} ${total === 1 ? 'summary' : 'summaries'} available for session analytics`;
+    if ($('make-all-available')) $('make-all-available').hidden = Boolean(restricted && !total);
     const global = availability?.global_available_count ?? library?.session_summary_count ?? library?.analytics_count ?? 0;
-    if ($('analytics-global-count')) $('analytics-global-count').textContent = !restrictedRecords && global > available ? `Analytics currently includes ${global} summaries across all selected folders.` : '';
+    if ($('analytics-global-count')) $('analytics-global-count').textContent = (!restricted || total) && global > available ? `Analytics currently includes ${global} summaries across all selected folders.` : '';
     const record = availability?.files?.find(item => item.filename === batch?.files[index] && item.sha256 === current?.sha256);
     if ($('session-analytics-available')) $('session-analytics-available').checked = Boolean(record?.available);
     const help = $('session-analytics-help');
-    if (help) help.textContent = restrictedRecords ? 'Restricted submissions are reviewed directly without creating a private summary copy.' : adapter ? 'Session analytics is available in the local companion.' : !current ? 'Choose a session summary to set its availability.' : !availability ? 'Analytics availability could not be read. Load the folder again to retry.' : !record?.eligible ? 'Only finalized session summaries can be used for session analytics.' : 'Saved immediately. Your review answers are saved separately.';
+    if (help) help.textContent = restrictedFile(batch?.files[index]) ? 'Restricted submissions already contain automatic analysis.' : adapter ? 'Session analytics is available in the local companion.' : !current ? 'Choose a session summary to set its availability.' : !availability ? 'Analytics availability could not be read. Load the folder again to retry.' : !record?.eligible ? 'Only finalized session summaries can be used for session analytics.' : 'Saved immediately. Your review answers are saved separately.';
     availabilityControls();
   }
   async function refreshLibrary(showStatus = false) {
@@ -181,8 +197,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
   }
   async function refreshAvailability() {
     availability = null;
-    if (restrictedRecords) { renderAvailability(); return; }
-    if (adapter || !batch) { renderAvailability(); return; }
+    if (adapter || !legacyFileCount()) { setLibraryStatus(''); renderAvailability(); return; }
     const selectedBatch = batch;
     availabilityLoading = true;
     availabilityControls();
@@ -199,7 +214,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     }
   }
   async function changeAvailability(enabled, all = false) {
-    if (restrictedRecords || busy || libraryBusy || settingsBusy || availabilityLoading || adapter || !batch || !availability) { renderAvailability(); return; }
+    if (busy || libraryBusy || settingsBusy || availabilityLoading || adapter || !batch || !availability) { renderAvailability(); return; }
     const records = all ? availability.files.filter(item => item.eligible) : availability.files.filter(item => item.filename === batch.files[index] && item.sha256 === current?.sha256 && item.eligible);
     if (!records.length) { renderAvailability(); return; }
     const source = availabilitySource();
@@ -259,6 +274,9 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     $('meta').textContent = '';
     $('request').textContent = 'Add a folder or JSON summary above to begin.';
     for (const id of ['followups', 'outputs', 'messages', 'jump']) $(id).replaceChildren();
+    for (const id of ['submission-details', 'conversation-panel']) $(id).hidden = true;
+    $('legacy-details').hidden = false;
+    for (const id of ['session-facts', 'automatic-classification', 'automatic-outcomes']) $(id).replaceChildren();
     for (const id of ['position', 'folder', 'outputpath', 'single-file-status', 'status', 'raw']) $(id).textContent = '';
     $('rawdetails').open = false;
     $('more').hidden = true;
@@ -359,7 +377,62 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     });
   }
   function isReviewed(file) {
-    return Boolean(batch && batch.result.reviews[file]) && reviewValidity.get(file) !== false;
+    if (reviewValidity.has(file)) return reviewValidity.get(file);
+    if (restrictedRecords?.has(file)) return Boolean(restrictedRecords.get(file).human_feedback?.source);
+    if (restrictedFile(file)) return Boolean(batch.restricted_feedback?.[file]?.source);
+    return Boolean(batch?.result.reviews[file]);
+  }
+  function facts(id, items) {
+    const list = $(id);
+    list.replaceChildren();
+    for (const [label, value] of items) {
+      if (value === null || value === undefined || value === '') continue;
+      const term = document.createElement('dt');
+      term.textContent = label;
+      const description = document.createElement('dd');
+      description.textContent = value;
+      const pair = document.createElement('div');
+      pair.append(term, description);
+      list.append(pair);
+    }
+  }
+  function displayLabel(value) {
+    if (typeof value !== 'string' || !value) return 'Unknown';
+    return value[0].toUpperCase() + value.slice(1).replaceAll('_', ' ');
+  }
+  function renderSubmission(record) {
+    const classification = record.analytics.classification;
+    const outcomes = record.analytics.outcomes;
+    const {scope, timing, tools, work_usage: usage} = record;
+    const displayNumber = value => value === null ? null : value.toLocaleString('en', {maximumFractionDigits: 1});
+    const displayTiming = (value, unit) => value === null ? 'Unavailable' : `${displayNumber(value)} ${unit}`;
+    const setups = [...new Set(record.work_setup.map(({model, reasoning_effort}) => `${model} · ${reasoning_effort} reasoning`))];
+    facts('session-facts', [
+      ['First work date (Shanghai)', timing.work_start_date ?? 'Unavailable'],
+      ['Last work date (Shanghai)', timing.work_date ?? 'Unavailable'],
+      ['Elapsed time', displayTiming(timing.elapsed_minutes, 'minutes')],
+      ['Time to first token', displayTiming(timing.first_token_ms, 'ms')],
+      ['Execution status', displayLabel(scope.execution_status)],
+      ['Source coverage', displayLabel(scope.source_coverage)],
+      ['Work turns', displayNumber(timing.work_turns)],
+      ['Subsequent instructions', displayNumber(timing.subsequent_instructions)],
+      ['Tool calls', displayNumber(tools.total_calls)],
+      ['Work tokens', usage.total_tokens === null ? null : `${displayNumber(usage.total_tokens)}${usage.partial ? ' (partial)' : ''}`],
+      ['Model and reasoning', setups.join(', ')],
+    ]);
+    facts('automatic-classification', [
+      ['Primary category', displayLabel(classification.primary_category)],
+      ['Secondary categories', classification.secondary_categories.map(displayLabel).join(', ') || 'None recorded'],
+      ['Difficulty', displayLabel(classification.difficulty)],
+      ['Multiple objectives', classification.multiple_objectives === null ? 'Unknown' : classification.multiple_objectives ? 'Yes' : 'No'],
+    ]);
+    facts('automatic-outcomes', [
+      ['Acceptance', displayLabel(outcomes.acceptance.label)],
+      ['Satisfaction', displayLabel(outcomes.satisfaction.label)],
+      ['Task success', displayLabel(outcomes.task_success.label)],
+      ['Time to explicit acceptance', record.analytics.signals.explicit_acceptance_delay_minutes === null
+        ? null : displayTiming(record.analytics.signals.explicit_acceptance_delay_minutes, 'minutes')],
+    ]);
   }
   function moreMessages() {
     const messages = current.document.conversation?.messages || [];
@@ -375,6 +448,25 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     messageCount += 40;
     $('more').hidden = messageCount >= messages.length;
   }
+  function showSavedReview(saved) {
+    const list = $('snapshot-review-values');
+    list.replaceChildren();
+    list.hidden = !saved;
+    if (!saved) return;
+    const satisfaction = {positive:'Positive', neutral:'Neutral', negative:'Negative'};
+    const {will_use, happy_with_work, worked_score} = saved;
+    for (const [question, answer] of [
+      ['Will I use this result?', will_use === true ? 'Yes' : will_use === false ? 'No' : 'Unanswered'],
+      ['Was I happy with the work?', typeof happy_with_work === 'boolean' ? (happy_with_work ? 'Positive' : 'Negative') : (satisfaction[happy_with_work] || 'Unanswered')],
+      ['Did the result actually work?', Number.isInteger(worked_score) && worked_score >= 1 && worked_score <= 5 ? worked_score + ' / 5' : 'Unanswered'],
+    ]) {
+      const term = document.createElement('dt');
+      const value = document.createElement('dd');
+      term.textContent = question;
+      value.textContent = answer;
+      list.append(term, value);
+    }
+  }
   async function show(position) {
     if (busy) return;
     if (dirty && !confirm('Discard your unsaved answers for this summary?')) {
@@ -385,7 +477,10 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     availabilityControls();
     $('save').disabled = true;
     try {
-      const loaded = restrictedRecords ? {document: window.FBNRestrictedRecords.validate(restrictedRecords.get(batch.files[position]))} : await api('/api/document/' + encodeURIComponent(batch.files[position]) + '?batch_id=' + encodeURIComponent(batch.batch_id));
+      const file = batch.files[position];
+      const loaded = restrictedRecords ? {document: restrictedRecords.get(file)} : await api('/api/document/' + encodeURIComponent(file) + '?batch_id=' + encodeURIComponent(batch.batch_id));
+      const restricted = loaded.document.schema === 'fbn-session-submission-1';
+      if (restricted) window.FBNRestrictedRecords.validate(loaded.document);
       index = position;
       current = loaded;
       dirty = false;
@@ -394,49 +489,52 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
       const description = document.nature?.description || {};
       $('title').textContent = batch.files[index];
       $('meta').textContent = `${current.shared_copy_modified ? 'Shared copy: approved signed URLs removed; human review matched to original source. · ' : ''}${document.configuration?.config || 'Configuration unknown'} · ${document.session?.started_at || document.created_at || 'Date unknown'} · Revision ${document.revision ?? 'unknown'}`;
-      if (restrictedRecords) {
-        $('meta').textContent = `Restricted submission · Revision ${document.revision}`;
-        $('request').textContent = document.analytics.classification.primary_category || document.analytics.classification.primary || 'unknown';
-        for (const id of ['followups', 'outputs']) $(id).replaceChildren();
-        textBlock($('outputs'), document.analytics.outcomes);
-        $('messages').replaceChildren();
-        $('more').hidden = true;
-      } else {
-      $('request').textContent = description.initial_request || 'No initial request recorded';
-      for (const [id, items] of [['followups', description.subsequent_requests], ['outputs', description.recorded_outputs]]) {
-        $(id).replaceChildren();
-        (items?.length ? items : ['None recorded']).forEach(item => textBlock($(id), item));
-      }
+      $('legacy-details').hidden = restricted;
+      $('submission-details').hidden = !restricted;
       $('messages').replaceChildren();
       messageCount = 0;
-      moreMessages();
+      const hasMessages = Boolean(document.conversation?.messages?.length);
+      $('conversation-panel').hidden = !hasMessages;
+      $('more').hidden = !hasMessages;
+      if (restricted) {
+        $('meta').textContent = `Restricted submission · Revision ${document.revision}`;
+        $('request').textContent = '';
+        for (const id of ['followups', 'outputs']) $(id).replaceChildren();
+        renderSubmission(document);
+      } else {
+        $('request').textContent = description.initial_request || 'No initial request recorded';
+        for (const [id, items] of [['followups', description.subsequent_requests], ['outputs', description.recorded_outputs]]) {
+          $(id).replaceChildren();
+          (items?.length ? items : ['None recorded']).forEach(item => textBlock($(id), item));
+        }
+        for (const id of ['session-facts', 'automatic-classification', 'automatic-outcomes']) $(id).replaceChildren();
+        if (hasMessages) moreMessages();
       }
-      for (const input of root.querySelectorAll('#review input')) input.required = !restrictedRecords;
-      for (const label of root.querySelectorAll('.restricted-unanswered')) { label.hidden = !restrictedRecords; const input = label.querySelector('input'); if (input) { input.disabled = !restrictedRecords; input.required = false; } }
-      if ($('request-heading')) $('request-heading').textContent = restrictedRecords ? 'Work category' : 'Initial request';
-      if ($('followups-heading')) $('followups-heading').hidden = Boolean(restrictedRecords);
-      if ($('outputs-heading')) $('outputs-heading').textContent = restrictedRecords ? 'Automatic outcomes' : 'Recorded outputs';
-      if ($('conversation-panel')) $('conversation-panel').hidden = Boolean(restrictedRecords);
-      if ($('raw-heading')) $('raw-heading').textContent = restrictedRecords ? 'Restricted submission JSON' : 'Full summary JSON';
-      $('save').textContent = restrictedRecords ? 'Apply feedback' : 'Save & next unreviewed →';
-      $('export').textContent = restrictedRecords ? 'Download updated submissions' : 'Download review results';
+      for (const input of root.querySelectorAll('#review input')) input.required = !restricted;
+      for (const label of root.querySelectorAll('.restricted-unanswered')) { label.hidden = !restricted; const input = label.querySelector('input'); if (input) { input.disabled = !restricted; input.required = false; } }
+      $('raw-heading').textContent = restricted ? 'Restricted submission JSON' : 'Full summary JSON';
+      $('save').textContent = restricted ? (restrictedRecords ? 'Apply feedback' : 'Save feedback') : 'Save & next unreviewed →';
+      $('export').textContent = restricted ? (restrictedRecords ? 'Download updated submissions' : 'Download this submission') : 'Download review results';
+      if (!restrictedRecords) $('outputpath').textContent = restricted ? `${batch.folder}/${file}` : batch.output;
       $('rawdetails').open = false;
       $('raw').textContent = '';
       $('jump').value = batch.files[index];
       $('position').textContent = `${index + 1} / ${batch.files.length}`;
       $('previous').disabled = index === 0;
       $('next').disabled = index === batch.files.length - 1;
-      const saved = restrictedRecords ? document.human_feedback : batch.result.reviews[batch.files[index]];
-      const valid = restrictedRecords ? saved !== null : saved && saved.source_sha256 === current.sha256;
+      const saved = restricted ? document.human_feedback : batch.result.reviews[file];
+      const valid = restricted ? saved?.source === 'user_review' : saved && saved.source_sha256 === current.sha256;
       reviewValidity.set(batch.files[index], Boolean(valid));
-      if (valid) {
+      if (readOnly) {
+        showSavedReview(valid ? saved : null);
+      } else if (valid || restricted) {
         for (const key of ['will_use', 'happy_with_work', 'worked_score']) {
-          const value = key === 'happy_with_work' && typeof saved[key] === 'boolean' ? (saved[key] ? 'positive' : 'negative') : saved[key];
+          const value = key === 'happy_with_work' && typeof saved?.[key] === 'boolean' ? (saved[key] ? 'positive' : 'negative') : (saved?.[key] ?? '');
           const input = $('review').querySelector(`input[name="${key}"][value="${value}"]`);
           if (input) input.checked = true;
         }
       }
-      $('status').textContent = restrictedRecords ? (valid ? 'Human feedback loaded. Edits stay in this tab until downloaded.' : 'No human feedback. Any question may remain unanswered.') : readOnly ? (valid ? 'Matching human review · read-only snapshot.' : 'No matching human review in this snapshot.') : valid ? 'Saved review loaded. You can change your answers.' : saved ? 'Summary changed since your saved review. Please rate it again.' : 'Not reviewed yet.';
+      $('status').textContent = readOnly ? (valid ? 'Matching human review · read-only snapshot.' : 'No matching human review in this snapshot.') : restricted ? (valid ? (restrictedRecords ? 'Human feedback loaded. Edits stay in this tab until downloaded.' : 'Saved human feedback loaded. You can change your answers.') : 'No human feedback. Any question may remain unanswered.') : valid ? 'Saved review loaded. You can change your answers.' : saved ? 'Summary changed since your saved review. Please rate it again.' : 'Not reviewed yet.';
       updateProgress();
       renderAvailability();
     } catch (error) {
@@ -466,20 +564,29 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     let storedForAnalytics = false;
     try {
       const form = new FormData($('review'));
-      if (restrictedRecords) {
+      if (current.document.schema === 'fbn-session-submission-1') {
+        const file = batch.files[index];
         const will = form.get('will_use'), happy = form.get('happy_with_work'), score = form.get('worked_score');
-        const supplied = [will, happy, score].some(value => value !== null && value !== '');
-        const answers = supplied ? {source: 'user_review', will_use: will === null || will === '' ? null : will === 'true', happy_with_work: happy || null, worked_score: score ? Number(score) : null} : null;
-        const revised = window.FBNRestrictedRecords.feedback(current.document, answers, current.document.revision);
-        restrictedRecords.set(batch.files[index], revised);
-        current = {document: revised};
-        batch.result.reviews[batch.files[index]] = answers;
-        dirty = false; browserUnsaved = true;
-        reviewValidity.set(batch.files[index], answers !== null);
+        const fields = {will_use: will === null || will === '' ? null : will === 'true', happy_with_work: happy || null, worked_score: score ? Number(score) : null};
+        if (restrictedRecords) {
+          const answers = Object.values(fields).some(value => value !== null) ? {source: 'user_review', ...fields} : null;
+          const revised = window.FBNRestrictedRecords.feedback(current.document, answers, current.document.revision);
+          restrictedRecords.set(file, revised);
+          current = {document: revised};
+          browserUnsaved = true;
+        } else {
+          const saved = await post('/api/review', {batch_id: batch.batch_id, file, source_sha256: current.sha256, ...fields});
+          window.FBNRestrictedRecords.validate(saved.document);
+          current = saved;
+          batch.restricted_feedback[file] = saved.document.human_feedback;
+        }
+        const revised = current.document;
+        dirty = false;
+        reviewValidity.set(file, revised.human_feedback?.source === 'user_review');
         updateProgress();
         $('meta').textContent = `Restricted submission · Revision ${revised.revision}`;
         $('raw').textContent = $('rawdetails').open ? JSON.stringify(revised, null, 2) : '';
-        $('status').textContent = 'Feedback applied in this tab. Download updated submissions to retain it. Automatic analysis was not rerun.';
+        $('status').textContent = restrictedRecords ? 'Feedback applied in this tab. Download updated submissions to retain it. Automatic analysis was not rerun.' : 'Feedback saved in this submission.';
         return;
       }
       batch.result = await api('/api/review', {
@@ -528,11 +635,13 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
   $('jump').onchange = event => show(batch.files.indexOf(event.target.value));
   $('more').onclick = moreMessages;
   $('rawdetails').ontoggle = () => {
-    if ($('rawdetails').open) $('raw').textContent = JSON.stringify(current.document, null, 2);
+    if ($('rawdetails').open && current) $('raw').textContent = JSON.stringify(current.document, null, 2);
   };
   $('export').onclick = () => {
-    if (restrictedRecords) {
-      for (const record of restrictedRecords.values()) {
+    if (readOnly) return;
+    if (current?.document.schema === 'fbn-session-submission-1') {
+      const records = restrictedRecords ? restrictedRecords.values() : [current.document];
+      for (const record of records) {
         window.FBNRestrictedRecords.validate(record);
         const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], {type: 'application/json'}));
         const link = document.createElement('a'); link.href = url;
@@ -584,7 +693,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     }
     current = null;
     dirty = false;
-    reviewValidity = new Map(batch.files.map(file => [file, Boolean(batch.result.reviews[file])]));
+    reviewValidity = new Map();
     $('review').reset();
     $('folder').textContent = batch.folder;
     $('folder-input').value = singleMode ? '' : batch.folder;
@@ -595,7 +704,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
       option.value = file;
       $('jump').append(option);
     });
-    await show(Math.max(0, batch.files.findIndex(file => !batch.result.reviews[file])));
+    await show(Math.max(0, batch.files.findIndex(file => !isReviewed(file))));
     await refreshAvailability();
     return true;
   }
@@ -767,11 +876,11 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
     }
     const savedLibrary = await refreshLibrary();
     const savedSettings = await refreshSettings();
-    folder = savedSettings?.default_folder || savedLibrary?.folder || savedLibrary?.library_folder || folder;
+    folder = savedSettings?.default_folder || config.preferred_folder || savedLibrary?.folder || savedLibrary?.library_folder || folder;
     $('folder-input').value = folder || '';
     if (savedSettings?.start_blank) {
       clearLoadedView();
-    } else if (savedLibrary && !libraryItems(savedLibrary).length && !savedSettings?.default_folder) {
+    } else if (savedLibrary && !libraryItems(savedLibrary).length && !savedSettings?.default_folder && !config.preferred_folder) {
       $('folder-status').textContent = 'Add a summary to start reviewing.';
       $('title').textContent = 'No saved summary selected';
       $('request').textContent = 'Add a folder or JSON summary above to begin.';

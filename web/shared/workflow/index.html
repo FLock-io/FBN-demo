@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="The FBN workflow: review task summaries, analyse selected sessions, and compare saved results in the dashboard.">
+  <meta name="description" content="The FBN workflow: review task summaries, inspect saved analysis, and compare usage and feedback.">
   <title>Overall workflow · FBN</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/modes.css">
@@ -20,33 +20,33 @@
     <section class="intro">
       <p class="eyebrow">Three components · one workflow</p>
       <h1>Review the work. Understand the experience.</h1>
-      <p class="lede">Create or load summaries, review the evidence, analyse selected sessions, and compare the saved results.</p>
+      <p class="lede">Load and review summaries, inspect their saved analysis, and compare usage and feedback.</p>
     </section>
     <figure class="workflow-chart" aria-labelledby="workflow-caption">
-      <figcaption id="workflow-caption" class="sr-only">Three-component workflow. Review task and session summaries, analyse selected whole sessions, then explore saved activity and feedback in the dashboard.</figcaption>
+      <figcaption id="workflow-caption" class="sr-only">Three-component workflow. Review summaries, inspect saved session analysis, then explore activity and feedback in the dashboard.</figcaption>
       <section class="workflow-step" aria-labelledby="capture-title">
         <div class="workflow-step-head"><span class="workflow-number">01</span><span class="eyebrow">Task summary</span></div>
         <h2 id="capture-title">Capture and review the work</h2>
         <p class="workflow-purpose">Create a summary or open saved files.</p>
         <ul>
-          <li>Inspect the request, outputs and conversation</li>
-          <li>Save optional human feedback separately</li>
-          <li>Select eligible sessions for analytics</li>
+          <li>Inspect the saved summary and classification</li>
+          <li>Read conversation content when available</li>
+          <li>Save optional human feedback</li>
         </ul>
-        <div class="workflow-context"><span>Private summary library</span><p>The summary skill reads selected local Codex records. This page reviews saved task or session files; source summaries remain unchanged.</p></div>
+        <div class="workflow-context"><span>Local summaries</span><p>Review the November 5 batch, open a different folder, or choose a single summary.</p></div>
         <a class="workflow-action" href="/batch-review/index.html">Task summary review →</a>
       </section>
-      <div class="workflow-connector" aria-hidden="true"><span>Selected<br>sessions</span><i></i></div>
+      <div class="workflow-connector" aria-hidden="true"><span>Saved<br>sessions</span><i></i></div>
       <section class="workflow-step" aria-labelledby="enrich-title">
         <div class="workflow-step-head"><span class="workflow-number">02</span><span class="eyebrow">Task analytics</span></div>
-        <h2 id="enrich-title">Analyse the selected sessions</h2>
-        <p class="workflow-purpose">Prepare, analyse and validate the evidence.</p>
+        <h2 id="enrich-title">Explore saved session analysis</h2>
+        <p class="workflow-purpose">Browse the results already stored in the November 5 summaries.</p>
         <ul>
-          <li>Prepare a preview without a model call</li>
-          <li>Run the chosen evaluator on frozen inputs</li>
-          <li>Inspect results, evidence and processing coverage</li>
+          <li>See the batch’s category and difficulty breakdown</li>
+          <li>Inspect each session’s automatic outcomes and interaction signals</li>
+          <li>Check analysis coverage and saved feedback</li>
         </ul>
-        <div class="workflow-context"><span>Saved analysis</span><p>Human reviews and automatic interpretations remain distinct. Input or review changes mark existing analysis stale. Task-only summaries remain outside this session pipeline.</p></div>
+        <div class="workflow-context"><span>Saved analysis</span><p>Human reviews and automatic assessments appear separately.</p></div>
         <a class="workflow-action" href="/">Open task analytics →</a>
       </section>
       <div class="workflow-connector" aria-hidden="true"><span>Saved<br>results</span><i></i></div>
@@ -55,11 +55,11 @@
         <h2 id="dashboard-title">Compare usage and feedback</h2>
         <p class="workflow-purpose">Explore saved experience by model configuration.</p>
         <ul>
-          <li>Inspect rolling work-turn activity and human scores</li>
+          <li>Inspect batch work turns and all three review answers</li>
           <li>Compare model and reasoning configurations</li>
           <li>See missing evidence and overlapping session counts</li>
         </ul>
-        <div class="workflow-context"><span>Separate evidence sources</span><p>The task-category comparison uses separately captured tasks. Personal results and illustrative examples remain separate; missing personal data stays unavailable.</p></div>
+        <div class="workflow-context"><span>Separate evidence sources</span><p>Choose the November 5 summaries, older saved analytics, or an illustrative example.</p></div>
         <a class="workflow-action" href="/observatory/index.html">Open the dashboard →</a>
       </section>
     </figure>

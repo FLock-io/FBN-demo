@@ -5,7 +5,13 @@ const vm = require('node:vm');
 const {execFileSync} = require('node:child_process');
 
 const source = fs.readFileSync('web/task-analytics/session-analysis.js', 'utf8');
-const html = fs.readFileSync('web/task-analytics/index.html', 'utf8');
+const legacyFormDefaults = `
+  <section id="session-analysis-panel" hidden>
+    <input id="session-analysis-save-submission" type="checkbox" checked>
+    <label id="session-analysis-archive-label" hidden></label>
+    <pre id="session-analysis-preview" hidden></pre>
+    <button id="session-analysis-download" hidden></button>
+  </section>`;
 const PRIVATE = 'FICTIONAL_PRIVATE_SESSION_UI_MARKER';
 const profile = {model: 'gpt-6-luna', reasoning_effort: 'medium', harness: 'codex'};
 function submission() {
@@ -21,7 +27,7 @@ function harness(handle, {config = profile} = {}) {
   class Element {
     constructor(id) {
       this.id = id;
-      const tag = html.match(new RegExp('<[^>]*\\bid="' + id + '"[^>]*>'))?.[0] || '';
+      const tag = legacyFormDefaults.match(new RegExp('<[^>]*\\bid="' + id + '"[^>]*>'))?.[0] || '';
       this.checked = /\bchecked(?:\s|>|=)/.test(tag);
       this.required = /\brequired(?:\s|>|=)/.test(tag);
       this.hidden = /\bhidden(?:\s|>|=)/.test(tag);
@@ -65,6 +71,14 @@ function harness(handle, {config = profile} = {}) {
   };
 }
 async function flush() { await new Promise(resolve => setImmediate(resolve)); }
+
+test('the Task Analytics page loads the saved-results viewer without model-run controls', () => {
+  const html = fs.readFileSync('web/task-analytics/index.html', 'utf8');
+  assert.match(html, /<script src="\/task-analytics\/saved-results\.js" defer>/);
+  assert.match(html, /id="saved-results"/);
+  assert.doesNotMatch(html, /id="(?:analytics-configuration|session-analysis-form|analytics-form)"/);
+  assert.doesNotMatch(html, /src="\/task-analytics\/(?:session-analysis|task-analytics)\.js"/);
+});
 
 test('resolved evaluator saves submissions by default with an optional path and archive off', async () => {
   const page = harness(() => {throw Error('Unexpected job request');});
