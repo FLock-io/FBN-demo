@@ -23,9 +23,30 @@ test('restricted reviewer shares canonical schema and rejects nested extras, pri
   const invalid=structuredClone(record);invalid.timing.work_date=invalidDate;assert.throws(()=>records.validate(invalid));
  }
  const leapDate=structuredClone(record);leapDate.timing.work_date='2024-02-29';records.validate(leapDate);
- for(const change of [r=>r.source_sha256='PRIVATE_MARKER',r=>r.analytics.outcomes.acceptance.quote='PRIVATE_MARKER',r=>r.work_setup[0].model='PRIVATE_MODEL',r=>r.record_id='source-id',r=>r.work_setup[0].runtime_version='PRIVATE_PATH',r=>r.work_usage.total_tokens=Infinity,r=>r.quality.input_truncated=true,r=>r.tools={...r.tools,total_calls:2,counts_complete:true,counts:{terminal:1,file:0,search:0,browser:0,other:0}}]){
+ for(const change of [r=>r.source_sha256='PRIVATE_MARKER',r=>r.analytics.outcomes.acceptance.quote='PRIVATE_MARKER',r=>r.work_setup[0].model='/PRIVATE_MODEL',r=>r.record_id='source-id',r=>r.work_setup[0].runtime_version='PRIVATE_PATH',r=>r.work_usage.total_tokens=Infinity,r=>r.quality.input_truncated=true,r=>r.tools={...r.tools,total_calls:2,counts_complete:true,counts:{terminal:1,file:0,search:0,browser:0,other:0}}]){
   const invalid=structuredClone(record);change(invalid);assert.throws(()=>records.validate(invalid));
  }
+});
+
+test('restricted reviewer accepts recorded work model IDs without expanding evaluator IDs',()=>{
+ const records=api();
+ const record=fixture();
+ record.setup_segments=[{segment:1,setup:structuredClone(record.work_setup[0]),work_turns:1,
+  usage:structuredClone(record.work_usage),status_counts:{completed:1,interrupted:0,incomplete:0,unknown:0}}];
+ for(const model of ['gpt-5.6-luna','gpt-5.5','future-model-v7.4-preview']){
+  record.work_setup[0].model=model;
+  record.setup_segments[0].setup.model=model;
+  const validated=records.validate(record);
+  assert.equal(validated.work_setup[0].model,model);
+  assert.equal(validated.setup_segments[0].setup.model,model);
+ }
+ for(const model of ['gpt-5.5\n','model name','sk-'+'a'.repeat(32),'a'.repeat(101)]){
+  const invalid=structuredClone(record);
+  invalid.setup_segments[0].setup.model=model;
+  assert.throws(()=>records.validate(invalid));
+ }
+ record.provenance.evaluator.model='future-model-v7.4-preview';
+ assert.throws(()=>records.validate(record));
 });
 
 test('later structured feedback preserves random identity, increments revision, rejects stale versions, and needs no original dialogue',()=>{

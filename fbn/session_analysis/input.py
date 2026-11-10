@@ -11,6 +11,7 @@ import uuid
 from fbn.session_analysis.summary.batch import session_summary
 from fbn.session_analysis.capture.conversation import ConversationCapture, control_reply
 from fbn.session_analysis.capture.sources import fresh_state, opaque, parse_record, stamp
+from fbn.session_analysis.submission import recorded_model_id
 from fbn.session_analysis.summary.task import automatic_controls, time_iso
 from fbn.session_analysis.analysis.normalize import SECRET, VERSION
 from fbn.session_analysis.analysis.storage import fingerprint
@@ -224,7 +225,7 @@ def capture_session(source, max_chars=120000):
                    or stamp(turns[key].get("ended_at")) is None or snapshot["raw_turns"].get(key) not in starts for key in selected):
                 raise InputError("unfinished_work")
             identity = str(uuid.uuid5(uuid.NAMESPACE_URL, "fbn-session-summary:" + snapshot["identity"]))
-            data = session_summary(snapshot, selected, identity, physical)
+            data = session_summary(snapshot, selected, identity, physical, model_label=recorded_model_id)
             data["revision"] = 1
             data["capture"]["cutoff_at"] = source.cutoff_at
         elif cutoff is not None:

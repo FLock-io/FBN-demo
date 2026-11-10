@@ -4,7 +4,9 @@ from tempfile import TemporaryDirectory
 import json
 import unittest
 
+from fbn.session_analysis.config import ModelProfile
 from fbn.session_analysis.input import InputError, SessionInput, capture_session, matched_review
+from fbn.session_analysis.submission import build_submission
 from tests.task_analytics.test_pipeline import fixture
 
 
@@ -54,6 +56,20 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(len(result["packet"]["messages"]), 2)
         self.assertNotIn("Will I use", json.dumps(result["packet"]))
         self.assertEqual(list(self.root.iterdir()), [self.path])
+
+    def test_recorded_work_model_survives_capture_and_submission(self):
+        analysis = {"schema": "fbn-session-analytics-1", "quality": {"processing_status": "complete"}}
+        for model in ("gpt-5.6-luna", "gpt-5.5", "Future-model-v7.4-preview"):
+            with self.subTest(model=model):
+                rows = rollout()
+                rows[2]["payload"]["model"] = model
+                self.write(rows)
+                summary = capture_session(SessionInput(self.path))["summary"]
+                record = build_submission(summary, analysis, ModelProfile(), [])
+                self.assertEqual(record["work_setup"][0]["model"], model)
+                self.assertEqual(record["setup_segments"][0]["setup"]["model"], model)
+                self.assertEqual(record["provenance"]["evaluator"]["model"], "gpt-6-luna")
+                self.assertNotIn("unknown_configuration", record["quality"]["warning_codes"])
 
     def test_completed_control_only_append_retains_eligible_fingerprint(self):
         self.write(rollout())

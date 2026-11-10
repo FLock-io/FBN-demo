@@ -18,10 +18,18 @@ INTENTS = ("correction", "refinement", "clarification", "new_requirement", "expl
            "authorization", "status_request", "topic_change", "other", "unknown")
 REACTIONS = ("acceptance", "partial_acceptance", "rejection", "iteration_request",
              "positive_experience", "negative_experience", "success_report", "failure_report", "withdrawal")
-MODELS = ("unknown", "gpt-6.1-luna", "gpt-6-luna", "gpt-6.1-sol", "gpt-6-sol",
-          "gpt-6-astra", "gpt-6.1-terra", "gpt-5.4", "gpt-5.3-codex", "gpt-5.2-codex",
-          "gpt-5.2", "gpt-5.1-codex", "gpt-5.1-codex-mini", "gpt-5", "gpt-4.1", "gpt-4o",
-          "claude-opus-4-6", "claude-sonnet-4-6", "gemini-3-pro", "gemini-3-flash")
+EVALUATOR_MODELS = ("unknown", "gpt-6.1-luna", "gpt-6-luna", "gpt-6.1-sol", "gpt-6-sol",
+                    "gpt-6-astra", "gpt-6.1-terra", "gpt-5.4", "gpt-5.3-codex", "gpt-5.2-codex",
+                    "gpt-5.2", "gpt-5.1-codex", "gpt-5.1-codex-mini", "gpt-5", "gpt-4.1", "gpt-4o",
+                    "claude-opus-4-6", "claude-sonnet-4-6", "gemini-3-pro", "gemini-3-flash")
+# Accept new work model IDs while excluding paths, prose, and common secret
+# prefixes. The final assertion requires a true end in Python and JavaScript.
+WORK_MODEL = {
+    "type": "string", "maxLength": 100,
+    "pattern": (r"^(?!(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16}))"
+                r"(?![a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}(?![\s\S]))"
+                r"[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*(?![\s\S])"),
+}
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "unknown")
 PERMISSIONS = ("read-only", "workspace-write", "danger-full-access", "full-access", "external-sandbox",
                "on-request", "never", "untrusted", "on-failure", "user", "auto_review", "unknown")
@@ -70,7 +78,7 @@ for field in ("work_start_date", "work_date"):
 USAGE = _object(dict({key: COUNT for key in TOKEN_KEYS}, missing={"type": "boolean"}, partial={"type": "boolean"}))
 SETUP = _object({"harness": _enum(("codex", "claude-code", "gemini-cli", "unknown")),
                  "provider": _enum(("openai", "anthropic", "google", "unknown")),
-                 "model": _enum(MODELS), "reasoning_effort": _enum(EFFORTS),
+                 "model": WORK_MODEL, "reasoning_effort": _enum(EFFORTS),
                  "runtime_version": {"type": ["string", "null"], "format": "public_version"},
                  "permissions": _array(_enum(PERMISSIONS))})
 FEEDBACK = _object({"will_use": BOOL, "happy_with_work": {"type": ["string", "null"],
@@ -126,7 +134,7 @@ SUBMISSION_SCHEMA = _object({
     "provenance": _object({"skill_version": _enum((SKILL_VERSION,)), "pipeline_version": _enum((PIPELINE_VERSION,)),
                            "submission_contract": _enum((SCHEMA,)),
                            "evaluator": _object({"harness": _enum(("codex", "unknown")),
-                                                 "model": _enum(MODELS), "reasoning_effort": _enum(EFFORTS),
+                                                 "model": _enum(EVALUATOR_MODELS), "reasoning_effort": _enum(EFFORTS),
                                                  "model_identity": _enum(("reported_match", "unverified"))}),
                            "evaluation_usage": USAGE, "model_requests": COUNT}),
     "human_feedback": dict(FEEDBACK, type=["object", "null"]),
@@ -148,6 +156,11 @@ def _validate(value, schema):
     if type(value) in (int, float):
         if not math.isfinite(value) or value < schema.get("minimum", -MAX_COUNT) or value > schema.get("maximum", MAX_COUNT):
             raise SubmissionError("submission_invalid_number")
+    if type(value) is str:
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            raise SubmissionError("submission_invalid_label")
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            raise SubmissionError("submission_invalid_label")
     if schema.get("format") == "public_version":
         if not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}(?:-(?:alpha|beta|rc)\.[0-9]{1,4})?", value):
             raise SubmissionError("submission_invalid_public_version")
@@ -216,6 +229,13 @@ def _label(value, choices, default="unknown"):
     return value if type(value) is str and value in choices else default
 
 
+def recorded_model_id(value):
+    """Keep an identifier exactly as recorded in the work configuration."""
+    if type(value) is str and len(value) <= WORK_MODEL["maxLength"] and re.search(WORK_MODEL["pattern"], value):
+        return value
+    return "unknown"
+
+
 def _count(value):
     return value if type(value) is int and 0 <= value <= MAX_COUNT else None
 
@@ -268,7 +288,7 @@ def _usage(raw, partial=False):
 
 def _setup(raw, harness=None, permissions=None):
     raw, harness = _dict(raw), _dict(harness)
-    model = _label(raw.get("model"), MODELS)
+    model = recorded_model_id(raw.get("model"))
     provider = _label(raw.get("provider") or harness.get("provider"), ("openai", "anthropic", "google"))
     if provider == "unknown" and model.startswith("gpt-"):
         provider = "openai"
@@ -379,7 +399,7 @@ def build_submission(summary, analysis, profile, calls, feedback=None):
         warnings.add("partial_usage")
     def setting(key, fallback=None):
         return profile.get(key, fallback) if isinstance(profile, dict) else getattr(profile, key, fallback)
-    model = _label(setting("model"), MODELS)
+    model = _label(setting("model"), EVALUATOR_MODELS)
     effort = _label(setting("reasoning_effort", setting("reasoning")), EFFORTS)
     reported = [_dict(call).get("reported_model") for call in calls]
     if any(value is not None and value != setting("model") for value in reported):

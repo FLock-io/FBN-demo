@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
 from fbn.session_analysis.output_policy import OutputPolicy, OutputPolicyError, atomic_write_json, publish_outputs, save_submission_record
 from fbn.session_analysis.submission import (SubmissionError, SUBMISSION_SCHEMA, attach_feedback,
@@ -69,6 +70,18 @@ class SubmissionTests(unittest.TestCase):
         self.assertIsNone(record["work_usage"]["cached_input_tokens"])
         self.assertTrue(record["work_usage"]["partial"])
         self.assertIsNone(record["human_feedback"])
+
+    def test_malformed_work_model_is_excluded_from_submissions(self):
+        summary, analysis, profile, calls = sample()
+        for model in ("/local/path", "gpt-5.5\n", "not a model ID", "sk-" + "x" * 25,
+                      "x" * 101, str(uuid4())):
+            with self.subTest(model=model):
+                summary["configuration"]["segments"][0]["configuration"]["model"] = model
+                record = build_submission(summary, analysis, profile, calls)
+                self.assertEqual(record["work_setup"][0]["model"], "unknown")
+                record["work_setup"][0]["model"] = model
+                with self.assertRaisesRegex(SubmissionError, "submission_invalid_label"):
+                    validate_submission(record)
 
     def test_work_dates_use_shanghai_days_and_preserve_legacy_compatibility(self):
         summary, analysis, profile, calls = sample()

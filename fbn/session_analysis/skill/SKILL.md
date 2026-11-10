@@ -45,7 +45,7 @@ Restricted submission saving defaults on. Detailed private archive saving defaul
 
 - By default, save the validated restricted record under `data/local/task-summary-YYYY-MM-DD/<session-label>-<random-id>.json`. The folder uses the save date in Shanghai. Choose a short, indicative label with `--session-name LABEL`; otherwise the source filename supplies the label.
 - The shareable submission includes `timing.work_start_date` and `timing.work_date` from the recorded work interval, expressed as Shanghai calendar dates. It also includes elapsed minutes for the selected work and time to the first token when measured. Unavailable dates and timings are `null`. The record excludes exact timestamps, titles and source identities.
-- The submission preserves recorded reasoning effort for the original work, including `ultra`.
+- The submission preserves the recorded model ID and reasoning effort for the original work. New model IDs with valid identifier syntax pass through without a catalog update. Missing or invalid IDs are recorded as `unknown`.
 - `--save-submission` uses that default; `--save-submission /path/to/submission.json` overrides the destination. `--no-save-submission` disables this save. `--submission-root DIRECTORY` changes the default `data/local` root, including in a portable bundle.
 - `--save-private-archive /path/to/private-session-archive.json` independently saves an owner-only detailed archive. This explicit option is required for durable detailed-stage recovery.
 

@@ -291,7 +291,7 @@ def apply_feedback(record, feedback=None, intents=None, suggestions=None, allow_
     return result
 
 
-def build_summary(snapshot, selected, summary_id, boundary_source, cutoff_at):
+def build_summary(snapshot, selected, summary_id, boundary_source, cutoff_at, *, model_label=safe_model):
     controls = automatic_controls(snapshot)
     selected = [key for key in selected if snapshot.get("raw_turns", {}).get(key) not in controls]
     if not selected:
@@ -319,7 +319,7 @@ def build_summary(snapshot, selected, summary_id, boundary_source, cutoff_at):
         permission = safe_permission(turn.get("permission"))
         if permission not in permissions:
             permissions.append(permission)
-        config = {"model": safe_model(turn.get("model")), "effort": turn.get("effort") if turn.get("effort") in EFFORTS else "unknown",
+        config = {"model": model_label(turn.get("model")), "effort": turn.get("effort") if turn.get("effort") in EFFORTS else "unknown",
                   "permission": permission}
         if not segments or segments[-1]["configuration"] != config:
             segments.append({"index": len(segments)+1, "configuration": config, "turns": 0,

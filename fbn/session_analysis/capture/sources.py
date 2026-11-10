@@ -91,9 +91,11 @@ def parse_record(state, record, offset, salt):
         turn["status"] = "active"
     elif kind == "turn_context":
         turn = ensure_turn(state, payload.get("turn_id"), offset, ts, salt)
-        for target, source in (("model", "model"), ("effort", "effort")):
-            if payload.get(source):
-                turn[target] = str(payload[source])
+        model = payload.get("model")
+        if isinstance(model, str) and model:
+            turn["model"] = model
+        if payload.get("effort"):
+            turn["effort"] = str(payload["effort"])
         turn["provider"] = state["provider"]
         sandbox = payload.get("sandbox_policy") or {}
         turn["permission"] = {"sandbox": sandbox.get("type", "unknown") if isinstance(sandbox, dict) else "unknown",

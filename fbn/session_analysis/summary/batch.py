@@ -18,7 +18,9 @@ from urllib.parse import urlsplit
 from fbn.session_analysis.capture.conversation import CONTENT_POLICY, METHOD
 from fbn.session_analysis.summary.state import atomic_write
 from fbn.session_analysis.capture.sources import VERSION, stamp
-from fbn.session_analysis.summary.task import SCHEMA as TASK_SCHEMA, SKILL_VERSION, automatic_controls, build_summary, canonical, load_snapshot, session_header, share_projection
+from fbn.session_analysis.summary.task import (SCHEMA as TASK_SCHEMA, SKILL_VERSION, automatic_controls,
+                                               build_summary, canonical, load_snapshot, safe_model,
+                                               session_header, share_projection)
 
 SCHEMA = "fbn-session-summary-1"
 BATCH_VERSION = "2"
@@ -84,9 +86,9 @@ def file_digest(path):
     return checksum.hexdigest()
 
 
-def session_summary(snapshot, selected, summary_id, checksum):
+def session_summary(snapshot, selected, summary_id, checksum, *, model_label=safe_model):
     """Reuse the task extractor, replacing its task claims with explicit session scope."""
-    record = build_summary(snapshot, selected, summary_id, "whole_session", None)
+    record = build_summary(snapshot, selected, summary_id, "whole_session", None, model_label=model_label)
     record["schema"] = SCHEMA
     record["scope"] = dict(SCOPE)
     interval = record.pop("task")
