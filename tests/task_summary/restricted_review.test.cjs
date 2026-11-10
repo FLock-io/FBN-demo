@@ -96,12 +96,13 @@ test('restricted file selection, review and download bypass legacy library, sour
  const input=element('single-file-input');
  input.onchange({target:{files:[{name:'PRIVATE_FILENAME.json',size:body.length,text:async()=>body}],value:'selected'}});
  await new Promise(resolve=>setImmediate(resolve));
- assert.match(element('single-file-status').textContent,/Loaded 1 restricted submission/);
+ assert.match(element('single-file-status').textContent,/Loaded 1 submission/);
  const facts=Object.fromEntries(element('session-facts').children.map(pair=>pair.children.map(child=>child.textContent)));
  assert.equal(facts['First work date (Shanghai)'],'Unavailable');
  assert.equal(facts['Last work date (Shanghai)'],'2026-11-05');
  assert.equal(facts['Model and reasoning'],'gpt-6.1-sol · ultra reasoning');
  assert.equal(element('session-analytics-available').disabled,true);
+ assert.equal(element('session-analytics-choice').hidden,true);
  await element('review').onsubmit({preventDefault(){}});
  assert.match(element('status').textContent,/Automatic analysis was not rerun/);
  element('export').onclick();
@@ -157,7 +158,7 @@ test('preferred restricted folder opens with its saved classification, feedback,
  assert.equal(element('progresslabel').textContent,'1 of 1 reviewed');
  assert.match(element('status').textContent,/Saved human feedback loaded/);
  await element('review').onsubmit({preventDefault(){}});
- assert.equal(element('meta').textContent,`Restricted submission · Revision ${revised.revision}`);
+ assert.equal(element('meta').textContent,`Submission · Revision ${revised.revision}`);
  assert.equal(element('status').textContent,'Feedback saved in this submission.');
  assert.equal(calls.some(({path})=>path.includes('/availability')||path.includes('/session-analysis/')),false);
 });
