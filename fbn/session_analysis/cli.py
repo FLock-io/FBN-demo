@@ -22,7 +22,9 @@ def main(argv=None):
     parser.add_argument("--session-file", type=Path, action="append", default=[])
     parser.add_argument("--sessions-dir", type=Path)
     parser.add_argument("--session-list", type=Path, help="JSON array of explicitly selected saved session paths")
-    parser.add_argument("--harness", default="codex")
+    parser.add_argument("--source-harness", choices=("codex", "opencode"), default="codex",
+                        help="Format of the selected source file. OpenCode Desktop JSON exports require batch mode.")
+    parser.add_argument("--harness", help="Assert the evaluator selected for the source (codex or opencode-go).")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--cutoff-at", help="Explicit current-session cutoff captured before invoking the skill")
     saves = parser.add_mutually_exclusive_group()
@@ -44,7 +46,7 @@ def main(argv=None):
         from .config import resolve_profile
         from .output_policy import OutputPolicy, atomic_write_json, default_submission_directory
         from .submission import attach_feedback, validate_submission
-        profile = resolve_profile(args.harness, args.config)
+        profile = resolve_profile(args.harness, args.config, source_harness=args.source_harness)
         save_submission = profile.default_save_submission if args.save_submission is None else args.save_submission is not False
         submission_path = args.save_submission if isinstance(args.save_submission, Path) else None
         if args.operation in {"validate", "report", "feedback"}:
@@ -72,6 +74,9 @@ def main(argv=None):
         sources = list(dict.fromkeys(path.resolve() for path in sources))
         if not sources:
             raise ValueError("source_required")
+        if args.source_harness == "opencode" and (args.mode != "batch" or args.cutoff_at is not None):
+            _emit({"status": "failed", "error_code": "opencode_export_requires_batch"})
+            return 1
         if args.mode == "in-session" and (len(sources) != 1 or not args.cutoff_at):
             raise ValueError("explicit_session_and_cutoff_required")
         if args.feedback_stdin and args.feedback_json is not None:
@@ -79,7 +84,7 @@ def main(argv=None):
         if args.operation == "prepare":
             # Configuration-only restricted preview; never write outgoing packets.
             _emit({"status": "complete", "operation": "prepare", "selected_count": len(sources),
-                   "mode": args.mode, "harness": profile.harness, "model": profile.model,
+                   "mode": args.mode, "source_harness": args.source_harness, "harness": profile.harness, "model": profile.model,
                    "reasoning_effort": profile.reasoning_effort, "network_requests_performed": 0,
                    "save_submission": save_submission,
                    "submission_directory": str(default_submission_directory(args.submission_root)) if save_submission and submission_path is None else None,
@@ -113,7 +118,7 @@ def main(argv=None):
                                   private_archive_path=destination(args.save_private_archive, "private-session-archive"),
                                   submission_root=args.submission_root, session_name=args.session_name)
             source_input = SessionInput(session_file=source, mode=args.mode, cutoff_at=args.cutoff_at,
-                                        resume_archive=args.resume_archive)
+                                        resume_archive=args.resume_archive, source_harness=args.source_harness)
             result = run_session_analysis(source_input, profile, policy, feedback_prompt=callback, attempts=args.attempts)
             data = asdict(result)
             results.append(data)
@@ -124,7 +129,8 @@ def main(argv=None):
         return 130
     except Exception as error:
         code = getattr(error, "code", None) or getattr(error, "error_code", None)
-        allowed = {"profile_unavailable", "unsupported_harness", "invalid_config", "unsupported_codex_runtime", "model_unavailable"}
+        allowed = {"profile_unavailable", "unsupported_harness", "invalid_config", "unsupported_codex_runtime",
+                   "model_unavailable", "evaluator_source_mismatch", "unsupported_execution_profile"}
         _emit({"status": "failed", "error_code": code if code in allowed else "invalid_request"})
         return 1
 

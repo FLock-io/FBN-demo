@@ -47,6 +47,49 @@ def sample():
 
 
 class SubmissionTests(unittest.TestCase):
+    def test_opencode_work_setup_preserves_recorded_model_provider_and_variant(self):
+        summary, analysis, profile, calls = sample()
+        configuration = summary["configuration"]
+        configuration["harness"].update(name="opencode", provider="opencode")
+        segment = configuration["segments"][0]
+        segment["configuration"].update(model="anthropic/claude-sonnet-4.6",
+                                        provider="openrouter", variant="deep", effort=None)
+
+        record = build_submission(summary, analysis, profile, calls)
+        setup = record["work_setup"][0]
+        self.assertEqual(record["setup_segments"][0]["setup"], setup)
+        self.assertEqual(setup["harness"], "opencode")
+        self.assertEqual(setup["provider"], "openrouter")
+        self.assertEqual(setup["model"], "anthropic/claude-sonnet-4.6")
+        self.assertEqual(setup["variant"], "deep")
+        self.assertEqual(setup["reasoning_effort"], "unknown")
+        self.assertEqual(record["provenance"]["evaluator"]["harness"], "codex")
+
+        for path in ("Users/private", "anthropic/../../private", "anthropic/sk-credential"):
+            with self.subTest(path=path):
+                segment["configuration"].update(model=path, variant=path, provider=path)
+                setup = build_submission(summary, analysis, profile, calls)["work_setup"][0]
+                self.assertEqual(setup["model"], "unknown")
+                self.assertEqual(setup["provider"], "unknown")
+                self.assertNotIn("variant", setup)
+
+    def test_opencode_go_evaluator_preserves_pinned_profile_and_requested_effort(self):
+        summary, analysis, profile, calls = sample()
+        profile.update(harness="opencode-go", transport="opencode-go-chat",
+                       model="deepseek-v4.1-flash", reasoning_effort="high")
+        calls[0]["reported_model"] = "deepseek-v4.1-flash"
+
+        record = build_submission(summary, analysis, profile, calls)
+        self.assertEqual(record["work_setup"][0]["harness"], "codex")
+        self.assertEqual(record["provenance"]["evaluator"], {
+            "harness": "opencode-go",
+            "transport": "opencode-go-chat",
+            "model": "deepseek-v4.1-flash",
+            "reasoning_effort": "high",
+            "reasoning_effort_source": "requested",
+            "model_identity": "reported_match",
+        })
+
     def test_preserves_ultra_reasoning_for_original_work(self):
         summary, analysis, profile, calls = sample()
         summary["configuration"]["segments"][0]["configuration"]["effort"] = "ultra"

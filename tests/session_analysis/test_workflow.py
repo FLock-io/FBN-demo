@@ -54,6 +54,13 @@ class WorkflowTests(unittest.TestCase):
         return run_session_analysis(source or self.source, self.profile, policy or OutputPolicy(save_submission=False),
                                     executor or FakeExecutor(self.data), **kwargs)
 
+    def test_normalized_opencode_session_cannot_run_with_codex(self):
+        self.data.setdefault("configuration", {})["harness"] = {"name": "opencode"}
+        executor = FakeExecutor(self.data)
+        result = self.run_workflow(executor)
+        self.assertEqual(result.error_code, "evaluator_source_mismatch")
+        self.assertEqual(executor.requests, [])
+
     def test_complete_two_stage_workflow_no_saves_and_original_dialogue(self):
         worker = FakeExecutor(self.data)
         result = self.run_workflow(worker)
@@ -97,6 +104,58 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(result.status, "complete")
         self.assertEqual(result.submission["record_id"], identities[0][0])
         self.assertEqual(result.submission["revision"], identities[0][1] + 1)
+
+    def test_opencode_current_session_collects_feedback_before_publication(self):
+        messages = []
+
+        def append(kind, **fields):
+            index = len(messages)
+            messages.append({"id": f"msg_fictional_{index}", "type": kind,
+                             "time": {"created": 1794276000000 + index * 1000}, **fields})
+
+        for message in self.data["conversation"]["messages"]:
+            if message["role"] == "user":
+                append("user", text=message["text"])
+            else:
+                append("assistant", content=[{"type": "text", "text": message["text"]}], finish="stop")
+                append("idle", outcome="succeeded")
+        append("user", text="Summarize this conversation.")
+        source = SessionInput(source_harness="opencode", expected_session_id="ses_fictional",
+                              opencode_completed_before=1794276000000 + len(messages) * 1000,
+                              opencode_export=json.dumps({"info": {"id": "ses_fictional"},
+                                                          "messages": messages}).encode())
+        profile = resolve_profile(source_harness="opencode")
+        path = self.root / "submission.json"
+        policy = OutputPolicy(True, path)
+        previews = []
+        answers = {"will_use": True, "happy_with_work": "neutral", "worked_score": 4}
+
+        def prompt(preview, questions):
+            self.assertFalse(path.exists())
+            self.assertEqual(questions, QUESTIONS)
+            self.assertIsNone(preview["human_feedback"])
+            previews.append(preview)
+            return answers
+
+        def cancel(*_):
+            raise FeedbackPending()
+
+        for callback in (cancel, prompt):
+            worker = FakeExecutor(self.data)
+            worker.profile = profile
+            result = run_session_analysis(source, profile, policy, worker, feedback_prompt=callback)
+            self.assertEqual([request[0] for request in worker.requests], ["evidence", "assessment"])
+            self.assertNotIn("Summarize this conversation.", json.dumps(worker.requests[0][1]))
+            if callback is cancel:
+                self.assertEqual((result.status, result.error_code), ("deferred", "feedback_required"))
+                self.assertEqual(list(self.root.iterdir()), [])
+        self.assertEqual(result.status, "complete", result.as_dict())
+        self.assertEqual(len(previews), 1)
+        self.assertEqual(list(self.root.iterdir()), [path])
+        saved = json.loads(path.read_text())
+        self.assertEqual(saved, result.submission)
+        self.assertEqual(saved["record_id"], previews[0]["record_id"])
+        self.assertEqual(saved["human_feedback"], {**answers, "source": "user_review"})
 
     def test_exact_archive_reuse_retains_feedback_unless_review_selected(self):
         archive = self.root / "reviewed.json"

@@ -17,6 +17,23 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(dataclasses.FrozenInstanceError):
             profile.model = "parent-model"
 
+    def test_opencode_profile_is_pinned_without_fallback(self):
+        profile = resolve_profile(source_harness="opencode")
+        self.assertEqual(profile.identity, {"harness": "opencode-go", "transport": "opencode-go-chat",
+                                            "model": "deepseek-v4.1-flash", "reasoning_effort": "high"})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "models.json"
+            config = json.loads(DEFAULT_CONFIG.read_text())
+            config["harnesses"]["opencode-go"]["reasoning_effort"] = "max"
+            path.write_text(json.dumps(config))
+            with self.assertRaisesRegex(ConfigurationError, "unsupported_execution_profile"):
+                resolve_profile(config_path=path, source_harness="opencode")
+            del config["harnesses"]["opencode-go"]
+            path.write_text(json.dumps(config))
+            self.assertEqual(resolve_profile(config_path=path).identity, ModelProfile().identity)
+            with self.assertRaisesRegex(ConfigurationError, "profile_unavailable"):
+                resolve_profile(config_path=path, source_harness="opencode")
+
     def test_complete_config_and_freshness(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "models.json"

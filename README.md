@@ -3,6 +3,7 @@
 ## Glossary
 
 - FBN: FLock Benchmark Network.
+- OpenCode Desktop: an agent app that exports sessions. OpenCode Go: the service that runs FBN’s evaluator for those exports.
 - Task: one user objective. Session: one conversation, which may contain several tasks.
 - Summary: a saved account of the conversation, reported model setup, usage and outputs.
 - Reviewed feedback: answers supplied by a person; separate from automatic interpretation.
@@ -128,7 +129,7 @@ Source folders, saved reviews, identity/revision fields and existing local data 
 
 ## Unified session skill and commands
 
-The single canonical skill is [FBN Session Analysis](fbn/session_analysis/skill/SKILL.md). One invocation captures a session, generates a grounded narrative and evidence, assesses the original dialogue and produces a restricted submission. The dedicated evaluator requests exactly `gpt-6-luna` with medium reasoning, independently of the invoking chat.
+The single canonical skill is [FBN Session Analysis](fbn/session_analysis/skill/SKILL.md). One invocation captures a session, generates a grounded narrative and evidence, assesses the original dialogue and produces a restricted submission. Both stages use the evaluator pinned for the selected source. Codex sessions use `gpt-6-luna` with medium reasoning. OpenCode Desktop exports use OpenCode Go with `deepseek-v4.1-flash` and high reasoning.
 
 ```bash
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE

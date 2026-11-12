@@ -3,6 +3,7 @@
 .env*
 .codex/
 .agents/
+.opencode/skills/
 .aws/
 .venv/
 node_modules/
