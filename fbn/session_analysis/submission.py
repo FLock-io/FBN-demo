@@ -21,7 +21,8 @@ REACTIONS = ("acceptance", "partial_acceptance", "rejection", "iteration_request
 EVALUATOR_MODELS = ("unknown", "gpt-6.1-luna", "gpt-6-luna", "gpt-6.1-sol", "gpt-6-sol",
                     "gpt-6-astra", "gpt-6.1-terra", "gpt-5.4", "gpt-5.3-codex", "gpt-5.2-codex",
                     "gpt-5.2", "gpt-5.1-codex", "gpt-5.1-codex-mini", "gpt-5", "gpt-4.1", "gpt-4o",
-                    "claude-opus-4-6", "claude-sonnet-4-6", "gemini-3-pro", "gemini-3-flash")
+                    "claude-opus-4-6", "claude-sonnet-4-6", "gemini-3-pro", "gemini-3-flash",
+                    "deepseek-v4.1-flash")
 # Accept new work model IDs while excluding paths, prose, and common secret
 # prefixes. The final assertion requires a true end in Python and JavaScript.
 WORK_MODEL = {
@@ -29,6 +30,14 @@ WORK_MODEL = {
     "pattern": (r"^(?!(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16}))"
                 r"(?![a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}(?![\s\S]))"
                 r"[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*(?![\s\S])"),
+}
+# A recognised model publisher can prefix an OpenCode catalog ID. A single
+# publisher segment avoids publishing arbitrary relative paths.
+WORK_HARNESSES = ("codex", "claude-code", "gemini-cli", "opencode")
+OPENCODE_MODEL = {
+    **WORK_MODEL,
+    "pattern": r"^(?:(?:anthropic|openai|google|meta-llama|deepseek|qwen|mistralai|x-ai|moonshotai|minimax)/)?"
+    + WORK_MODEL["pattern"][1:],
 }
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "unknown")
 PERMISSIONS = ("read-only", "workspace-write", "danger-full-access", "full-access", "external-sandbox",
@@ -76,15 +85,28 @@ TIMING = _object({"elapsed_minutes": DURATION, "first_token_ms": DURATION,
 for field in ("work_start_date", "work_date"):
     TIMING["properties"][field] = {"type": ["string", "null"], "format": "date"}
 USAGE = _object(dict({key: COUNT for key in TOKEN_KEYS}, missing={"type": "boolean"}, partial={"type": "boolean"}))
-SETUP = _object({"harness": _enum(("codex", "claude-code", "gemini-cli", "unknown")),
-                 "provider": _enum(("openai", "anthropic", "google", "unknown")),
-                 "model": WORK_MODEL, "reasoning_effort": _enum(EFFORTS),
+SETUP = _object({"harness": _enum((*WORK_HARNESSES, "unknown")),
+                 "provider": WORK_MODEL,
+                 "model": OPENCODE_MODEL, "reasoning_effort": _enum(EFFORTS),
                  "runtime_version": {"type": ["string", "null"], "format": "public_version"},
                  "permissions": _array(_enum(PERMISSIONS))})
+SETUP["properties"]["variant"] = WORK_MODEL
 FEEDBACK = _object({"will_use": BOOL, "happy_with_work": {"type": ["string", "null"],
                     "enum": ["positive", "neutral", "negative", None]},
                     "worked_score": {"type": ["integer", "null"], "minimum": 1, "maximum": 5}})
 FEEDBACK["properties"]["source"] = _enum(("user_review",))
+
+
+EVALUATOR = _object({
+    "harness": _enum(("codex", "opencode-go", "unknown")),
+    "model": _enum(EVALUATOR_MODELS),
+    "reasoning_effort": _enum(EFFORTS),
+    "model_identity": _enum(("reported_match", "unverified")),
+})
+EVALUATOR["properties"].update({
+    "transport": _enum(("opencode-go-chat",)),
+    "reasoning_effort_source": _enum(("requested",)),
+})
 
 
 def _claim(labels):
@@ -133,9 +155,7 @@ SUBMISSION_SCHEMA = _object({
                         "warning_codes": _array(_enum(WARNINGS))}),
     "provenance": _object({"skill_version": _enum((SKILL_VERSION,)), "pipeline_version": _enum((PIPELINE_VERSION,)),
                            "submission_contract": _enum((SCHEMA,)),
-                           "evaluator": _object({"harness": _enum(("codex", "unknown")),
-                                                 "model": _enum(EVALUATOR_MODELS), "reasoning_effort": _enum(EFFORTS),
-                                                 "model_identity": _enum(("reported_match", "unverified"))}),
+                           "evaluator": EVALUATOR,
                            "evaluation_usage": USAGE, "model_requests": COUNT}),
     "human_feedback": dict(FEEDBACK, type=["object", "null"]),
 })
@@ -229,9 +249,10 @@ def _label(value, choices, default="unknown"):
     return value if type(value) is str and value in choices else default
 
 
-def recorded_model_id(value):
+def recorded_model_id(value, *, opencode=False):
     """Keep an identifier exactly as recorded in the work configuration."""
-    if type(value) is str and len(value) <= WORK_MODEL["maxLength"] and re.search(WORK_MODEL["pattern"], value):
+    schema = OPENCODE_MODEL if opencode else WORK_MODEL
+    if type(value) is str and len(value) <= schema["maxLength"] and re.search(schema["pattern"], value):
         return value
     return "unknown"
 
@@ -288,20 +309,31 @@ def _usage(raw, partial=False):
 
 def _setup(raw, harness=None, permissions=None):
     raw, harness = _dict(raw), _dict(harness)
-    model = recorded_model_id(raw.get("model"))
-    provider = _label(raw.get("provider") or harness.get("provider"), ("openai", "anthropic", "google"))
-    if provider == "unknown" and model.startswith("gpt-"):
-        provider = "openai"
+    name = _label(harness.get("name"), WORK_HARNESSES)
+    model = recorded_model_id(raw.get("model"), opencode=name == "opencode")
+    recorded_provider = raw.get("provider") or harness.get("provider")
+    if name == "opencode":
+        provider = recorded_model_id(recorded_provider)
+    else:
+        provider = _label(recorded_provider, ("openai", "anthropic", "google"))
+        if provider == "unknown" and model.startswith("gpt-"):
+            provider = "openai"
     version = harness.get("runtime") or harness.get("version")
     if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}(?:-(?:alpha|beta|rc)\.[0-9]{1,4})?", version):
         version = None
     permission_values = permissions if isinstance(permissions, list) else [raw.get("permission")]
     permission_values = [v for item in permission_values for v in (item.values() if isinstance(item, dict) else [item])]
-    return {"harness": _label(harness.get("name"), ("codex", "claude-code", "gemini-cli")),
-            "provider": provider, "model": model,
-            "reasoning_effort": _label(raw.get("effort", raw.get("reasoning_effort")), EFFORTS),
-            "runtime_version": version,
-            "permissions": list(dict.fromkeys(_label(v, PERMISSIONS) for v in permission_values))}
+    setup = {"harness": name, "provider": provider, "model": model,
+             "reasoning_effort": _label(raw.get("effort", raw.get("reasoning_effort")), EFFORTS),
+             "runtime_version": version,
+             "permissions": list(dict.fromkeys(_label(v, PERMISSIONS) for v in permission_values))}
+    if name == "opencode":
+        variant = recorded_model_id(raw.get("variant"))
+        if variant != "unknown":
+            setup["variant"] = variant
+            if setup["reasoning_effort"] == "unknown":
+                setup["reasoning_effort"] = _label(variant, EFFORTS)
+    return setup
 
 
 def _coverage(value):
@@ -332,8 +364,10 @@ def build_submission(summary, analysis, profile, calls, feedback=None):
     for index, segment in enumerate(_list(configuration.get("segments")), 1):
         segment = _dict(segment)
         statuses = _dict(segment.get("status_counts"))
+        coverage = _dict(segment.get("resource_coverage")).get("status")
         segments.append({"segment": index, "setup": _setup(segment.get("configuration"), harness),
-                         "work_turns": _count(segment.get("turns")), "usage": _usage(segment.get("resources")),
+                         "work_turns": _count(segment.get("turns")),
+                         "usage": _usage(segment.get("resources"), coverage in {"partial", "partial_lower_bound"}),
                          "status_counts": {name: _count(statuses.get("active" if name == "incomplete" else name)) for name in STATUSES}})
     setups = []
     for segment in segments:
@@ -407,6 +441,12 @@ def build_submission(summary, analysis, profile, calls, feedback=None):
     verified = bool(calls) and all(value == setting("model") for value in reported)
     if not verified:
         warnings.add("model_identity_unverified")
+    evaluator = {"harness": _label(setting("harness"), ("codex", "opencode-go")),
+                 "model": model, "reasoning_effort": effort,
+                 "model_identity": "reported_match" if verified else "unverified"}
+    if evaluator["harness"] == "opencode-go":
+        evaluator["transport"] = setting("transport")
+        evaluator["reasoning_effort_source"] = "requested"
     projected_signals = {key: _count(signals.get(key)) for key in
                          ("correction_message_lower_bound", "unknown_intent_messages", "substantive_followup_messages", "success_report_events", "failure_report_events")}
     projected_signals.update({key: _bool(signals.get(key)) for key in
@@ -450,8 +490,7 @@ def build_submission(summary, analysis, profile, calls, feedback=None):
                           "tool_coverage": tool_status,
                           "warning_codes": sorted(warnings)},
               "provenance": {"skill_version": SKILL_VERSION, "pipeline_version": PIPELINE_VERSION, "submission_contract": SCHEMA,
-                             "evaluator": {"harness": _label(setting("harness"), ("codex",)), "model": model, "reasoning_effort": effort,
-                                           "model_identity": "reported_match" if verified else "unverified"},
+                             "evaluator": evaluator,
                              "evaluation_usage": evaluation_usage, "model_requests": len(calls)},
               "human_feedback": deepcopy(feedback)}
     return validate_submission(result)

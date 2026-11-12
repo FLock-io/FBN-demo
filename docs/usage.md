@@ -7,13 +7,18 @@
 - JSON / CSV: structured text records / a text table. Source hash: a fingerprint identifying exact file contents.
 - Skill: reusable agent instructions and helpers. Portable bundle: a generated ZIP archive that works outside this checkout.
 - Evaluator: the model chosen to interpret saved evidence. CodexBar: an optional source of account usage, separate from session records.
+- Source harness means the agent environment that produced the selected session.
+- OpenCode Go is the model provider used to evaluate OpenCode Desktop exports.
+- An OpenCode variant is a named model setting. Reasoning effort is the configured level of reasoning.
+- Model Context Protocol (MCP) is the interface OpenCode uses to call the local FBN tool.
+- API key: the credential used to authenticate model requests.
 
 
 ## Unified session analysis
 
 `fbn/session_analysis/` owns the canonical workflow. `capture/` reads source records; `summary/` preserves legacy capture/checkpoint behaviour; `analysis/` validates evidence and reduces outcomes; `transports/` executes model stages. `library.py`, `review.py`, `service.py`, `run_state.py` and `results.py` retain existing private storage responsibilities. The old forwarding packages have been removed; all callers import these maintained modules directly. The detailed legacy workflow below remains available for maintenance.
 
-The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses exactly `gpt-6-luna` / medium for both requests. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content; Codex is launched directly with ephemeral sessions and disabled history, without an added operating-system write block. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
+The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the pinned profile for both requests. Codex sources use `gpt-6-luna` with medium reasoning via Codex. OpenCode sources use `deepseek-v4.1-flash` with high reasoning via OpenCode Go. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content. The Codex evaluator launches directly with ephemeral sessions and disabled history. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
 A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 
@@ -23,9 +28,40 @@ python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE --save-
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE --save-private-archive private-session-archive.json
 ```
 
+In OpenCode Desktop 2.2.6, invoke `@fbn-session-analysis-opencode` in the conversation you want to summarize. The local MCP tool takes the session ID from OpenCode, verifies it against the export, and analyzes the turns completed before the invocation. OpenCode presents the three feedback questions together in the same conversation. Submit the form to include your answers in the same restricted report. Choose Skip for individual questions or to submit without feedback. Dismissing the form defers the save. The skill can save to an explicitly requested directory or return a preview. An unavailable session, an ID mismatch, or a session with no completed turns stops the run.
+
+To make the skill and tool available across projects, add the following entries to the OpenCode user configuration. Replace `/absolute/path/to/FBN-demo` with the checkout path, then reload OpenCode configuration.
+
+```json
+{
+  "skills": ["/absolute/path/to/FBN-demo/.opencode/skills"],
+  "mcp": {
+    "servers": {
+      "fbn": {
+        "type": "local",
+        "command": ["python3", "-B", "-m", "fbn.session_analysis.opencode_mcp"],
+        "cwd": "/absolute/path/to/FBN-demo",
+        "codemode": false,
+        "timeout": 1200000
+      }
+    }
+  }
+}
+```
+
+The Desktop tool uses `FBN_OPENCODE_GO_API_KEY` if set. Otherwise it uses the OpenCode Go API key already configured in Desktop. The raw export stays in memory.
+
+For batch analysis of a separately selected, completed OpenCode Desktop conversation, export it as native V2 JSON and run:
+
+```bash
+python3 -m fbn session-analysis --mode batch --source-harness opencode --session-file EXPORT_FILE
+```
+
+The reader uses recorded message order and turn boundaries. It retains the recorded work model, provider and variant when available. If the export lacks a valid reasoning effort, the saved report uses a recognized variant such as `max` as the work model's `reasoning_effort`. Reasoning effort is `unknown` when neither field supplies a recognized level. Set `FBN_OPENCODE_GO_API_KEY` in the environment to authenticate. The source selects the OpenCode Go evaluator automatically. The optional `--harness opencode-go` makes that selection explicit. The restricted evaluator metadata records its own requested reasoning effort and indicates whether the provider reported the expected model ID.
+
 Restricted submission saving defaults on; detailed archive saving defaults off. `--save-submission` accepts an optional file path; the bare flag uses the default. Both save choices remain independent. Use `--no-save-submission` for a memory-only preview, `--session-name LABEL` for the local filename, or `--submission-root DIRECTORY` to replace the default `data/local` root. `--session-file` can repeat; `--sessions-dir` and `--session-list` (a JSON array of selected paths) explicitly remain batch mode even for one session. For multiple inputs, automatic destinations remain dated folders with session labels and unique random suffixes. Explicit save destinations are directories with ordinal filenames. `--config` selects a complete validated project configuration, never credentials or inherited chat settings. Run `--help` for all options.
 
-In-session use requires one source and `--mode in-session --cutoff-at ISO_TIMESTAMP --feedback-stdin`. Select the source in the invoking harness and capture the cutoff before invocation; never let the child discover its own session. The process emits a restricted preview and the three existing questions once, then retains working data in memory while the harness collects answers. Send a JSON line with `will_use` (true/false/null), `happy_with_work` (positive/neutral/negative/null) and `worked_score` (1–5/null), or the JSON value `null` for explicit skip. No reply or end of input defers publication. `--feedback-json` supplies an explicit answer set for noninteractive harness handoffs.
+Codex in-session use requires one source and `--mode in-session --cutoff-at ISO_TIMESTAMP --feedback-stdin`. Select the source in the invoking harness and capture the cutoff before invocation; never let the child discover its own session. The process emits a restricted preview and the three existing questions once, then retains working data in memory while the harness collects answers. Send a JSON line with `will_use` (true/false/null), `happy_with_work` (positive/neutral/negative/null) and `worked_score` (1–5/null), or the JSON value `null` for explicit skip. No reply or end of input defers publication. `--feedback-json` supplies an explicit answer set for noninteractive harness handoffs.
 
 Batch mode never interviews the user. Load a restricted submission in the existing task-summary reviewer to add feedback; downloading preserves its random identity and increments its revision. This path does not save a source sidecar or create a synthetic conversation. Automatic judgments remain separate. Existing private reviews require exact identity/revision/fingerprint matching and stale reviews remain unavailable.
 

@@ -9,7 +9,7 @@ import uuid
 from fbn.session_analysis.analysis.contracts import ASSESSMENT_SCHEMA, ContractError, validate
 from fbn.session_analysis.analysis.reduce import reduce_assessment, validate_extraction
 from fbn.session_analysis.analysis.storage import fingerprint
-from fbn.session_analysis.config import MODEL, REASONING
+from fbn.session_analysis.config import GO_HARNESS, SOURCE_EVALUATORS, ModelProfile
 from fbn.session_analysis.input import InputError, SessionInput, capture_session, eligible_fingerprint, matched_review, normalize_memory, stable_read
 from fbn.session_analysis.narrative import SUMMARY_EVIDENCE_SCHEMA, validate_narrative
 from fbn.session_analysis.output_policy import VERSION as SAVE_POLICY_VERSION, atomic_write_json, publish_outputs
@@ -229,11 +229,16 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
         _protect_source_destinations(source, output_policy)
         if type(attempts) is not int or not 1 <= attempts <= 3:
             raise InputError("invalid_retry_bound", "failed")
-        if getattr(profile, "model", None) != MODEL or getattr(profile, "reasoning_effort", None) != REASONING:
+        if not isinstance(profile, ModelProfile):
             raise InputError("invalid_model_profile", "failed")
         implementation = implementation_identity()
         result.stages[active] = "running"
         normalized = capture_session(source, max_chars=max_chars)
+        configuration = normalized["summary"].get("configuration", {})
+        recorded_harness = configuration.get("harness", {}).get("name")
+        source_harness = "opencode" if recorded_harness == "opencode" else source.source_harness
+        if profile.harness != SOURCE_EVALUATORS[source_harness]:
+            raise InputError("evaluator_source_mismatch", "failed")
         physicals = [normalized["file_sha256"]]
         result.stages[active] = "complete"
         if source.resume_archive is not None:
@@ -247,7 +252,7 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
                 normalized = normalize_memory(deepcopy(previous["summary"]), prior["physical_fingerprints"][0], current_path, max_chars)
                 normalized["eligible_fingerprint"] = eligible
                 physicals = list(dict.fromkeys(prior["physical_fingerprints"] + [current_physical]))
-            elif (normalized.get("source_kind") == "rollout"
+            elif (normalized.get("source_kind") in {"rollout", "opencode"}
                   and previous["summary"]["summary_id"] == normalized["summary"]["summary_id"]):
                 normalized["summary"]["revision"] = previous["summary"]["revision"] + 1
                 if "created_at" in previous["summary"]:
@@ -260,8 +265,12 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
                 if analysis is not None:
                     result.reused_stages.append("assessment")
         if executor is None:
-            from fbn.session_analysis.transports.memory_codex import CodexMemoryExecutor
-            executor = CodexMemoryExecutor(profile)
+            if profile.harness == GO_HARNESS:
+                from fbn.session_analysis.transports.opencode_go import OpenCodeGoExecutor
+                executor = OpenCodeGoExecutor(profile)
+            else:
+                from fbn.session_analysis.transports.memory_codex import CodexMemoryExecutor
+                executor = CodexMemoryExecutor(profile)
         executor_profile = getattr(executor, "profile", profile)
         if _profile_identity(executor_profile) != _profile_identity(profile):
             raise InputError("executor_profile_mismatch", "failed")
@@ -327,7 +336,7 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
         result.stages[active] = "complete"
         active = "feedback"
         result.stages[active] = "running"
-        if source.mode == "in-session":
+        if source.mode == "in-session" or (source.opencode_export is not None and feedback_prompt is not None):
             if feedback_prompt is None:
                 raise FeedbackPending()
             feedback = feedback_prompt(deepcopy(preview), deepcopy(QUESTIONS))

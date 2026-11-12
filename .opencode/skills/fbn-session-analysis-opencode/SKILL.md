@@ -1,6 +1,6 @@
 ---
 name: fbn-session-analysis-opencode
-description: Select an OpenCode Desktop session for FBN and route supported session inputs to the shared FBN workflow. Native OpenCode export analysis is pending.
+description: Summarise the current OpenCode Desktop conversation through FBN and collect feedback in that conversation.
 ---
 
 # FBN Session Analysis from OpenCode Desktop
@@ -8,22 +8,27 @@ description: Select an OpenCode Desktop session for FBN and route supported sess
 ## Glossary
 
 - FBN means FLock Benchmark Network.
-- Source harness means the agent environment that produced the session.
+- Session means the conversation in which the user invokes the skill.
+- `fbn_summarize_current_session` is the local tool that gets the session ID from OpenCode Desktop and runs FBN.
+- OpenCode Go is the model provider used for the FBN stages.
 - Evaluator means the configured model runner that summarises and assesses the session.
 - Restricted submission means the validated FBN record prepared for review without the detailed transcript.
+- Feedback means the user's answers about reuse, satisfaction and whether the original work succeeded.
+- Work tokens are the model usage recorded for the original conversation.
+- An OpenCode variant is a named model setting. Reasoning effort is the configured level of reasoning.
 
-## Select the source
+## Summarise this conversation
 
-Use a session or export explicitly selected by the user. Ask for the session identity or export path if the selection is ambiguous. For work done in OpenCode Desktop, OpenCode is the source harness and Desktop is the client. The FBN evaluator is a separate setting.
+Call `fbn_summarize_current_session` directly from this conversation. OpenCode Desktop supplies its ID to the tool. The tool uses the turns that closed before this call and excludes the active turn.
 
-For a native OpenCode session or export, explain that this checkout still needs the OpenCode reader before FBN can analyse it. Stop at source selection. Keep session identities, paths and transcript content out of shared output.
+The arguments control only saving. Pass the user's absolute destination directory as `output_directory` when supplied. Pass `no_save: true` for an explicit preview-only request. Otherwise use the default destination.
 
-## Run FBN for a supported saved input
+The tool opens one OpenCode form in this conversation with all three feedback questions. Let it collect the user's answers and return the final result before reporting completion. The user can skip any question. If the user dismisses the form or the tool cannot present it, report the deferred run.
 
-For a user-selected Codex session log or a detailed FBN session summary produced by a supported reader, follow the [canonical FBN skill](../../../fbn/session_analysis/skill/SKILL.md). Run the shared command from the FBN-demo worktree root:
+Use this tool for the whole run. Never delegate the call, export through the shell, list sessions, or use an ID found in messages, examples or tool output. An earlier reference to another conversation is evidence within this conversation. It is never a source selection.
 
-```sh
-python3 -m fbn session-analysis --mode batch --session-file "$FBN_SESSION_FILE" --harness codex
-```
+If the tool is unavailable, the session cannot be verified, or no previous turn has closed, stop and report that condition. For a summary of a different conversation, ask the user to invoke the skill there. Present the restricted submission and its save location if available.
 
-Set `FBN_SESSION_FILE` to the selected file path. The `--harness codex` flag selects the evaluator. Present the restricted submission and follow the canonical skill's local save and feedback rules.
+Report the recorded work-token total from `work_usage.total_tokens`. Label it partial when `work_usage.partial` is true and a total is available. If the total is null, report it as unavailable.
+
+The submission preserves the OpenCode `variant`. If the export lacks a valid reasoning effort, the submission uses a recognized variant such as `max` as the original work's `reasoning_effort`. Reasoning effort is `unknown` when neither field supplies a recognized level. Report the saved work setting separately from the evaluator's reasoning effort.

@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from fbn.session_analysis.cli import main
-from fbn.session_analysis.config import ModelProfile
+from fbn.session_analysis.config import ModelProfile, resolve_profile
 from fbn.session_analysis.output_policy import OutputPolicy
 from fbn.session_analysis.service import SessionAnalysisService
 from fbn.session_analysis.workflow import run_session_analysis
@@ -39,6 +39,66 @@ class ServiceCLITests(unittest.TestCase):
         self.assertEqual(record['submission']['schema'], 'fbn-session-submission-1')
         self.assertEqual(list(self.root.iterdir()), [self.source])
         self.assertNotIn(str(self.source), output.getvalue())
+
+    def test_cli_opencode_export_runs_both_stages_and_saves_restricted_submission(self):
+        data = fixture()
+        messages = []
+
+        def append(kind, **fields):
+            index = len(messages)
+            messages.append({"id": f"msg_fictional_{index}", "type": kind,
+                             "time": {"created": 1794276000000 + index * 1000}, **fields})
+
+        for message in data["conversation"]["messages"]:
+            if message["role"] == "user":
+                append("user", text=message["text"])
+            else:
+                append("assistant", content=[{"type": "text", "text": message["text"]}], finish="stop",
+                       model={"id": "gpt-5.5", "providerID": "openai", "variant": "max"})
+                append("idle", outcome="succeeded")
+        first_assistant = next(message for message in messages if message["type"] == "assistant")
+        first_assistant["tokens"] = {"input": 10, "output": 5, "reasoning": 2, "cache": {"read": 3, "write": 1}}
+        self.source.write_text(json.dumps({"info": {"id": "ses_fictional"}, "messages": messages}))
+        destination = self.root / "submission.json"
+        worker = FakeExecutor(data)
+        worker.profile = resolve_profile(source_harness="opencode")
+        output = StringIO()
+        with contextlib.redirect_stdout(output), patch(
+            "fbn.session_analysis.transports.opencode_go.OpenCodeGoExecutor", return_value=worker
+        ) as executor:
+            code = main(["--source-harness", "opencode", "--session-file", str(self.source),
+                         "--save-submission", str(destination)])
+        result = json.loads(output.getvalue())
+        self.assertEqual(code, 0, result)
+        saved = json.loads(destination.read_text())
+        self.assertEqual(saved, result["submission"])
+        self.assertEqual([request[0] for request in worker.requests], ["evidence", "assessment"])
+        setup = saved["work_setup"][0]
+        self.assertEqual((setup["harness"], setup["model"], setup["provider"], setup["variant"],
+                          setup["reasoning_effort"]),
+                         ("opencode", "gpt-5.5", "openai", "max", "max"))
+        self.assertEqual(saved["setup_segments"][0]["setup"], setup)
+        evaluator = saved["provenance"]["evaluator"]
+        self.assertEqual((evaluator["harness"], evaluator["model"], evaluator["reasoning_effort"]),
+                         ("opencode-go", "deepseek-v4.1-flash", "high"))
+        executor.assert_called_once_with(worker.profile)
+        self.assertEqual(saved["timing"]["work_turns"], 3)
+        expected_usage = {"input_tokens": 14, "cached_input_tokens": 3, "output_tokens": 7,
+                          "reasoning_output_tokens": 2, "total_tokens": 21, "partial": True, "missing": False}
+        self.assertEqual(saved["work_usage"], expected_usage)
+        self.assertEqual(saved["setup_segments"][0]["usage"], expected_usage)
+        self.assertIn("partial_usage", saved["quality"]["warning_codes"])
+        self.assertIsNone(saved["human_feedback"])
+        self.assertNotIn("ses_fictional", destination.read_text())
+        self.assertNotIn(messages[0]["text"], destination.read_text())
+
+    def test_cli_rejects_codex_evaluator_for_opencode_source(self):
+        output = StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main(["--source-harness", "opencode", "--harness", "codex",
+                         "--session-file", str(self.source), "--no-save-submission"])
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(output.getvalue())["error_code"], "evaluator_source_mismatch")
 
     def test_cli_default_saves_restricted_record_to_controlled_dated_destination(self):
         from fbn.session_analysis.submission import validate_submission

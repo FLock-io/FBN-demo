@@ -12,6 +12,11 @@
       "transport": "codex-cli",
       "model": "gpt-6-luna",
       "reasoning_effort": "medium"
+    },
+    "opencode-go": {
+      "transport": "opencode-go-chat",
+      "model": "deepseek-v4.1-flash",
+      "reasoning_effort": "high"
     }
   }
 }

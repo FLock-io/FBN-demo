@@ -1,4 +1,4 @@
-"""Freeze explicitly selected Codex work entirely in process memory."""
+"""Freeze explicitly selected session work entirely in process memory."""
 from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
@@ -35,6 +35,10 @@ class SessionInput:
     summary: Optional[dict] = None
     review: Optional[dict] = None
     resume_archive: Optional[Path] = None
+    source_harness: str = "codex"
+    opencode_export: Optional[bytes] = None
+    expected_session_id: Optional[str] = None
+    opencode_completed_before: Optional[int] = None
 
 
 def stable_read(path):
@@ -183,14 +187,29 @@ def eligible_fingerprint(summary):
 def capture_session(source, max_chars=120000):
     if not isinstance(source, SessionInput) or source.mode not in {"batch", "in-session"}:
         raise InputError("invalid_invocation_mode", "failed")
+    if source.source_harness not in ("codex", "opencode"):
+        raise InputError("unsupported_source_harness", "failed")
+    if source.source_harness == "opencode" and (source.mode != "batch" or source.cutoff_at is not None):
+        raise InputError("opencode_export_requires_batch", "failed")
+    if source.opencode_export is not None:
+        if source.source_harness != "opencode" or source.session_file is not None or source.summary is not None:
+            raise InputError("ambiguous_source", "failed")
+        if not isinstance(source.opencode_export, bytes):
+            raise InputError("invalid_opencode_export", "failed")
+        if source.expected_session_id is None or source.opencode_completed_before is None:
+            raise InputError("opencode_session_context_required", "failed")
+        if len(source.opencode_export) > MAX_BYTES:
+            raise InputError("source_too_large")
+    elif source.expected_session_id is not None or source.opencode_completed_before is not None:
+        raise InputError("opencode_session_context_requires_export", "failed")
     cutoff = stamp(source.cutoff_at) if source.cutoff_at is not None else None
     if source.mode == "in-session" and cutoff is None:
         raise InputError("explicit_cutoff_required", "failed")
     if source.cutoff_at is not None and cutoff is None:
         raise InputError("invalid_cutoff", "failed")
-    from_rollout = False
+    source_kind = "summary"
     if source.summary is not None:
-        if source.session_file is not None:
+        if source.session_file is not None or source.source_harness == "opencode":
             raise InputError("ambiguous_source", "failed")
         data = deepcopy(source.summary)
         physical = fingerprint(data)
@@ -201,17 +220,28 @@ def capture_session(source, max_chars=120000):
                                                     for row in data.get("conversation", {}).get("messages", [])):
                 raise InputError("cutoff_requires_source_rollout")
     else:
-        if source.session_file is None:
+        if source.opencode_export is not None:
+            path, raw = "memory", source.opencode_export
+        elif source.session_file is None:
             raise InputError("explicit_source_required", "failed")
-        path = str(Path(source.session_file).expanduser().resolve())
-        raw = stable_read(path)
+        else:
+            path = str(Path(source.session_file).expanduser().resolve())
+            raw = stable_read(path)
         physical = sha256(raw).hexdigest()
         try:
             data = json.loads(raw)
         except (ValueError, UnicodeError):
             data = None
-        if not isinstance(data, dict) or data.get("schema") != "fbn-session-summary-1":
-            from_rollout = True
+        if source.source_harness == "opencode":
+            from .capture.opencode import OpenCodeExportError, read_export
+            try:
+                data = read_export(data, physical, expected_session_id=source.expected_session_id,
+                                   completed_before=source.opencode_completed_before)
+            except OpenCodeExportError as error:
+                raise InputError(error.code, error.status) from None
+            source_kind = "opencode"
+        elif not isinstance(data, dict) or data.get("schema") != "fbn-session-summary-1":
+            source_kind = "rollout"
             snapshot = _snapshot(raw, path, cutoff)
             controls = automatic_controls(snapshot)
             selected = [key for key in snapshot["ordered"] if snapshot["raw_turns"].get(key) not in controls]
@@ -235,7 +265,7 @@ def capture_session(source, max_chars=120000):
                 raise InputError("cutoff_requires_source_rollout")
     normalized = normalize_memory(data, physical, path, max_chars)
     normalized["eligible_fingerprint"] = eligible_fingerprint(data)
-    normalized["source_kind"] = "rollout" if from_rollout else "summary"
+    normalized["source_kind"] = source_kind
     return normalized
 
 

@@ -13,6 +13,12 @@ if Path(__file__).resolve().parents[2].name == "scripts" and (_bundle_root / "mo
     DEFAULT_CONFIG = _bundle_root / "models.json"
 MODEL = "gpt-6-luna"
 REASONING = "medium"
+GO_HARNESS = "opencode-go"
+PROFILES = {
+    "codex": ("codex-cli", MODEL, REASONING),
+    GO_HARNESS: ("opencode-go-chat", "deepseek-v4.1-flash", "high"),
+}
+SOURCE_EVALUATORS = {"codex": "codex", "opencode": GO_HARNESS}
 
 
 class ConfigurationError(ValueError):
@@ -35,9 +41,10 @@ class ModelProfile:
     def __post_init__(self):
         if type(self.default_save_submission) is not bool:
             raise ConfigurationError("invalid_save_default")
-        if self.harness != "codex" or self.transport != "codex-cli":
+        expected = PROFILES.get(self.harness)
+        if expected is None or self.transport != expected[0]:
             raise ConfigurationError("unsupported_harness")
-        if self.model != MODEL or self.reasoning_effort != REASONING:
+        if (self.model, self.reasoning_effort) != expected[1:]:
             raise ConfigurationError("unsupported_execution_profile")
 
     @property
@@ -59,8 +66,19 @@ def _keys(value, allowed):
         raise ConfigurationError()
 
 
-def resolve_profile(harness="codex", config_path=None):
-    """Validate a complete configuration; never inherit or fall back to a model."""
+def resolve_profile(harness=None, config_path=None, *, source_harness=None):
+    """Select the pinned evaluator for the source format, with no fallback."""
+    if harness is not None and harness not in PROFILES:
+        raise ConfigurationError("unsupported_harness")
+    if source_harness is not None:
+        required = SOURCE_EVALUATORS.get(source_harness)
+        if required is None:
+            raise ConfigurationError("unsupported_source_harness")
+        if harness is not None and harness != required:
+            raise ConfigurationError("evaluator_source_mismatch")
+        harness = required
+    if harness is None:
+        harness = "codex"
     path = Path(config_path) if config_path is not None else DEFAULT_CONFIG
     try:
         before = path.stat()
@@ -81,11 +99,16 @@ def resolve_profile(harness="codex", config_path=None):
         raise ConfigurationError("invalid_save_default")
     if value["output"]["save_private_archive"] is not False:
         raise ConfigurationError("private_archive_requires_invocation_option")
-    if harness != "codex":
-        raise ConfigurationError("unsupported_harness")
-    _keys(value["harnesses"], {"codex"})
-    selected = value["harnesses"][harness]
-    _keys(selected, {"transport", "model", "reasoning_effort"})
-    return ModelProfile(harness=harness, **selected,
-                        default_save_submission=value["output"]["save_submission"], config_path=path.resolve(),
-                        config_sha256=hashlib.sha256(raw).hexdigest())
+    profiles = value["harnesses"]
+    if not isinstance(profiles, dict) or "codex" not in profiles or set(profiles) - PROFILES.keys():
+        raise ConfigurationError()
+    if harness not in profiles:
+        raise ConfigurationError("profile_unavailable")
+    validated = {}
+    for name, settings in profiles.items():
+        _keys(settings, {"transport", "model", "reasoning_effort"})
+        validated[name] = ModelProfile(
+            harness=name, **settings, default_save_submission=value["output"]["save_submission"],
+            config_path=path.resolve(), config_sha256=hashlib.sha256(raw).hexdigest(),
+        )
+    return validated[harness]
