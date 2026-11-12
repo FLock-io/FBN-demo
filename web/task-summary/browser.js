@@ -27,8 +27,10 @@ window.createBrowserBatchReview = function(root) {
   }
   async function parseFiles(files, selectedFolder, single = false) {
     const next = new Map();
-    let imported;
+    const sidecars = new Map();
     for (const file of files) {
+      if (!single && !file.name.endsWith('.json')) continue;
+      const name = single ? file.name : file.webkitRelativePath?.split('/').slice(1).join('/') || file.name;
       const text = await read(file);
       let document;
       try { document = JSON.parse(text); } catch (_) {
@@ -36,8 +38,8 @@ window.createBrowserBatchReview = function(root) {
         continue;
       }
       if (file.name === 'batch-review-result.json') {
-        if (document.schema !== 'fbn-batch-review-1' || !document.reviews || Array.isArray(document.reviews)) throw Error('Invalid existing review file.');
-        imported = document;
+        if (document?.schema !== 'fbn-batch-review-1' || !document.reviews || typeof document.reviews !== 'object' || Array.isArray(document.reviews)) throw Error('Invalid existing review file.');
+        sidecars.set(name.slice(0, name.lastIndexOf('/') + 1), document);
         continue;
       }
       if (!['fbn-session-summary-1', 'fbn-task-summary-1', 'fbn-task-summary-0'].includes(document?.schema)) {
@@ -45,20 +47,23 @@ window.createBrowserBatchReview = function(root) {
         continue;
       }
       if (single && next.size) throw Error('Choose one summary JSON file. A downloaded review result may be selected with it.');
-      next.set(file.name, {document, content: text, sha256: await hash(text)});
+      next.set(name, {document, content: text, sha256: await hash(text)});
     }
     if (!next.size) throw Error(single ? 'No supported summary JSON file was selected.' : 'No supported summary files in this folder.');
-    const names = [...next.keys()];
+    const reviews = {};
+    // A downloaded review for the whole selection takes precedence over older child reviews.
+    for (const [prefix, sidecar] of [...sidecars].sort(([a], [b]) => b.length - a.length)) {
+      for (const [name, review] of Object.entries(sidecar.reviews)) {
+        const relativeName = prefix + name;
+        if (review && next.has(relativeName) && review.source_sha256 === next.get(relativeName).sha256) {
+          reviews[relativeName] = review;
+        }
+      }
+    }
     records = next;
     folder = selectedFolder || files[0].name;
-    if (imported) {
-      const reviews = {};
-      for (const name of names) {
-        const review = imported.reviews[name];
-        if (review && review.source_sha256 === next.get(name).sha256) reviews[name] = review;
-      }
-      result = {...imported, reviews, batch_folder: imported.batch_folder || folder};
-    } else result = {schema: 'fbn-batch-review-1', batch_folder: folder, reviews: {}};
+    const imported = sidecars.get('');
+    result = {schema: 'fbn-batch-review-1', ...imported, batch_folder: imported?.batch_folder || folder, reviews};
     downloaded = true;
     return metadata();
   }

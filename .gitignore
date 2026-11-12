@@ -3,7 +3,7 @@ __pycache__/
 *.py[cod]
 .venv/
 node_modules/
-data/local/
+/data/local
 output/local/
 .env
 .env.*

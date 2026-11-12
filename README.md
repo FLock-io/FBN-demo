@@ -102,7 +102,7 @@ Open the [workflow](http://127.0.0.1:8775/workflow.html), [task summary](http://
 
 Use `--port 8786` for another port; `--help` lists source and refresh options. The personal server binds to `127.0.0.1`. Restart an existing server after updating the source layout. `python3 -m fbn serve` starts the same application.
 
-Task Summary opens the November 5 folder by default and lets you review individual summaries. Task Analytics reads the analysis already saved in that folder. The dashboard uses the same batch to compare usage and feedback by configuration.
+Task Summary opens the default folder saved in Settings, or the November 5 folder when no default is saved. Task Analytics reads the analysis embedded in the summaries under that folder. The dashboard uses the same batch to compare usage and feedback by configuration.
 
 ## Source and local data
 

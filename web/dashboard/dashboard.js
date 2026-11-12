@@ -121,7 +121,7 @@
   function sectionTitle(number,title,copy) { return `<div class="section-title"><div><h2><span class="number">${number}</span>${title}</h2><p>${copy}</p></div></div>`; }
   function sourceControls() {
     const options = [
-      ...((local || window.FBN_RESTRICTED_SNAPSHOT) ? [['batch', 'November 5 summaries']] : []),
+      ...((local || window.FBN_RESTRICTED_SNAPSHOT) ? [['batch', 'Session summaries']] : []),
       ['actual', 'My saved analytics'], ['sample', 'Illustrative example'],
     ];
     const note = latest?.cohort ? `Local folder · ${escape(latest.cohort)}` : demo ? 'Fictional examples · no personal records' : 'Personal evidence · one local participant';
@@ -263,7 +263,7 @@
   async function loadSubmissions() {
     const response = await fetchDashboard('/api/dashboard/submissions');
     if (response.status === 404) return null;
-    if (!response.ok) throw Error('The November 5 summaries could not be loaded.');
+    if (!response.ok) throw Error('The saved session summaries could not be loaded.');
     const data = await response.json();
     if (data.schema !== 'fbn-dashboard-submissions-1' || !Array.isArray(data.sessions)) throw Error('The saved summaries response could not be read.');
     if (!data.available) return null;

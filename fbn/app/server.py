@@ -48,37 +48,45 @@ def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=Non
             if isinstance(files, list):
                 files = [{key: value for key, value in item.items() if key != "_review_source_folder"}
                          if isinstance(item, dict) else item for item in files]
-            return files, files
+            return files, files, None
         batch = reviews.batches.get(key) if isinstance(key, str) else None
         if batch is None:
             raise ValueError("Reload the summary folder before changing analytics availability.")
         sources = {name: path for name, path in batch.files.items() if name not in batch.restricted_files}
         if not changing and not sources:
-            return [], []
+            return [], [], []
         names = body.get("filenames") if changing else list(sources)
-        if not isinstance(names, list) or not names or len(names) > library.MAX_FILES_PER_UPLOAD:
+        if (not isinstance(names, list) or not names
+                or len(sources) > library.MAX_FILES_PER_UPLOAD or len(names) > library.MAX_FILES_PER_UPLOAD):
             raise ValueError("Choose summary filenames from the loaded folder.")
         if any(not isinstance(name, str) or name not in sources for name in names) or len(set(names)) != len(names):
             raise ValueError("Select summaries from the loaded folder that support session analytics.")
         expected = body.get("source_sha256") or {}
         if not isinstance(expected, dict):
             raise ValueError("Summary fingerprints must be an object.")
+        selected_names = set(names)
         records = []
+        selected = []
+        total_bytes = 0
         for name, source in sources.items():
-            if source.is_symlink() or source.resolve().parent != batch.folder or not source.is_file():
-                raise ValueError("A summary is missing or changed. Reload the folder.")
-            if source.stat().st_size > library.MAX_FILE_BYTES:
-                raise ValueError("A summary exceeds the 64 MB limit.")
             try:
-                content = source.read_bytes().decode("utf-8")
+                if source.stat().st_size > library.MAX_FILE_BYTES:
+                    raise ValueError("A summary exceeds the 64 MB limit.")
+                raw = batch.read_source(name)
+                if len(raw) > library.MAX_FILE_BYTES:
+                    raise ValueError("A summary exceeds the 64 MB limit.")
+                total_bytes += len(raw)
+                if total_bytes > MAX_TOTAL_UPLOAD_BYTES:
+                    raise ValueError("The selected summaries exceed the 256 MB limit.")
+                content = raw.decode("utf-8")
             except (OSError, UnicodeError) as error:
                 raise ValueError("A summary could not be read. Reload the folder.") from error
-            item = {"name": name, "content": content, "_review_source_folder": str(batch.folder)}
-            if name in names:
+            item = {"name": source.name, "content": content, "_review_source_folder": str(source.parent)}
+            if name in selected_names:
                 item["source_sha256"] = expected.get(name)
+                selected.append(item)
             records.append(item)
-        selected = [item for item in records if item["name"] in names]
-        return selected, records
+        return selected, records, list(sources)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -119,7 +127,7 @@ def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=Non
                     if ((origin and origin != "http://" + self.headers["Host"])
                             or self.headers.get("Sec-Fetch-Site") == "cross-site"):
                         return self.send({"error": "Use the local dashboard origin."}, 403)
-                    return self.send(dashboard_submissions(engine.local))
+                    return self.send(dashboard_submissions(engine.local, summary_folder=library.settings()["default_folder"]))
                 if path == "/api/session-analysis/config":
                     return self.send(combined.config())
                 if path == "/api/session-analysis/schema":
@@ -251,13 +259,19 @@ def make_server(engine, port=8775, host="127.0.0.1", analytics=None, library=Non
                         if body.get("batch_id") is not None and self.headers.get("X-Review-Token") != reviews.token:
                             return self.send({"error": "Reload the session review page."}, 403)
                         with reviews.lock:
-                            selected, all_files = availability_files(body, changing=library_route == "/availability")
+                            selected, all_files, batch_names = availability_files(body, changing=library_route == "/availability")
                             if library_route == "/availability":
                                 library.set_availability(selected, body.get("enabled"), reviews=body.get("reviews"))
                             elif body.get("batch_id") is not None and not all_files:
                                 return self.send({"files": [], "total_count": 0, "eligible_count": 0, "available_count": 0,
                                                   "global_available_count": library.list()["session_summary_count"]})
-                            return self.send(library.availability(all_files))
+                            availability = library.availability(all_files)
+                            if batch_names is not None:
+                                # The library reports one row per input in order. Restore the
+                                # folder's unique paths for the reviewer's selection controls.
+                                for row, name in zip(availability["files"], batch_names):
+                                    row["filename"] = name
+                            return self.send(availability)
                     if library_route == "/review":
                         return self.send(library.record_user_review(body))
                     if library_route == "/settings":

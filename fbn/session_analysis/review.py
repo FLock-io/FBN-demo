@@ -4,6 +4,7 @@ import json
 import os
 import secrets
 import stat
+import tempfile
 import threading
 from pathlib import Path
 from datetime import datetime, timezone
@@ -17,6 +18,7 @@ DEFAULT_FOLDER = ROOT / 'data/local/task-summary-2026-11-05'
 PAGE = ROOT / 'web/task-summary/index.html'
 LEGACY_SCHEMAS = ('fbn-session-summary-1', 'fbn-task-summary-1', 'fbn-task-summary-0')
 FEEDBACK_FIELDS = ('will_use', 'happy_with_work', 'worked_score')
+REVIEW_FILENAME = 'batch-review-result.json'
 STALE_SUMMARY = 'The summary changed. Reload and review the current version.'
 
 
@@ -27,43 +29,81 @@ def _read_regular_file(path):
             raise ValueError('The summary must be a regular file.')
         return stream.read()
 
+
 class Batch:
     def __init__(self, folder):
         self.folder = Path(folder).resolve()
-        self.output = self.folder / 'batch-review-result.json'
+        if not self.folder.is_dir():
+            raise ValueError('Choose an existing folder.')
+        self.output = self.folder / REVIEW_FILENAME
         self.files = {}
         self.restricted_files = set()
-        for path in sorted(self.folder.glob('*.json')):
-            if path.is_symlink() or not path.is_file() or path == self.output:
-                continue
-            try:
-                record = json.loads(_read_regular_file(path))
-                schema = record.get('schema') if isinstance(record, dict) else None
-                if schema == SUBMISSION_SCHEMA:
-                    validate_submission(record)
-                    self.restricted_files.add(path.name)
-                elif schema not in LEGACY_SCHEMAS:
+        for directory, _, filenames in os.walk(self.folder, followlinks=False):
+            for filename in filenames:
+                if not filename.endswith('.json') or filename == REVIEW_FILENAME:
                     continue
-                self.files[path.name] = path
-            except (ValueError, OSError, RecursionError, OverflowError):
-                continue
+                path = Path(directory) / filename
+                name = path.relative_to(self.folder).as_posix()
+                try:
+                    record = json.loads(self._read_source_path(path))
+                    schema = record.get('schema') if isinstance(record, dict) else None
+                    if schema == SUBMISSION_SCHEMA:
+                        validate_submission(record)
+                        self.restricted_files.add(name)
+                    elif schema not in LEGACY_SCHEMAS:
+                        continue
+                    self.files[name] = path
+                except (ValueError, OSError, RecursionError, OverflowError):
+                    continue
         if not self.files:
-            raise ValueError('No supported summary JSON files found in this folder.')
+            raise ValueError('No supported summary JSON files found in this folder or its subfolders.')
+        self.files = dict(sorted(self.files.items()))
         self.read_reviews()  # Fail visibly rather than overwriting corrupt feedback.
 
+    @staticmethod
+    def _read_source_path(path):
+        # Reject a summary or any ancestor replaced with a symlink since discovery.
+        try:
+            if path.resolve(strict=True) == path:
+                return _read_regular_file(path)
+        except (OSError, RuntimeError):
+            pass
+        raise ValueError('The summary is missing or changed. Reload the folder.')
+
+    def read_source(self, name):
+        return self._read_source_path(self.files[name])
+
+    @staticmethod
+    def _read_sidecar(folder):
+        if folder.resolve(strict=True) != folder:
+            raise ValueError('The review folder is missing or changed. Reload the folder.')
+        try:
+            data = json.loads(_read_regular_file(folder / REVIEW_FILENAME))
+        except FileNotFoundError:
+            return {'schema': 'fbn-batch-review-1', 'batch_folder': str(folder), 'reviews': {}}
+        if not isinstance(data, dict) or data.get('schema') != 'fbn-batch-review-1' or not isinstance(data.get('reviews'), dict):
+            raise ValueError('Existing review result has an unsupported format.')
+        return data
+
     def read_reviews(self):
-        if len(self.files) > len(self.restricted_files) and self.output.exists():
-            data = json.loads(self.output.read_text())
-            if not isinstance(data, dict) or data.get('schema') != 'fbn-batch-review-1' or not isinstance(data.get('reviews'), dict):
-                raise ValueError('Existing review result has an unsupported format.')
-            return data
-        return {'schema': 'fbn-batch-review-1', 'batch_folder': str(self.folder), 'reviews': {}}
+        sidecars = {}
+        reviews = {}
+        for name, path in self.files.items():
+            if name in self.restricted_files:
+                continue
+            if path.parent not in sidecars:
+                sidecars[path.parent] = self._read_sidecar(path.parent)
+            saved = sidecars[path.parent]['reviews']
+            if path.name in saved:
+                reviews[name] = saved[path.name]
+        result = {'schema': 'fbn-batch-review-1', 'batch_folder': str(self.folder), 'reviews': reviews}
+        timestamps = [data['updated_at'] for data in sidecars.values() if isinstance(data.get('updated_at'), str)]
+        if timestamps:
+            result['updated_at'] = max(timestamps)
+        return result
 
     def document(self, name):
-        path = self.files[name]
-        if path.is_symlink() or not path.is_file() or path.resolve().parent != self.folder:
-            raise ValueError('The summary is missing or changed. Reload the folder.')
-        raw = _read_regular_file(path)
+        raw = self.read_source(name)
         record = json.loads(raw)
         if name in self.restricted_files:
             validate_submission(record)
@@ -104,21 +144,23 @@ class Batch:
             raise ValueError('Select Positive, Neutral or Negative.')
         if type(payload.get('worked_score')) is not int or not 1 <= payload['worked_score'] <= 5:
             raise ValueError('Select a score from 1 to 5.')
-        data = self.read_reviews()
-        data['reviews'][name] = {k: payload[k] for k in FEEDBACK_FIELDS}
-        data['reviews'][name].update(summary_id=document.get('summary_id'), revision=document.get('revision'), source_sha256=digest, reviewed_at=datetime.now(timezone.utc).isoformat())
+        source = self.files[name]
+        output = source.parent / REVIEW_FILENAME
+        data = self._read_sidecar(source.parent)
+        data['reviews'][source.name] = {k: payload[k] for k in FEEDBACK_FIELDS}
+        data['reviews'][source.name].update(summary_id=document.get('summary_id'), revision=document.get('revision'), source_sha256=digest, reviewed_at=datetime.now(timezone.utc).isoformat())
         data['updated_at'] = datetime.now(timezone.utc).isoformat()
-        temp = self.output.with_suffix('.json.tmp')
+        fd, temp = tempfile.mkstemp(prefix='.' + REVIEW_FILENAME, suffix='.tmp', dir=source.parent)
         try:
-            with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as stream:
+            with os.fdopen(fd, 'w', encoding='utf-8') as stream:
                 json.dump(data, stream, ensure_ascii=False, indent=2)
                 stream.write('\n')
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temp, self.output)
+            os.replace(temp, output)
         finally:
-            temp.unlink(missing_ok=True)
-        return data
+            Path(temp).unlink(missing_ok=True)
+        return self.read_reviews()
 
 
 class ReviewService:

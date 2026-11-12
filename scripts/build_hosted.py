@@ -12,7 +12,7 @@ OUTPUT = ROOT / "public"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from fbn.app.assets import public_assets
-from fbn.dashboard.submissions import FOLDER, WINDOWS
+from fbn.dashboard.submissions import FOLDER, SNAPSHOT_FOLDER_LABEL, WINDOWS
 from fbn.session_analysis.submission import validate_submission
 
 
@@ -32,7 +32,8 @@ def validate_restricted_snapshot(source, manifest, index, inventory):
     data = json.loads((source / 'submissions.json').read_bytes())
     if (set(data) - {'date_windows'} != {'schema', 'available', 'folder', 'sessions', 'invalid_count'}
             or data['schema'] != 'fbn-dashboard-submissions-1' or data['available'] is not True
-            or data['folder'] != FOLDER or type(data['invalid_count']) is not int or data['invalid_count'] != 0
+            or data['folder'] not in (FOLDER, SNAPSHOT_FOLDER_LABEL)
+            or type(data['invalid_count']) is not int or data['invalid_count'] != 0
             or not isinstance(data['sessions'], list) or not data['sessions']):
         raise ValueError('Invalid restricted submissions payload.')
     names = [f'Session {position:03}.json' for position in range(1, len(data['sessions']) + 1)]

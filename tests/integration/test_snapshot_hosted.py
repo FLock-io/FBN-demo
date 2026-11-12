@@ -7,6 +7,7 @@ from scripts.build_hosted import build
 from scripts import stage_snapshot
 from scripts.export_snapshot import export_restricted_snapshot
 from fbn.dashboard.submissions import FOLDER
+from fbn.session_analysis.library import SessionLibrary
 from fbn.session_analysis.submission import build_submission
 from tests.session_analysis.test_submission import sample
 from unittest.mock import patch
@@ -63,6 +64,35 @@ class SnapshotBuildTest(unittest.TestCase):
             (export / 'submissions.json').write_text('{}')
             with self.assertRaisesRegex(ValueError, 'hash'):
                 build(export, output)
+
+    def test_restricted_export_uses_nested_configured_summaries_with_no_separate_analysis(self):
+        with tempfile.TemporaryDirectory() as temp:
+            local = Path(temp)
+            dated = local / FOLDER
+            dated.mkdir()
+            (dated / 'ignored.json').write_text(json.dumps(build_submission(*sample())))
+            selected = local / 'private-folder'
+            nested = selected / 'private-subfolder' / 'batch'
+            nested.mkdir(parents=True)
+            record = build_submission(*sample())
+            (nested / 'private-filename.json').write_text(json.dumps(record))
+            library = SessionLibrary(library_root=local / 'task-summary-library')
+            library.save_settings({'default_folder': str(selected)})
+
+            export = local / 'hosted-snapshots/export'
+            manifest = export_restricted_snapshot(export, local_root=local)
+            output = local / 'public'
+            build(export, output)
+
+            self.assertEqual(manifest['counts'], {'summaries': 1})
+            raw = (output / 'snapshot/submissions.json').read_text()
+            data = json.loads(raw)
+            self.assertEqual(data['folder'], 'Selected summaries')
+            self.assertEqual(data['sessions'], [{'label': 'Session 001', 'record': record}])
+            self.assertEqual(data['sessions'][0]['record']['analytics']['classification']['primary_category'], 'coding')
+            for private_name in ('private-folder', 'private-subfolder', 'private-filename'):
+                self.assertNotIn(private_name, raw)
+            self.assertFalse((output / 'snapshot/analytics.json').exists())
 
     def test_stage_is_static_only_and_rejects_existing_destination(self):
         with tempfile.TemporaryDirectory() as temp:

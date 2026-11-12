@@ -1,16 +1,18 @@
-"""Read the dated dashboard cohort from the local restricted submissions."""
+"""Read saved analytics and dashboard inputs from local restricted submissions."""
 from datetime import date, datetime
 import json
+from pathlib import Path
 import re
 
-from fbn.session_analysis.library import MAX_FILE_BYTES
+from fbn.session_analysis.library import MAX_FILE_BYTES, SUPPORTED_SCHEMAS
 from fbn.session_analysis.output_policy import SHANGHAI
 from fbn.session_analysis.submission import validate_submission
 
 
 FOLDER = "task-summary-2026-11-05"
+SNAPSHOT_FOLDER_LABEL = "Selected summaries"
 BATCH_FILENAME = re.compile(r"batch-session-(\d+)-[0-9a-f]{12}\.json")
-WINDOWS_FILE = ".dashboard-windows.json"
+NON_SUMMARY_FILES = {".dashboard-windows.json", "batch-status.json", "batch-review-result.json"}
 WINDOWS = (7, 14, 30)
 
 
@@ -32,22 +34,26 @@ def _date_windows(records):
     return {"as_of": as_of.isoformat(), "dated_record_ids": sorted(work_dates), "windows": windows}
 
 
-def dashboard_submissions(local_root):
-    directory = local_root / FOLDER
-    available = not directory.is_symlink() and directory.is_dir()
+def dashboard_submissions(local_root, *, summary_folder=None):
+    directory = Path(summary_folder) if summary_folder else local_root / FOLDER
+    available = directory.is_absolute() and not directory.is_symlink() and directory.is_dir()
     result = {"schema": "fbn-dashboard-submissions-1", "available": available,
-              "folder": FOLDER, "sessions": [], "invalid_count": 0}
+              "folder": directory.name or str(directory), "sessions": [], "invalid_count": 0}
     if not available:
         return result
 
     by_identity = {}
-    for path in sorted(directory.glob("*.json")):
-        if path.name in {"batch-status.json", WINDOWS_FILE}:
+    directory = directory.resolve()
+    for path in sorted(directory.rglob("*.json")):
+        if path.name in NON_SUMMARY_FILES:
             continue
         try:
-            if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_FILE_BYTES:
+            if path.is_symlink() or path.resolve(strict=True) != path or not path.is_file() or path.stat().st_size > MAX_FILE_BYTES:
                 raise ValueError("invalid_submission_file")
-            record = validate_submission(json.loads(path.read_bytes()))
+            document = json.loads(path.read_bytes())
+            if isinstance(document, dict) and document.get("schema") in SUPPORTED_SCHEMAS:
+                continue
+            record = validate_submission(document)
         except (OSError, ValueError, RecursionError, OverflowError):
             result["invalid_count"] += 1
             continue

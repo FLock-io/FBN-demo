@@ -129,7 +129,7 @@
           ['Difficulty', classification.difficulty], ['Multiple objectives', classification.multiple_objectives],
         ])}
         <h3>Automatic outcomes</h3>
-        <p>These saved assessments describe the recorded scope and evidence for each outcome.</p>
+        <p>Unknown means the saved analysis did not establish an outcome. Human feedback appears below.</p>
         ${outcomes(savedOutcomes)}
         <h3>Interaction signals</h3>
         ${facts([
@@ -218,7 +218,7 @@
     return;
   }
   if (!window.FBN_RESTRICTED_SNAPSHOT && (window.FBN_HOSTED || new URLSearchParams(location.search).get('mode') === 'synthetic')) {
-    showState(root, 'Saved local analysis', 'Open the local FBN companion to view the November 5 session summaries.');
+    showState(root, 'Saved local analysis', 'Open the local FBN companion to view your saved session summaries.');
     return;
   }
   loadSavedResults(root);

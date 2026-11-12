@@ -24,7 +24,7 @@ function session(label, category) {
   }};
 }
 
-function mount({data, search = '', hosted = false, snapshot = false}) {
+function mount({data, search = '', hosted = false, snapshot = false, restricted = false}) {
   const select = {addEventListener(name, callback) { this[name] = callback; }};
   const detail = {innerHTML:''};
   const root = {
@@ -34,7 +34,7 @@ function mount({data, search = '', hosted = false, snapshot = false}) {
   const requests = [];
   const context = vm.createContext({
     document:{getElementById:() => root},
-    window:{FBN_HOSTED:hosted, FBN_SNAPSHOT:snapshot},
+    window:{FBN_HOSTED:hosted, FBN_SNAPSHOT:snapshot, FBN_RESTRICTED_SNAPSHOT:restricted},
     location:{search}, URLSearchParams,
     fetch:async (path, options) => {
       requests.push({path, method:options.method || 'GET'});
@@ -78,6 +78,22 @@ test('missing data reports its own state without substituting older analysis', a
   await new Promise(setImmediate);
   assert.match(page.root.innerHTML, /Saved analysis folder unavailable/);
   assert.equal(page.requests.length, 1);
+});
+
+test('the restricted snapshot renders embedded outcomes and feedback from a single request', async () => {
+  const item = session('Session 001', 'coding');
+  item.record.analytics.outcomes.task_success = {
+    label:'succeeded', scope:'whole_session', applies_to_latest_scope:true,
+    confidence:'high', basis:'recorded_check', unknown_reasons:[],
+  };
+  const page = mount({hosted:true, snapshot:true, restricted:true, data:{
+    schema:'fbn-dashboard-submissions-1', available:true, folder:'Selected summaries', sessions:[item],
+  }});
+  await new Promise(setImmediate);
+  assert.deepEqual(page.requests, [{path:'/api/dashboard/submissions', method:'GET'}]);
+  assert.match(page.root.innerHTML, /Frozen summaries/);
+  assert.match(page.root.innerHTML, /Task success<\/span><strong>Succeeded<\/strong>/);
+  assert.match(page.root.innerHTML, /<dt>Worked score \(out of 5\)<\/dt><dd>4<\/dd>/);
 });
 
 test('hosted, synthetic and frozen views never request local submissions', () => {

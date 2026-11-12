@@ -18,11 +18,11 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from fbn.session_analysis.library import SessionLibrary
+from fbn.session_analysis.library import SessionLibrary, read_settings
 from fbn.session_analysis.service import SessionAnalyticsService
 from fbn.dashboard.captured_tasks import Engine
 from fbn.dashboard.projection import dashboard_data
-from fbn.dashboard.submissions import dashboard_submissions
+from fbn.dashboard.submissions import SNAPSHOT_FOLDER_LABEL, dashboard_submissions
 
 REPLACEMENT = '[Signed URL removed from shared copy]'
 PATTERNS = (
@@ -270,7 +270,9 @@ def export_restricted_snapshot(destination, *, local_root=None):
     destination = Path(destination).resolve()
     if destination.exists() or not destination.is_relative_to(local / 'hosted-snapshots'):
         raise ValueError('Use a new destination under the selected workspace data/local/hosted-snapshots.')
-    data = dashboard_submissions(local)
+    library_root = local / 'task-summary-library'
+    summary_folder = read_settings(library_root)['default_folder']
+    data = dashboard_submissions(local, summary_folder=summary_folder)
     if not data['available'] or not data['sessions'] or data['invalid_count']:
         raise ValueError('Restricted submissions are unavailable, empty or invalid.')
     timestamp = datetime.now(timezone.utc).isoformat()
@@ -284,12 +286,15 @@ def export_restricted_snapshot(destination, *, local_root=None):
         documents[name] = {'path': path, 'sha256': checksum}
     index = {'schema': 'fbn-readonly-snapshot-index-1', 'exported_at': timestamp,
              'files': list(documents), 'documents': documents, 'reviews': {}}
-    projected = {**data, 'sessions': [{**session, 'label': name.removesuffix('.json')}
-                                      for session, name in zip(data['sessions'], documents)]}
+    projected = {**data,
+                 'folder': SNAPSHOT_FOLDER_LABEL if summary_folder else data['folder'],
+                 'sessions': [{**session, 'label': name.removesuffix('.json')}
+                              for session, name in zip(data['sessions'], documents)]}
     payloads.update({'index.json': encode(index), 'submissions.json': encode(projected)})
     for name, raw in payloads.items():
         scan(raw, name)
-    if data != dashboard_submissions(local):
+    if (data != dashboard_submissions(local, summary_folder=summary_folder)
+            or summary_folder != read_settings(library_root)['default_folder']):
         raise ValueError('Restricted submissions changed during export; no snapshot saved.')
     manifest = {'schema': 'fbn-restricted-snapshot-1', 'exported_at': timestamp,
                 'counts': {'summaries': len(documents)},
