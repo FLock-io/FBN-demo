@@ -37,7 +37,7 @@ A restricted `fbn-session-submission-1` record contains only allowlisted labels,
 
 All maintained Python lives in the `fbn` package. Analytics no longer changes Python's module search path to load a sibling package. Pipeline modules do not import summary-generation or dashboard code; the application service coordinates them through saved records and the library. Summary commands load before server modules, retaining standalone use.
 
-The local Task Analytics page and the dashboard read the validated restricted submissions in `task-summary-2026-11-05` through the same read-only interface. Task Analytics displays the analysis stored in each file. The dashboard compares the batch by automatic classification and reported model and reasoning settings. Older saved analytics are available as a separate dashboard source. The captured-task interfaces in `fbn/dashboard/captured_tasks.py` and `projection.py` remain available to existing callers.
+The local Task Analytics page and the dashboard read validated restricted submissions through the same read-only interface. It scans the default folder saved in Task Summary settings and its subfolders. With no configured folder, it uses `task-summary-2026-11-05`. Task Analytics displays the analysis stored in each file. The dashboard compares the batch by automatic classification and reported model and reasoning settings. Older saved analytics are available as a separate dashboard source. The captured-task interfaces in `fbn/dashboard/captured_tasks.py` and `projection.py` remain available to existing callers.
 
 ## Record and storage boundaries
 

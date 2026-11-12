@@ -517,7 +517,11 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
       $('raw-heading').textContent = restricted ? 'Submission JSON' : 'Full summary JSON';
       $('save').textContent = restricted ? (restrictedRecords ? 'Apply feedback' : 'Save feedback') : 'Save & next unreviewed →';
       $('export').textContent = restricted ? (restrictedRecords ? 'Download updated submissions' : 'Download this submission') : 'Download review results';
-      if (!restrictedRecords) $('outputpath').textContent = restricted ? `${batch.folder}/${file}` : batch.output;
+      if (!restrictedRecords) {
+        const childFolder = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
+        $('outputpath').textContent = restricted ? `${batch.folder}/${file}`
+          : !activeAdapter && childFolder ? `${batch.folder}/${childFolder}/batch-review-result.json` : batch.output;
+      }
       $('rawdetails').open = false;
       $('raw').textContent = '';
       $('jump').value = batch.files[index];
@@ -849,7 +853,7 @@ window.initBatchReview = async function(root, prefix = '', adapter = null) {
         button.onclick = () => browseFolder(pickerFolder.replace(/\/$/, '') + '/' + name);
         $('directory-list').append(button);
       });
-      $('picker-status').textContent = listing.directories.length ? 'Open a subfolder, or use the current folder.' : 'No subfolders. You can use the current folder.';
+      $('picker-status').textContent = listing.directories.length ? 'Choose a subfolder, or use this folder to load summaries from all its subfolders.' : 'No subfolders. You can use the current folder.';
       $('choose-folder').disabled = false;
     } catch (error) {
       $('picker-status').textContent = error.message;

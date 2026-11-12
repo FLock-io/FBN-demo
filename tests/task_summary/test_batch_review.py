@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import quote
 
 from fbn.session_analysis import review
 from fbn.session_analysis.submission import attach_feedback, build_submission, validate_submission
@@ -15,6 +16,45 @@ spec.loader.exec_module(module)
 
 
 class BatchReviewTest(unittest.TestCase):
+    def test_recursive_batch_opens_and_updates_an_opencode_submission(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            path = root / 'tools' / 'OpenCode #1' / 'session.json'
+            path.parent.mkdir(parents=True)
+            record = build_submission(*submission_sample())
+            setup = dict(harness='opencode', provider='opencode-go',
+                         model='anthropic/claude-sonnet-4.6', variant='high')
+            for item in record['work_setup']:
+                item.update(setup)
+            for segment in record['setup_segments']:
+                segment['setup'].update(setup)
+            record['provenance']['evaluator'].update(harness='opencode-go', model='deepseek-v4.1-flash',
+                transport='opencode-go-chat', reasoning_effort_source='requested')
+            path.write_text(json.dumps(record))
+            (root / 'shortcut').symlink_to(path.parent, target_is_directory=True)
+            (root / 'shortcut.json').symlink_to(path)
+
+            service = module.ReviewService(default_folder=root)
+            batch = service.get('/api/batch')
+            name = 'tools/OpenCode #1/session.json'
+            self.assertEqual(batch['files'], [name])
+            self.assertEqual(batch['restricted_files'], [name])
+            route = '/api/document/' + quote(name, safe='')
+            loaded = service.get(route)
+            self.assertEqual(loaded['document'], record)
+            saved = service.post('/api/review', dict(batch_id=batch['batch_id'], file=name,
+                source_sha256=loaded['sha256'], will_use=True, happy_with_work=None, worked_score=4))
+            self.assertEqual(saved['document']['revision'], record['revision'] + 1)
+            self.assertEqual(saved['document'], json.loads(path.read_bytes()))
+            self.assertFalse(list(root.rglob('batch-review-result.json')))
+
+            # A parent switched to a symlink after registration is not a valid source.
+            moved = path.parent.with_name('moved')
+            path.parent.rename(moved)
+            path.parent.symlink_to(moved, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, 'missing or changed'):
+                service.get(route)
+
     def test_persistence_validation_and_source_integrity(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'session-test.json'

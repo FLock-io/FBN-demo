@@ -35,6 +35,22 @@ MAX_TOTAL_UPLOAD_BYTES = 256 * 1024 * 1024
 SAFE_FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,191}\.json$")
 
 
+def read_settings(library_root):
+    """Read reader preferences without creating or modifying the library."""
+    path = Path(library_root) / "settings.json"
+    data = {}
+    if not path.is_symlink():
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(saved, dict):
+                data = saved
+        except (OSError, UnicodeError, ValueError, TypeError):
+            pass
+    folder = data.get("default_folder")
+    return {"default_folder": folder if isinstance(folder, str) else "",
+            "start_blank": data.get("start_blank") is True}
+
+
 class SessionLibrary:
     """Persist uploaded summaries under one private, repository-local folder."""
 
@@ -577,18 +593,7 @@ class SessionLibrary:
     def settings(self):
         """Return local reader preferences without exposing summary contents."""
         with self.lock:
-            data = {}
-            if not self.settings_path.is_symlink():
-                try:
-                    saved = json.loads(self.settings_path.read_text(encoding="utf-8"))
-                    if isinstance(saved, dict):
-                        data = saved
-                except (OSError, UnicodeError, ValueError, TypeError):
-                    pass
-            return {
-                "default_folder": data.get("default_folder") if isinstance(data.get("default_folder"), str) else "",
-                "start_blank": data.get("start_blank") is True,
-            }
+            return read_settings(self.library_root)
 
     def save_settings(self, payload):
         if not isinstance(payload, dict):

@@ -176,6 +176,21 @@ class HTTPTests(unittest.TestCase):
         _, dashboard = self.request("/api/dashboard/submissions")
         self.assertEqual(dashboard["sessions"][0]["record"], saved["document"])
 
+    def test_saved_analytics_reads_configured_summary_tree_without_reports(self):
+        folder = Path(self.tmp.name) / "configured-summaries"
+        nested = folder / "harness" / "week"
+        nested.mkdir(parents=True)
+        record = build_submission(*submission_sample())
+        (nested / "summary.json").write_text(json.dumps(record))
+        (nested / "batch-review-result.json").write_text("{}")
+        (nested / "older-summary.json").write_text('{"schema":"fbn-session-summary-1"}')
+        self.request("/api/task-library/settings", {"default_folder": str(folder)})
+
+        _, analytics = self.request("/api/dashboard/submissions")
+        self.assertEqual(analytics["folder"], folder.name)
+        self.assertEqual(analytics["invalid_count"], 0)
+        self.assertEqual([session["record"] for session in analytics["sessions"]], [record])
+
     def test_dashboard_calculates_windows_only_from_saved_work_dates(self):
         folder = self.engine.local / "task-summary-2026-11-05"
         folder.mkdir()

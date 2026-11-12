@@ -84,9 +84,9 @@ By default, capture imports seven days and refreshes every 60 seconds. `--interv
 
 ## 01 Task summary
 
-Open `/batch-review/index.html?mode=actual&source=personal`. The page opens `task-summary-2026-11-05` when present unless another default is saved in Settings. You can open a different folder or choose one summary file. Restricted submissions show the saved summary information and automatic classification. A conversation is shown when the record contains one.
+Open `/batch-review/index.html?mode=actual&source=personal`. The page opens `task-summary-2026-11-05` when present unless another default is saved in Settings. Enter a folder path and click **Load folder** to review supported summaries in that folder and all its subfolders. The list shows paths relative to the chosen folder, so files with the same name are easy to tell apart. Symbolic links within the folder are skipped. You can also open one summary file. Restricted submissions show the saved summary information and automatic classification. A conversation is shown when the record contains one.
 
-Save optional answers about reuse, satisfaction and whether the result worked. Unanswered fields stay unknown. In a local folder, restricted submissions save the three answers inside the selected summary file. For a browser-selected restricted file, download the revised summary to keep the answers. Legacy folder reviews are saved separately in `batch-review-result.json`. Legacy single-file reviews and explicitly available inputs persist in `data/local/task-summary-library/`. Matching uses summary identity, revision and exact source hash.
+Save optional answers about reuse, satisfaction and whether the result worked. Unanswered fields stay unknown. In a local folder, restricted submissions save the three answers inside the selected summary file. For a browser-selected restricted file, download the revised summary to keep the answers. Legacy folder reviews are saved in a `batch-review-result.json` beside the summaries they cover. Opening a parent folder also loads these reviews from its subfolders. Legacy single-file reviews and explicitly available inputs persist in `data/local/task-summary-library/`. Matching uses summary identity, revision and exact source hash.
 
 Mark eligible sessions **available for analytics**, individually or in bulk. The selection covers available sessions across folders. Task-only and unfinished records remain reviewable but do not enter the current session pipeline. Removing/resetting library content affects managed copies; it does not remove original source folders. Previously generated reports have their own lifecycle.
 
@@ -118,7 +118,7 @@ This serves the shared reviewer and saves folder reviews; use the complete appli
 
 ## 02 Task analytics
 
-Open `/?mode=actual&source=personal` to inspect the results already saved in `data/local/task-summary-2026-11-05`. The batch overview compares session counts, primary categories, difficulty and reasoning levels by work model. A session counts once per model it used, so model totals can overlap. Choose a session to see its saved classification, outcomes, interaction signals, processing coverage and human feedback. Reload the page to read changes saved by the summary reviewer.
+Open `/?mode=actual&source=personal` to inspect the analysis embedded in summaries under the default folder saved in Task Summary settings. It includes subfolders and falls back to `data/local/task-summary-2026-11-05` when no default is saved. The batch overview compares session counts, primary categories, difficulty and reasoning levels by work model. A session counts once per model it used, so model totals can overlap. Choose a session to see its saved classification, outcomes, interaction signals, processing coverage and human feedback. Reload the page to read changes saved by the summary reviewer.
 
 Use the standalone analytics commands for older detailed summaries and reports:
 

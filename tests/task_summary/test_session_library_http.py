@@ -4,6 +4,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from fbn.dashboard.captured_tasks import Engine
@@ -166,6 +167,43 @@ class SessionLibraryHTTPTests(unittest.TestCase):
         self.assertEqual(restarted.reviewed_feedback()["reviews"][0]["worked_score"], 3)
         self.assertEqual(sidecar.read_bytes(), original_review)
         self.assertEqual(source.read_text(), content)
+
+    def test_nested_folder_selects_duplicate_filenames_independently(self):
+        root = Path(self.tmp.name) / "nested-summaries"
+        first_name = "codex/session.json"
+        selected_name = "other tool/second run/session.json"
+        for name, summary_id in [(first_name, "first"), (selected_name, "second")]:
+            source = root / name
+            source.parent.mkdir(parents=True)
+            source.write_text(json.dumps({"schema": "fbn-session-summary-1", "summary_id": summary_id,
+                                          "revision": 1, "capture": {"state": "final"}}))
+
+        headers = {"X-Review-Token": self.request("/api/batch-review/config")[1]["token"]}
+        opened = self.request("/api/batch-review/open-folder", {"folder": str(root)}, "POST", headers)[1]
+        self.assertEqual(opened["files"], [first_name, selected_name])
+        batch_id = opened["batch_id"]
+        document_path = "/api/batch-review/document/" + quote(selected_name, safe="") + "?batch_id=" + batch_id
+        loaded = self.request(document_path)[1]
+        self.assertEqual(loaded["document"]["summary_id"], "second")
+        status = self.request("/api/task-library/availability/status", {"batch_id": batch_id}, "POST", headers)[1]
+        self.assertEqual([item["filename"] for item in status["files"]], [first_name, selected_name])
+        self.assertEqual(status["files"][1]["sha256"], loaded["sha256"])
+
+        available = self.request("/api/task-library/availability", {
+            "batch_id": batch_id, "enabled": True, "filenames": [selected_name],
+            "source_sha256": {selected_name: loaded["sha256"]},
+        }, "POST", headers)[1]
+        self.assertEqual({item["filename"]: item["available"] for item in available["files"]},
+                         {first_name: False, selected_name: True})
+        self.request("/api/batch-review/review", {
+            "batch_id": batch_id, "file": selected_name, "source_sha256": loaded["sha256"],
+            "will_use": True, "happy_with_work": "positive", "worked_score": 5,
+        }, "POST", headers)
+        saved = SessionLibrary(root=Path(self.tmp.name)).reviewed_feedback()["reviews"]
+        self.assertEqual([(entry["summary_id"], entry["worked_score"]) for entry in saved], [("second", 5)])
+        sidecar = (root / selected_name).with_name("batch-review-result.json")
+        self.assertEqual(list(json.loads(sidecar.read_text())["reviews"]), ["session.json"])
+        self.assertFalse((root / first_name).with_name("batch-review-result.json").exists())
 
     def test_upload_cannot_supply_arbitrary_review_source_locations(self):
         content = json.dumps({"schema": "fbn-session-summary-1", "summary_id": "raw", "revision": 1})

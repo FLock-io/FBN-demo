@@ -12,7 +12,7 @@ node_modules/
 **/*.sqlite*
 **/*.db*
 **/*.jsonl
-data/local/
+/data/local
 output/
 public/
 specification/
