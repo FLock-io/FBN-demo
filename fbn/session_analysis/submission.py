@@ -33,7 +33,9 @@ WORK_MODEL = {
 }
 # A recognised model publisher can prefix an OpenCode catalog ID. A single
 # publisher segment avoids publishing arbitrary relative paths.
-WORK_HARNESSES = ("codex", "claude-code", "gemini-cli", "opencode")
+WORK_HARNESSES = ("codex", "claude-code", "gemini-cli", "opencode", "pi")
+# These harnesses record catalog model IDs and free-form provider IDs.
+CATALOG_HARNESSES = ("opencode", "pi")
 OPENCODE_MODEL = {
     **WORK_MODEL,
     "pattern": r"^(?:(?:anthropic|openai|google|meta-llama|deepseek|qwen|mistralai|x-ai|moonshotai|minimax)/)?"
@@ -310,9 +312,9 @@ def _usage(raw, partial=False):
 def _setup(raw, harness=None, permissions=None):
     raw, harness = _dict(raw), _dict(harness)
     name = _label(harness.get("name"), WORK_HARNESSES)
-    model = recorded_model_id(raw.get("model"), opencode=name == "opencode")
+    model = recorded_model_id(raw.get("model"), opencode=name in CATALOG_HARNESSES)
     recorded_provider = raw.get("provider") or harness.get("provider")
-    if name == "opencode":
+    if name in CATALOG_HARNESSES:
         provider = recorded_model_id(recorded_provider)
     else:
         provider = _label(recorded_provider, ("openai", "anthropic", "google"))

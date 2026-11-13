@@ -4,6 +4,7 @@
 
 - FBN: FLock Benchmark Network. Task: one objective. Session: one conversation potentially containing several tasks.
 - OpenCode Desktop: an agent app that exports sessions. OpenCode Go: the service that runs FBN’s evaluator for those exports.
+- pi: a coding-agent harness that saves each conversation as a JSONL session tree. Extension: a pi plug-in that adds a command.
 - Configuration: reported model and reasoning setting. Reviewed feedback: explicit human answers, distinct from automatic interpretation.
 - API: the interface between browser and server. Projection: a bounded view of saved data prepared for a screen.
 - JSON / JSONL / SQLite: structured text records / one record per line / the local database format.
@@ -16,7 +17,7 @@
 
 `fbn/session_analysis/` owns the canonical workflow. `capture/` reads source records; `summary/` preserves legacy capture/checkpoint behaviour; `analysis/` validates evidence and reduces outcomes; `transports/` executes model stages. `library.py`, `review.py`, `service.py`, `run_state.py` and `results.py` retain existing private storage responsibilities. The old forwarding packages have been removed; all callers import these maintained modules directly. The detailed legacy workflow below remains available for maintenance.
 
-The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the same pinned evaluator for both requests. Codex uses `gpt-6-luna` with medium reasoning. OpenCode Desktop exports use OpenCode Go with `deepseek-v4.1-flash` and high reasoning. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content; Codex is launched directly with ephemeral sessions and disabled history, without an added operating-system write block. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
+The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the same pinned evaluator for both requests. Codex uses `gpt-6-luna` with medium reasoning. OpenCode Desktop exports use OpenCode Go with `deepseek-v4.1-flash` and high reasoning. pi session files use the same Codex evaluator as Codex sessions, so their results stay comparable. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content; Codex is launched directly with ephemeral sessions and disabled history, without an added operating-system write block. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
 A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 
@@ -25,7 +26,8 @@ A restricted `fbn-session-submission-1` record contains only allowlisted labels,
 
 | Owner | Responsibilities | Dependencies |
 |---|---|---|
-| `fbn/session_analysis/capture/` | Read supported Codex logs, extract conversation and source metadata, classify injected/control dialogue | Standard library |
+| `fbn/session_analysis/capture/` | Read supported Codex logs, OpenCode Desktop exports (`opencode.py`) and pi session files (`pi.py`); extract conversation and source metadata, classify injected/control dialogue | Standard library |
+| `.pi/extensions/fbn-session-analysis.ts` | pi command for the current conversation: supplies pi's own session file and a cutoff, asks the three feedback questions and starts the in-session command | pi extension API; the session-analysis launcher |
 | `fbn/session_analysis/summary/` | Task/session records, commands, checkpoints, library selection, review persistence | Capture and shared feedback validation |
 | `fbn/session_analysis/analysis/` pipeline modules | Normalise saved session JSON, extract evidence, assess it, validate references, reduce indicators and write reports | Standard library; optional chosen model transport |
 | `fbn/session_analysis/service.py` | Validate requests, freeze selected inputs, start jobs, expose run progress/artifacts | Pipeline, summary library, run state and results reader |

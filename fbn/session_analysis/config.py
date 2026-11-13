@@ -18,7 +18,8 @@ PROFILES = {
     "codex": ("codex-cli", MODEL, REASONING),
     GO_HARNESS: ("opencode-go-chat", "deepseek-v4.1-flash", "high"),
 }
-SOURCE_EVALUATORS = {"codex": "codex", "opencode": GO_HARNESS}
+# pi sessions use the default Codex evaluator so they stay comparable with Codex sessions.
+SOURCE_EVALUATORS = {"codex": "codex", "opencode": GO_HARNESS, "pi": "codex"}
 
 
 class ConfigurationError(ValueError):

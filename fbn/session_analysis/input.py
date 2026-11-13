@@ -187,7 +187,7 @@ def eligible_fingerprint(summary):
 def capture_session(source, max_chars=120000):
     if not isinstance(source, SessionInput) or source.mode not in {"batch", "in-session"}:
         raise InputError("invalid_invocation_mode", "failed")
-    if source.source_harness not in ("codex", "opencode"):
+    if source.source_harness not in ("codex", "opencode", "pi"):
         raise InputError("unsupported_source_harness", "failed")
     if source.source_harness == "opencode" and (source.mode != "batch" or source.cutoff_at is not None):
         raise InputError("opencode_export_requires_batch", "failed")
@@ -209,7 +209,7 @@ def capture_session(source, max_chars=120000):
         raise InputError("invalid_cutoff", "failed")
     source_kind = "summary"
     if source.summary is not None:
-        if source.session_file is not None or source.source_harness == "opencode":
+        if source.session_file is not None or source.source_harness != "codex":
             raise InputError("ambiguous_source", "failed")
         data = deepcopy(source.summary)
         physical = fingerprint(data)
@@ -229,10 +229,19 @@ def capture_session(source, max_chars=120000):
             raw = stable_read(path)
         physical = sha256(raw).hexdigest()
         try:
-            data = json.loads(raw)
+            # pi session files are JSON lines, read by their own reader below.
+            data = json.loads(raw) if source.source_harness != "pi" else None
         except (ValueError, UnicodeError):
             data = None
-        if source.source_harness == "opencode":
+        if source.source_harness == "pi":
+            from .capture.pi import PiSessionError, read_session
+            try:
+                data = read_session(raw, physical, cutoff=cutoff, is_invocation=_invocation)
+            except PiSessionError as error:
+                raise InputError(error.code, error.status) from None
+            data["capture"]["cutoff_at"] = source.cutoff_at
+            source_kind = "pi"
+        elif source.source_harness == "opencode":
             from .capture.opencode import OpenCodeExportError, read_export
             try:
                 data = read_export(data, physical, expected_session_id=source.expected_session_id,
