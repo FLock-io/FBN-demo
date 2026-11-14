@@ -193,6 +193,8 @@ def _publish_items(items):
             raise
         if isinstance(error, OutputPolicyError):
             raise
+        if isinstance(error, PermissionError):
+            raise OutputPolicyError("output_permission_denied") from None
         raise OutputPolicyError("output_publication_failed") from None
     finally:
         for item in prepared:

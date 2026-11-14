@@ -18,7 +18,7 @@ PROFILES = {
     "codex": ("codex-cli", MODEL, REASONING),
     GO_HARNESS: ("opencode-go-chat", "deepseek-v4.1-flash", "high"),
 }
-SOURCE_EVALUATORS = {"codex": "codex", "opencode": GO_HARNESS}
+SOURCE_EVALUATORS = {"codex": "codex", "opencode": GO_HARNESS, "dsh": GO_HARNESS}
 
 
 class ConfigurationError(ValueError):
