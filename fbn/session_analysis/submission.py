@@ -33,7 +33,7 @@ WORK_MODEL = {
 }
 # A recognised model publisher can prefix an OpenCode catalog ID. A single
 # publisher segment avoids publishing arbitrary relative paths.
-WORK_HARNESSES = ("codex", "claude-code", "gemini-cli", "opencode")
+WORK_HARNESSES = ("codex", "claude-code", "gemini-cli", "opencode", "dsh")
 OPENCODE_MODEL = {
     **WORK_MODEL,
     "pattern": r"^(?:(?:anthropic|openai|google|meta-llama|deepseek|qwen|mistralai|x-ai|moonshotai|minimax)/)?"
@@ -310,9 +310,10 @@ def _usage(raw, partial=False):
 def _setup(raw, harness=None, permissions=None):
     raw, harness = _dict(raw), _dict(harness)
     name = _label(harness.get("name"), WORK_HARNESSES)
-    model = recorded_model_id(raw.get("model"), opencode=name == "opencode")
+    native_setup = name in {"opencode", "dsh"}
+    model = recorded_model_id(raw.get("model"), opencode=native_setup)
     recorded_provider = raw.get("provider") or harness.get("provider")
-    if name == "opencode":
+    if native_setup:
         provider = recorded_model_id(recorded_provider)
     else:
         provider = _label(recorded_provider, ("openai", "anthropic", "google"))
@@ -327,7 +328,7 @@ def _setup(raw, harness=None, permissions=None):
              "reasoning_effort": _label(raw.get("effort", raw.get("reasoning_effort")), EFFORTS),
              "runtime_version": version,
              "permissions": list(dict.fromkeys(_label(v, PERMISSIONS) for v in permission_values))}
-    if name == "opencode":
+    if native_setup:
         variant = recorded_model_id(raw.get("variant"))
         if variant != "unknown":
             setup["variant"] = variant

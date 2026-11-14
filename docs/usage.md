@@ -9,6 +9,7 @@
 - Evaluator: the model chosen to interpret saved evidence. CodexBar: an optional source of account usage, separate from session records.
 - Source harness means the agent environment that produced the selected session.
 - OpenCode Go is the model provider used to evaluate OpenCode Desktop exports.
+- DSH means DeepSeek Harness Desktop, which exports a structured session log in a ZIP archive.
 - An OpenCode variant is a named model setting. Reasoning effort is the configured level of reasoning.
 - Model Context Protocol (MCP) is the interface OpenCode uses to call the local FBN tool.
 - API key: the credential used to authenticate model requests.
@@ -18,7 +19,7 @@
 
 `fbn/session_analysis/` owns the canonical workflow. `capture/` reads source records; `summary/` preserves legacy capture/checkpoint behaviour; `analysis/` validates evidence and reduces outcomes; `transports/` executes model stages. `library.py`, `review.py`, `service.py`, `run_state.py` and `results.py` retain existing private storage responsibilities. The old forwarding packages have been removed; all callers import these maintained modules directly. The detailed legacy workflow below remains available for maintenance.
 
-The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the pinned profile for both requests. Codex sources use `gpt-6-luna` with medium reasoning via Codex. OpenCode sources use `deepseek-v4.1-flash` with high reasoning via OpenCode Go. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content. The Codex evaluator launches directly with ephemeral sessions and disabled history. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
+The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the pinned profile for both requests. Codex sources use `gpt-6-luna` with medium reasoning via Codex. OpenCode and DSH sources use `deepseek-v4.1-flash` with high reasoning via OpenCode Go. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content. The Codex evaluator launches directly with ephemeral sessions and disabled history. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
 A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 
@@ -66,6 +67,28 @@ Codex in-session use requires one source and `--mode in-session --cutoff-at ISO_
 Batch mode never interviews the user. Load a restricted submission in the existing task-summary reviewer to add feedback; downloading preserves its random identity and increments its revision. This path does not save a source sidecar or create a synthetic conversation. Automatic judgments remain separate. Existing private reviews require exact identity/revision/fingerprint matching and stale reviews remain unavailable.
 
 Use `--operation prepare` for a configuration-only preview without model calls or outgoing packet files. `--operation validate --submission-file FILE` validates a restricted record; `--operation report` renders the same restricted JSON; `--operation feedback --submission-file FILE --feedback-json JSON` updates only feedback and saves the revised restricted file in place by default; `--save-submission OTHER_FILE` selects another file and `--no-save-submission` disables that save. Reading a submission never restores detailed evidence. A new default invocation rereads and recomputes. An explicitly saved archive can be supplied with `--resume-archive FILE`; matching completed stages reuse only when eligible work, profile, prompts, contracts and code still match. A partial archive cannot become a submission until assessment completes. Overlong inputs defer without truncation.
+
+### DeepSeek Harness Desktop
+
+For a saved conversation, use **Download session log** in DSH's session menu or enter `/export` in that chat. The reader supports the version 4 ZIP produced by DSH Desktop 0.2.2-rc.2. Pass the original ZIP. FBN reads its root conversation and keeps attachment references without loading the attached files. Recorded usage can be partial. DSH's native ZIP filename contains a session ID, so FBN uses a generic default name for the resulting report.
+
+```bash
+python3 -m fbn session-analysis --source-harness dsh --session-file EXPORT_FILE
+```
+
+For the command-line workflow, set `FBN_OPENCODE_GO_API_KEY` in the process environment. To review the generated JSON or add feedback, open it in FBN's Task Summary view.
+
+For the current chat, add this local plugin to the DSH Desktop profile. Append the entry to `profiles/desktop/cordis.patch.yml` under `DSH_HOME` (default `~/.dsh`). Replace `/absolute/path/to/FBN-demo` with the checkout containing this feature. Reload the profile or restart Desktop.
+
+```yaml
+- insert:
+    id: fbn-session-analysis
+    name: /absolute/path/to/FBN-demo/.dsh/plugins/fbn-session-analysis/index.mjs
+```
+
+Enter `/fbn-summary` in the conversation you want to analyse. DSH supplies the session ID. FBN analyses turns that ended before the command and then presents three feedback questions in that same conversation. Submit to save, including any questions you explicitly skip. Dismissing the feedback defers publication. Use `/fbn-summary --preview` to return a preview without saving, or `/fbn-summary --output-directory /absolute/path` to choose the report folder. The plugin starts Python from its own FBN checkout, so the command can run in a different DSH workspace. It uses `FBN_OPENCODE_GO_API_KEY` when set in the DSH host environment and otherwise checks the local OpenCode Go credential already configured in OpenCode Desktop.
+
+The optional `fbn-session-analysis-dsh` skill is discovered from the checkout's `.dsh/skills` folder when the checkout is open as a DSH workspace. To make the skill discoverable in other workspaces, link that skill folder under `~/.dsh/skills`. The native command is registered at the Desktop profile level.
 
 
 ## Start the application
