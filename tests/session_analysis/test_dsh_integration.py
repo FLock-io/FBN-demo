@@ -1,5 +1,5 @@
 import contextlib
-from io import BytesIO, StringIO
+from io import StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 from fbn.session_analysis.cli import main
 from fbn.session_analysis.config import resolve_profile
-from fbn.session_analysis.dsh_desktop import run
 from fbn.session_analysis.submission import validate_submission
 from tests.session_analysis.test_dsh_capture import _ID, _index, _response, _row, _user, _zip
 from tests.session_analysis.test_workflow import FakeExecutor
@@ -70,47 +69,3 @@ class DshIntegrationTests(unittest.TestCase):
                          ("dsh", "fictional-model", "fictional", "medium"))
         self.assertEqual(submission["work_usage"]["total_tokens"], 51)
         self.assertIsNone(submission["human_feedback"])
-
-    def test_desktop_feedback_answers_skip_and_dismissal(self):
-        request = {"snapshot": {"session_id": _ID, "events": self.events},
-                   "session_id": _ID, "completed_before": len(self.events),
-                   "output_directory": str(self.root)}
-        choices = {"will_use": True, "happy_with_work": "neutral", "worked_score": 4}
-        for suffix, expected_feedback, status in ((json.dumps(choices) + "\n", choices, "complete"),
-                                                  ("null\n", None, "complete"), ("", None, "deferred")):
-            with self.subTest(status=status, feedback=expected_feedback):
-                records = []
-                stream = BytesIO((json.dumps(request) + "\n" + suffix).encode())
-
-                def emit(record):
-                    if record["event"] == "feedback":
-                        self.assertFalse(list(self.root.iterdir()))
-                    records.append(record)
-
-                with patch("fbn.session_analysis.dsh_desktop.OpenCodeGoExecutor", return_value=self.worker):
-                    code = run(stream, emit)
-                self.assertEqual(code, int(status != "complete"))
-                self.assertEqual([record["event"] for record in records], ["feedback", "result"])
-                self.assertEqual(len(records[0]["questions"]), 3)
-                result = records[1]
-                self.assertEqual(result["status"], status)
-                if status == "complete":
-                    saved = Path(result["saved_submission"])
-                    submission = json.loads(saved.read_bytes())
-                    validate_submission(submission)
-                    self.assertEqual(submission["human_feedback"],
-                                     dict(choices, source="user_review") if expected_feedback else None)
-                    saved.unlink()
-                else:
-                    self.assertEqual(result["error_code"], "feedback_required")
-                    self.assertFalse(list(self.root.iterdir()))
-
-    def test_desktop_rejects_a_different_session_before_evaluation(self):
-        request = {"snapshot": {"session_id": _ID, "events": self.events},
-                   "session_id": "another-session", "completed_before": len(self.events)}
-        records = []
-        with patch("fbn.session_analysis.dsh_desktop.OpenCodeGoExecutor", return_value=self.worker):
-            code = run(BytesIO((json.dumps(request) + "\n").encode()), records.append)
-        self.assertEqual(code, 1)
-        self.assertEqual(records[0]["error_code"], "dsh_session_mismatch")
-        self.assertEqual(self.worker.requests, [])

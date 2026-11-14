@@ -12,12 +12,26 @@ description: Summarize the current DeepSeek Harness Desktop conversation with FB
 - Session log means the structured record in the ZIP archive downloaded by DSH.
 - Evaluator means the configured model that writes the summary and assessment.
 - Restricted report means the local FBN result with analysis, usage and optional feedback.
+- Cutoff means the event that started this invocation turn. The report covers earlier ended turns.
+- Checkpoint means a fingerprint of the selected conversation and its frozen events.
 
 ## Summarise this conversation
 
-Have the user enter `/fbn-summary` directly in this conversation. The command binds to the receiving session and includes only turns that ended before invocation. Use `/fbn-summary --preview` for a preview without saving, or `/fbn-summary --output-directory /absolute/path` to save in the requested directory. The command asks three feedback questions in the same conversation. Explicit skips are allowed. Dismissal defers the save. Report only the restricted result, save location and recorded work-token count, labelled partial when applicable.
+Use the current conversation unless the user explicitly selects an existing saved export. Run the helper in this conversation's built-in Bash tool. Resolve the absolute FBN checkout from the real path of this skill file: the checkout is three directories above the skill folder. For a linked skill, resolve the link first. Use that checkout as the working directory for both commands.
 
-If the command is unavailable or the session cannot be verified, report that and direct the user to the DSH setup in the checkout's usage guide. A reference to another session in the conversation is part of the evidence. The command's receiving session is the only source for a current-session run.
+```bash
+python3 -B -m fbn.session_analysis.dsh_skill inspect
+```
+
+The helper uses the session ID supplied by DSH and checks the matching local log. If it returns `ready`, keep its exact `cutoff` and `checkpoint`. If it defers or fails, report the returned code. Use neither IDs from chat text nor another log to recover from a source error.
+
+Ask the three returned questions together with DSH's built-in `ask_user_question` tool. Map reuse to true/false, satisfaction to positive/neutral/negative and whether it worked to a score from 1 through 5. An explicitly skipped question maps to null. If the user expressly skips all feedback, including in the invocation, use JSON `null`. Dismissal or absence of an answer defers the run.
+
+```bash
+python3 -B -m fbn.session_analysis.dsh_skill run --cutoff SEQ --checkpoint SHA256 --feedback-json '{"will_use":true,"happy_with_work":"neutral","worked_score":4}'
+```
+
+Use those example values only as the argument shape. Supply the user's actual answers or explicit skip. Pass `--preview` for preview-only requests or `--output-directory /absolute/path` for a requested save folder. If Bash returns a background job ID while the evaluator runs, wait for it with DSH's job output tool. Report the restricted result, save location when available and recorded work-token count, labelled partial when applicable.
 
 ## Analyse a selected export
 

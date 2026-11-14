@@ -78,17 +78,16 @@ python3 -m fbn session-analysis --source-harness dsh --session-file EXPORT_FILE
 
 For the command-line workflow, set `FBN_OPENCODE_GO_API_KEY` in the process environment. To review the generated JSON or add feedback, open it in FBN's Task Summary view.
 
-For the current chat, add this local plugin to the DSH Desktop profile. Append the entry to `profiles/desktop/cordis.patch.yml` under `DSH_HOME` (default `~/.dsh`). Replace `/absolute/path/to/FBN-demo` with the checkout containing this feature. Reload the profile or restart Desktop.
+For the current chat, use the `fbn-session-analysis-dsh` skill with the Desktop Standard preset. DSH discovers it from `.dsh/skills` in the FBN workspace. To make it available across workspaces, link the skill into the DSH home directory (default `~/.dsh`). Replace the checkout path in the following command.
 
-```yaml
-- insert:
-    id: fbn-session-analysis
-    name: /absolute/path/to/FBN-demo/.dsh/plugins/fbn-session-analysis/index.mjs
+```bash
+mkdir -p ~/.dsh/skills
+ln -s /absolute/path/to/FBN-demo/.dsh/skills/fbn-session-analysis-dsh ~/.dsh/skills/fbn-session-analysis-dsh
 ```
 
-Enter `/fbn-summary` in the conversation you want to analyse. DSH supplies the session ID. FBN analyses turns that ended before the command and then presents three feedback questions in that same conversation. Submit to save, including any questions you explicitly skip. Dismissing the feedback defers publication. Use `/fbn-summary --preview` to return a preview without saving, or `/fbn-summary --output-directory /absolute/path` to choose the report folder. The plugin starts Python from its own FBN checkout, so the command can run in a different DSH workspace. It uses `FBN_OPENCODE_GO_API_KEY` when set in the DSH host environment and otherwise checks the local OpenCode Go credential already configured in OpenCode Desktop.
+Select the skill or ask DSH to use `fbn-session-analysis-dsh` in the conversation you want to analyse. DSH passes that conversation's ID to Bash. The skill opens the matching local log, freezes turns that ended before the invocation and presents three feedback questions in the same chat. Answer or explicitly skip to continue. Dismissing the questions defers the run. Ask for preview only or specify an absolute output folder. DSH's usual workspace permissions apply to that folder.
 
-The optional `fbn-session-analysis-dsh` skill is discovered from the checkout's `.dsh/skills` folder when the checkout is open as a DSH workspace. To make the skill discoverable in other workspaces, link that skill folder under `~/.dsh/skills`. The native command is registered at the Desktop profile level.
+The current-chat helper reads DSH's version 4 log from its local sessions directory. It uses `zstd` for compressed logs. Make `zstd` available on the Bash search path if needed. The evaluator uses `FBN_OPENCODE_GO_API_KEY` when set and otherwise checks the existing local OpenCode Go credential from OpenCode Desktop. If you previously registered the FBN slash-command plugin, remove its entry from the Desktop profile patch before reloading Desktop.
 
 
 ## Start the application

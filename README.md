@@ -130,7 +130,7 @@ Source folders, saved reviews, identity/revision fields and existing local data 
 
 ## Unified session skill and commands
 
-The single canonical skill is [FBN Session Analysis](fbn/session_analysis/skill/SKILL.md). One invocation captures a session, generates a grounded narrative and evidence, assesses the original dialogue and produces a restricted submission. Both stages use the evaluator pinned for the selected source. Codex sessions use `gpt-6-luna` with medium reasoning. OpenCode and DSH sessions use OpenCode Go with `deepseek-v4.1-flash` and high reasoning. See [DSH setup and usage](docs/usage.md#deepseek-harness-desktop) for saved exports and the current-chat command.
+The single canonical skill is [FBN Session Analysis](fbn/session_analysis/skill/SKILL.md). One invocation captures a session, generates a grounded narrative and evidence, assesses the original dialogue and produces a restricted submission. Both stages use the evaluator pinned for the selected source. Codex sessions use `gpt-6-luna` with medium reasoning. OpenCode and DSH sessions use OpenCode Go with `deepseek-v4.1-flash` and high reasoning. See [DSH setup and usage](docs/usage.md#deepseek-harness-desktop) for saved exports and the local current-chat skill.
 
 ```bash
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE

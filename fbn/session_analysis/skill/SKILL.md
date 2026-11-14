@@ -34,7 +34,7 @@ Select the source in the invoking agent before starting any worker. Use an expli
 
 For the current OpenCode Desktop conversation, use the `fbn-session-analysis-opencode` skill and call `fbn_summarize_current_session` directly from the invoking conversation. OpenCode provides the session ID to the tool and presents its three-question feedback form. Wait for the final tool result before reporting a save. If the tool is unavailable or defers, report that result and stop. Session IDs found in the transcript and batch exports are outside the current-conversation workflow.
 
-For the current DSH conversation, have the user enter `/fbn-summary` there after the DSH plugin has been mounted. DSH binds the command to the receiving session. The command freezes the completed turns and asks for feedback in the same conversation. For a separately selected DSH version 4 session-log ZIP, use batch mode with `--source-harness dsh --session-file EXPORT_FILE`. See the checkout usage guide for plugin setup.
+For the current DSH conversation, load the `fbn-session-analysis-dsh` skill and run its helper within that conversation. DSH supplies the receiving session ID to its built-in Bash tool. The helper freezes the earlier turns, and the skill gathers feedback with DSH's built-in question tool. For a separately selected DSH version 4 session-log ZIP, use batch mode with `--source-harness dsh --session-file EXPORT_FILE`. See the checkout usage guide for skill setup.
 
 For an explicit saved-session list, directory or file request, use **batch** mode, even for a single session:
 
