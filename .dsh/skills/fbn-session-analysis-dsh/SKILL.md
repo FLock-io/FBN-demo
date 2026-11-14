@@ -27,6 +27,8 @@ Use the same output option for `inspect` and `run`: pass `--preview` for preview
 
 Ask the three returned questions together with DSH's built-in `ask_user_question` tool. Map reuse to true/false, satisfaction to positive/neutral/negative and whether it worked to a score from 1 through 5. An explicitly skipped question maps to null. If the user expressly skips all feedback, including in the invocation, use JSON `null`. Dismissal or absence of an answer defers the run.
 
+For the effectiveness question (`worked_score`), copy the numeric choices from `inspect` into the tool's `options` list in the same order. Before sending, check that the choice labels are exactly `1`, `2`, `3`, `4`, `5` in that order, so DSH's numbered shortcuts match the scores. Translate the descriptions if needed; keep 1 as “did not work” and 5 as “fully worked.” These are ordered ratings, so do not move a suggested or middle score to the top. If you include a Skip choice, put it after 5.
+
 ```bash
 python3 -B -m fbn.session_analysis.dsh_skill run --cutoff SEQ --checkpoint SHA256 --feedback-json '{"will_use":true,"happy_with_work":"neutral","worked_score":4}'
 ```

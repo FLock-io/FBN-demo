@@ -132,6 +132,8 @@ Source folders, saved reviews, identity/revision fields and existing local data 
 
 The single canonical skill is [FBN Session Analysis](fbn/session_analysis/skill/SKILL.md). One invocation captures a session, generates a grounded narrative and evidence, assesses the original dialogue and produces a restricted submission. Both stages use the evaluator pinned for the selected source. Codex sessions use `gpt-6-luna` with medium reasoning. OpenCode and DSH sessions use OpenCode Go with `deepseek-v4.1-flash` and high reasoning. See [DSH setup and usage](docs/usage.md#deepseek-harness-desktop) for saved exports and the local current-chat skill.
 
+- [ ] Document how to configure and verify an explicit write grant for DSH report folders. In **Workspace Write** mode, a folder outside the chat's workspace, such as a shared `local-working-data` directory, needs an entry in the Desktop profile's `sandbox-policy.config.additionalWritableRoots` list. Otherwise the skill reports `output_permission_denied`.
+
 ```bash
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE
 ```
