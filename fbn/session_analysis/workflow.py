@@ -12,7 +12,9 @@ from fbn.session_analysis.analysis.storage import fingerprint
 from fbn.session_analysis.config import GO_HARNESS, SOURCE_EVALUATORS, ModelProfile
 from fbn.session_analysis.input import InputError, SessionInput, capture_session, eligible_fingerprint, matched_review, normalize_memory, stable_read
 from fbn.session_analysis.narrative import SUMMARY_EVIDENCE_SCHEMA, validate_narrative
-from fbn.session_analysis.output_policy import VERSION as SAVE_POLICY_VERSION, atomic_write_json, publish_outputs
+from fbn.session_analysis.output_policy import (
+    VERSION as SAVE_POLICY_VERSION, OutputPolicyError, atomic_write_json, publish_outputs,
+)
 from fbn.session_analysis.submission import attach_feedback, build_submission, validate_submission
 
 ARCHIVE_SCHEMA = "fbn-private-session-archive-1"
@@ -370,6 +372,8 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
         result.status, result.error_code, result.stages[active] = "deferred", "feedback_required", "deferred"
     except InputError as error:
         result.status, result.error_code, result.stages[active] = error.status, error.code, error.status
+    except OutputPolicyError as error:
+        result.status, result.error_code, result.stages[active] = "failed", str(error), "failed"
     except (KeyboardInterrupt, GeneratorExit):
         result.status, result.error_code, result.stages[active] = "deferred", "cancelled", "deferred"
     except Exception:

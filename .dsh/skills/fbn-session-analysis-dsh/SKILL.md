@@ -23,7 +23,7 @@ Use the current conversation unless the user explicitly selects an existing save
 python3 -B -m fbn.session_analysis.dsh_skill inspect
 ```
 
-The helper uses the session ID supplied by DSH and checks the matching local log. If it returns `ready`, keep its exact `cutoff` and `checkpoint`. If it defers or fails, report the returned code. Use neither IDs from chat text nor another log to recover from a source error.
+Use the same output option for `inspect` and `run`: pass `--preview` for preview-only requests or `--output-directory /absolute/path` for a requested save folder. The helper verifies the local log and checks write access before returning feedback questions. If it returns `ready`, keep its exact `cutoff` and `checkpoint`. If it reports `output_permission_denied`, tell the user DSH could not write to the selected folder. Offer a writable location or a preview and let the user choose. For other failures report the returned code and failed stage if available. Use neither IDs from chat text nor another log to recover from a source error.
 
 Ask the three returned questions together with DSH's built-in `ask_user_question` tool. Map reuse to true/false, satisfaction to positive/neutral/negative and whether it worked to a score from 1 through 5. An explicitly skipped question maps to null. If the user expressly skips all feedback, including in the invocation, use JSON `null`. Dismissal or absence of an answer defers the run.
 
@@ -31,7 +31,7 @@ Ask the three returned questions together with DSH's built-in `ask_user_question
 python3 -B -m fbn.session_analysis.dsh_skill run --cutoff SEQ --checkpoint SHA256 --feedback-json '{"will_use":true,"happy_with_work":"neutral","worked_score":4}'
 ```
 
-Use those example values only as the argument shape. Supply the user's actual answers or explicit skip. Pass `--preview` for preview-only requests or `--output-directory /absolute/path` for a requested save folder. If Bash returns a background job ID while the evaluator runs, wait for it with DSH's job output tool. Report the restricted result, save location when available and recorded work-token count, labelled partial when applicable.
+Use those example values only as the argument shape. Supply the user's actual answers or explicit skip. If Bash returns a background job ID while the evaluator runs, wait for it with DSH's job output tool. Report the restricted result, save location when available and recorded work-token count, labelled partial when applicable.
 
 ## Analyse a selected export
 

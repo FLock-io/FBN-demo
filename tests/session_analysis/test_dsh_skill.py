@@ -1,5 +1,6 @@
 import contextlib
 from copy import deepcopy
+from errno import EPERM
 from io import StringIO
 import json
 from pathlib import Path
@@ -51,8 +52,8 @@ class DshSkillTests(unittest.TestCase):
             code = main(argv)
         return code, json.loads(output.getvalue()), executor
 
-    def inspect(self):
-        code, inspected, executor = self.invoke(["inspect"])
+    def inspect(self, *output_options):
+        code, inspected, executor = self.invoke(["inspect", *(output_options or ("--preview",))])
         self.assertEqual(code, 0, inspected)
         self.assertEqual(inspected["status"], "ready")
         self.assertRegex(inspected["checkpoint"], r"^[0-9a-f]{64}$")
@@ -65,7 +66,7 @@ class DshSkillTests(unittest.TestCase):
         return ["run", "--cutoff", str(inspected["cutoff"]), "--checkpoint", inspected["checkpoint"]]
 
     def test_inspect_collect_answers_and_save_restricted_report(self):
-        command = self.inspect()
+        command = self.inspect("--output-directory", str(self.root))
         feedback = {"will_use": True, "happy_with_work": "neutral", "worked_score": 4}
         code, result, executor = self.invoke(command + ["--feedback-json", json.dumps(feedback),
                                                          "--output-directory", str(self.root)])
@@ -94,6 +95,50 @@ class DshSkillTests(unittest.TestCase):
         self.assertEqual(code, 0, result)
         self.assertIsNone(result["saved_submission"])
         self.assertIsNone(result["submission"]["human_feedback"])
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_inspect_checks_save_permission_before_returning_feedback_questions(self):
+        denial = PermissionError(EPERM, "protected test path")
+        with patch("tempfile.mkstemp", side_effect=denial):
+            code, result, executor = self.invoke(["inspect", "--output-directory", str(self.root)])
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["error_code"], "output_permission_denied")
+        self.assertNotIn("questions", result)
+        self.assertNotIn(denial.strerror, json.dumps(result))
+        self.assertEqual(list(self.root.iterdir()), [])
+        executor.assert_not_called()
+
+    def test_run_checks_save_permission_again_before_evaluation(self):
+        destination = ["--output-directory", str(self.root)]
+        command = self.inspect(*destination)
+        denial = PermissionError(EPERM, "protected test path")
+        with patch("tempfile.mkstemp", side_effect=denial):
+            code, result, executor = self.invoke(command + ["--feedback-json", "null", *destination])
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result["error_code"], "output_permission_denied")
+        self.assertNotIn(denial.strerror, json.dumps(result))
+        self.assertEqual(list(self.root.iterdir()), [])
+        executor.assert_not_called()
+
+    def test_save_permission_lost_after_inspect_is_reported_as_a_publication_failure(self):
+        destination = ["--output-directory", str(self.root)]
+        code, inspected, executor = self.invoke(["inspect", *destination])
+        self.assertEqual(code, 0, inspected)
+        self.assertEqual(list(self.root.iterdir()), [])
+        executor.assert_not_called()
+        command = ["run", "--cutoff", str(inspected["cutoff"]), "--checkpoint", inspected["checkpoint"],
+                   "--feedback-json", "null", *destination]
+        denial = PermissionError(EPERM, "protected test path")
+        with patch("fbn.session_analysis.output_policy._stage_bytes", side_effect=denial):
+            code, result, _ = self.invoke(command)
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["error_code"], "output_permission_denied")
+        self.assertEqual(result["stages"]["publication"], "failed")
+        self.assertEqual([call[0] for call in self.worker.requests], ["evidence", "assessment"])
+        self.assertIsNone(result["saved_submission"])
+        self.assertNotIn(denial.strerror, json.dumps(result))
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_different_session_or_changed_prefix_defers_before_evaluation(self):
@@ -134,7 +179,7 @@ class DshSkillTests(unittest.TestCase):
             "fbn.session_analysis.dsh_skill.OpenCodeGoExecutor", return_value=self.worker
         ):
             with contextlib.redirect_stdout(inspected):
-                self.assertEqual(main(["inspect"]), 0)
+                self.assertEqual(main(["inspect", "--preview"]), 0)
             checkpoint = json.loads(inspected.getvalue())
             rows.append(_row("tool/result", {"turn": 4, "step": 1}))
             with source.open("a") as add_events:
