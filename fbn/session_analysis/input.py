@@ -39,6 +39,8 @@ class SessionInput:
     opencode_export: Optional[bytes] = None
     expected_session_id: Optional[str] = None
     opencode_completed_before: Optional[int] = None
+    dsh_snapshot: Optional[dict] = None
+    dsh_completed_before: Optional[int] = None
 
 
 def stable_read(path):
@@ -187,8 +189,12 @@ def eligible_fingerprint(summary):
 def capture_session(source, max_chars=120000):
     if not isinstance(source, SessionInput) or source.mode not in {"batch", "in-session"}:
         raise InputError("invalid_invocation_mode", "failed")
-    if source.source_harness not in ("codex", "opencode", "pi"):
+    if source.source_harness not in ("codex", "opencode", "pi", "dsh"):
         raise InputError("unsupported_source_harness", "failed")
+    if source.source_harness == "dsh":
+        return _capture_dsh(source, max_chars)
+    if source.dsh_snapshot is not None or source.dsh_completed_before is not None:
+        raise InputError("ambiguous_source", "failed")
     if source.source_harness == "opencode" and (source.mode != "batch" or source.cutoff_at is not None):
         raise InputError("opencode_export_requires_batch", "failed")
     if source.opencode_export is not None:
@@ -275,6 +281,48 @@ def capture_session(source, max_chars=120000):
     normalized = normalize_memory(data, physical, path, max_chars)
     normalized["eligible_fingerprint"] = eligible_fingerprint(data)
     normalized["source_kind"] = source_kind
+    return normalized
+
+
+def _capture_dsh(source, max_chars):
+    from .capture.dsh import DshExportError, read_export, read_snapshot
+
+    if (source.cutoff_at is not None or source.summary is not None or source.opencode_export is not None
+            or source.opencode_completed_before is not None):
+        raise InputError("ambiguous_source", "failed")
+    try:
+        if source.mode == "in-session":
+            if source.session_file is not None or not isinstance(source.dsh_snapshot, dict):
+                raise InputError("dsh_session_context_required", "failed")
+            if (not isinstance(source.expected_session_id, str) or not source.expected_session_id
+                    or type(source.dsh_completed_before) is not int):
+                raise InputError("dsh_session_context_required", "failed")
+            path = "memory"
+            try:
+                raw = json.dumps(source.dsh_snapshot, ensure_ascii=False, allow_nan=False).encode("utf-8")
+            except (TypeError, ValueError, RecursionError):
+                raise InputError("invalid_dsh_snapshot", "failed") from None
+            if len(raw) > MAX_BYTES:
+                raise InputError("source_too_large")
+            physical = sha256(raw).hexdigest()
+            data = read_snapshot(source.dsh_snapshot, physical,
+                                 expected_session_id=source.expected_session_id,
+                                 completed_before=source.dsh_completed_before)
+        else:
+            if (source.dsh_snapshot is not None or source.dsh_completed_before is not None
+                    or source.expected_session_id is not None):
+                raise InputError("dsh_snapshot_requires_in_session", "failed")
+            if source.session_file is None:
+                raise InputError("explicit_source_required", "failed")
+            path = str(Path(source.session_file).expanduser().resolve())
+            raw = stable_read(path)
+            physical = sha256(raw).hexdigest()
+            data = read_export(raw, physical)
+    except DshExportError as error:
+        raise InputError(error.code, error.status) from None
+    normalized = normalize_memory(data, physical, path, max_chars)
+    normalized["eligible_fingerprint"] = eligible_fingerprint(data)
+    normalized["source_kind"] = "dsh"
     return normalized
 
 

@@ -5,6 +5,7 @@
 .agents/
 .opencode/skills/
 .pi/
+.dsh/
 .aws/
 .venv/
 node_modules/

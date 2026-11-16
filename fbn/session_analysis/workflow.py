@@ -12,7 +12,9 @@ from fbn.session_analysis.analysis.storage import fingerprint
 from fbn.session_analysis.config import GO_HARNESS, SOURCE_EVALUATORS, ModelProfile
 from fbn.session_analysis.input import InputError, SessionInput, capture_session, eligible_fingerprint, matched_review, normalize_memory, stable_read
 from fbn.session_analysis.narrative import SUMMARY_EVIDENCE_SCHEMA, validate_narrative
-from fbn.session_analysis.output_policy import VERSION as SAVE_POLICY_VERSION, atomic_write_json, publish_outputs
+from fbn.session_analysis.output_policy import (
+    VERSION as SAVE_POLICY_VERSION, OutputPolicyError, atomic_write_json, publish_outputs,
+)
 from fbn.session_analysis.submission import attach_feedback, build_submission, validate_submission
 
 ARCHIVE_SCHEMA = "fbn-private-session-archive-1"
@@ -236,7 +238,7 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
         normalized = capture_session(source, max_chars=max_chars)
         configuration = normalized["summary"].get("configuration", {})
         recorded_harness = configuration.get("harness", {}).get("name")
-        source_harness = "opencode" if recorded_harness == "opencode" else source.source_harness
+        source_harness = recorded_harness if recorded_harness in {"opencode", "dsh"} else source.source_harness
         if profile.harness != SOURCE_EVALUATORS[source_harness]:
             raise InputError("evaluator_source_mismatch", "failed")
         physicals = [normalized["file_sha256"]]
@@ -252,7 +254,7 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
                 normalized = normalize_memory(deepcopy(previous["summary"]), prior["physical_fingerprints"][0], current_path, max_chars)
                 normalized["eligible_fingerprint"] = eligible
                 physicals = list(dict.fromkeys(prior["physical_fingerprints"] + [current_physical]))
-            elif (normalized.get("source_kind") in {"rollout", "opencode", "pi"}
+            elif (normalized.get("source_kind") in {"rollout", "opencode", "pi", "dsh"}
                   and previous["summary"]["summary_id"] == normalized["summary"]["summary_id"]):
                 normalized["summary"]["revision"] = previous["summary"]["revision"] + 1
                 if "created_at" in previous["summary"]:
@@ -331,7 +333,9 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
             feedback = deepcopy(previous["human_feedback"])
         preview = build_submission(normalized["summary"], analysis, profile, calls, feedback=feedback)
         validate_submission(preview)
-        output_policy = output_policy.resolve_submission(preview, session_file=source.session_file)
+        # DSH's default export filename embeds its session ID.
+        filename_source = None if source_harness == "dsh" else source.session_file
+        output_policy = output_policy.resolve_submission(preview, session_file=filename_source)
         _protect_source_destinations(source, output_policy)
         result.stages[active] = "complete"
         active = "feedback"
@@ -368,6 +372,8 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
         result.status, result.error_code, result.stages[active] = "deferred", "feedback_required", "deferred"
     except InputError as error:
         result.status, result.error_code, result.stages[active] = error.status, error.code, error.status
+    except OutputPolicyError as error:
+        result.status, result.error_code, result.stages[active] = "failed", str(error), "failed"
     except (KeyboardInterrupt, GeneratorExit):
         result.status, result.error_code, result.stages[active] = "deferred", "cancelled", "deferred"
     except Exception:
