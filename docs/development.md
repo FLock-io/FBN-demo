@@ -4,6 +4,7 @@
 
 - FBN: FLock Benchmark Network. Fixture: fictional input used for examples and tests.
 - OpenCode Desktop: an agent app that exports sessions. OpenCode Go: the service that runs FBN’s evaluator for those exports.
+- pi: a coding-agent harness whose saved session files FBN can read; its FBN command is a pi extension.
 - Integration check: a check spanning component boundaries. Loopback: the local-only network address `127.0.0.1`.
 - API: the interface used by browser pages to request data and actions. ZIP: the portable archive format.
 - Snapshot: a fixed copy of selected data. Manifest: its inventory, source identities and content hashes.
@@ -16,7 +17,7 @@
 
 `fbn/session_analysis/` owns the canonical workflow. `capture/` reads source records; `summary/` preserves legacy capture/checkpoint behaviour; `analysis/` validates evidence and reduces outcomes; `transports/` executes model stages. `library.py`, `review.py`, `service.py`, `run_state.py` and `results.py` retain existing private storage responsibilities. The old forwarding packages have been removed; all callers import these maintained modules directly. The detailed legacy workflow below remains available for maintenance.
 
-The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the same pinned evaluator for both requests. Codex uses `gpt-6-luna` with medium reasoning. OpenCode Desktop exports use OpenCode Go with `deepseek-v4.1-flash` and high reasoning. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
+The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the same pinned evaluator for both requests. Codex uses `gpt-6-luna` with medium reasoning. OpenCode Desktop exports use OpenCode Go with `deepseek-v4.1-flash` and high reasoning. pi session files use the Codex evaluator. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
 A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 

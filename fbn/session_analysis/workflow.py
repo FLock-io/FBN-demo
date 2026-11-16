@@ -254,7 +254,7 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
                 normalized = normalize_memory(deepcopy(previous["summary"]), prior["physical_fingerprints"][0], current_path, max_chars)
                 normalized["eligible_fingerprint"] = eligible
                 physicals = list(dict.fromkeys(prior["physical_fingerprints"] + [current_physical]))
-            elif (normalized.get("source_kind") in {"rollout", "opencode", "dsh"}
+            elif (normalized.get("source_kind") in {"rollout", "opencode", "pi", "dsh"}
                   and previous["summary"]["summary_id"] == normalized["summary"]["summary_id"]):
                 normalized["summary"]["revision"] = previous["summary"]["revision"] + 1
                 if "created_at" in previous["summary"]:
