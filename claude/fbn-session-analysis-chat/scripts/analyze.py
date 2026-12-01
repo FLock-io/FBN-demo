@@ -21,7 +21,7 @@ from fbn.session_analysis.output_policy import OutputPolicy, OutputPolicyError, 
 from fbn.session_analysis.submission import SubmissionError, attach_feedback, build_submission, validate_submission
 from fbn.session_analysis.workflow import QUESTIONS
 
-SURFACES = ("claude-chat", "claude-cowork")
+SURFACES = ("claude-chat", "claude-cowork", "claude-code")
 MAX_INPUT_BYTES = 2 * 1024 * 1024
 
 
@@ -102,18 +102,18 @@ def finalize(payload, output_directory=None, no_save=False):
     if no_save:
         return {"status": "complete", "source_mode": "model_visible_context",
                 "submission": record, "saved_submission": None}
-    default_directory = output_directory is None
-    if default_directory:
+    if output_directory is None:
         if evaluator["harness"] == "claude-cowork":
             raise ChatInputError("cowork_output_directory_required")
-        output_directory = "/mnt/data"
-    directory = Path(output_directory)
-    if not directory.is_absolute() or "\x00" in str(directory):
-        raise ChatInputError("absolute_output_directory_required")
-    suffix = UUID(record["record_id"]).hex[:12]
-    if default_directory:
-        policy = OutputPolicy(submission_root=directory, session_name="session")
+        # Claude chat offers downloads from /mnt/data. Claude Code runs locally and
+        # uses the canonical dated data/local folder of this checkout or bundle.
+        root = Path("/mnt/data") if evaluator["harness"] == "claude-chat" else None
+        policy = OutputPolicy(submission_root=root, session_name="session")
     else:
+        directory = Path(output_directory)
+        if not directory.is_absolute() or "\x00" in str(directory):
+            raise ChatInputError("absolute_output_directory_required")
+        suffix = UUID(record["record_id"]).hex[:12]
         policy = OutputPolicy(submission_path=directory / ("session-" + suffix + ".json"))
     saved = save_submission_record(record, policy)
     return {"status": "complete", "source_mode": "model_visible_context",

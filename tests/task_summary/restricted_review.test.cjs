@@ -49,9 +49,9 @@ test('restricted reviewer accepts recorded work model IDs without expanding eval
  assert.throws(()=>records.validate(record));
 });
 
-test('restricted reviewer accepts reports from the Claude chat and Cowork skill',()=>{
+test('restricted reviewer accepts reports from the Claude chat, Cowork and Claude Code skill',()=>{
  const records=api();
- for(const surface of ['claude-chat','claude-cowork']){
+ for(const surface of ['claude-chat','claude-cowork','claude-code']){
   const record=JSON.parse(execFileSync('python3',['-c',`import json,sys
 from fbn.session_analysis.submission import build_submission
 surface=sys.argv[1]

@@ -10,7 +10,7 @@
 - Snapshot: a fixed copy of selected data. Manifest: its inventory, source identities and content hashes.
 - Vercel: the hosting platform. Static build: files served without application server functions.
 - Portable bundle: generated instructions and executable dependencies that run outside this checkout.
-- Claude chat skill: the `claude/` skill in which Claude assesses its own visible conversation and a helper validates and saves the restricted record.
+- Claude chat skill: the `claude/` skill in which Claude assesses its own visible conversation in Claude chat, Cowork or Claude Code, and a helper validates and saves the restricted record.
 - CI: continuous integration, automated repository checks. Vercel: the fictional demonstration's hosting platform.
 
 

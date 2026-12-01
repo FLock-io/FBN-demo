@@ -93,7 +93,7 @@ class SubmissionTests(unittest.TestCase):
     def test_claude_chat_surfaces_survive_as_work_and_evaluator_harness(self):
         # Regression: the claude/ skill helper rejected every preview because
         # the evaluator harness collapsed to "unknown".
-        for surface in ("claude-chat", "claude-cowork"):
+        for surface in ("claude-chat", "claude-cowork", "claude-code"):
             with self.subTest(surface=surface):
                 summary, analysis, profile, _calls = sample()
                 summary["configuration"] = {"harness": {"name": surface, "provider": "anthropic"},

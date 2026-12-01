@@ -24,12 +24,21 @@ def run(helper, args, cwd, payload=None):
 
 
 class ChatSkillTests(unittest.TestCase):
-    def assert_round_trip(self, helper, cwd):
+    def assert_private_free(self, path, record_id, private_texts):
+        self.assertRegex(path.name, r"^session-[0-9a-f]{12}\.json$")
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        text = path.read_text(encoding="utf-8")
+        self.assertEqual(json.loads(text)["record_id"], record_id)
+        for private in private_texts + ["greeting"]:
+            self.assertNotIn(private, text)
+
+    def assert_round_trip(self, helper, cwd, bundle=None):
+        """Without a temporary bundle, never exercise default saving into the checkout."""
         code, contracts = run(helper, ["contracts"], cwd)
         self.assertEqual(code, 0)
         envelope = contracts["example_envelope"]
         private_texts = [row["text"] for row in envelope["messages"]]
-        for surface in ("claude-chat", "claude-cowork"):
+        for surface in ("claude-chat", "claude-cowork", "claude-code"):
             with self.subTest(surface=surface):
                 envelope["surface"] = surface
                 code, preview = run(helper, ["preview"], cwd, envelope)
@@ -53,15 +62,19 @@ class ChatSkillTests(unittest.TestCase):
                     self.assertEqual((code, saved["status"]), (0, "complete"), saved)
                     path = Path(saved["saved_submission"])
                     self.assertEqual(path.parent, target)
-                    self.assertRegex(path.name, r"^session-[0-9a-f]{12}\.json$")
-                    self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-                    text = path.read_text(encoding="utf-8")
-                    self.assertEqual(json.loads(text)["record_id"], submission["record_id"])
-                    for private in private_texts + ["greeting"]:
-                        self.assertNotIn(private, text)
+                    self.assert_private_free(path, submission["record_id"], private_texts)
 
-        code, refused = run(helper, ["finalize"], cwd, {"submission": submission, "feedback": FEEDBACK})
-        self.assertEqual((code, refused["error_code"]), (1, "cowork_output_directory_required"))
+                if surface == "claude-cowork":
+                    code, refused = run(helper, ["finalize"], cwd, final)
+                    self.assertEqual((code, refused["error_code"]), (1, "cowork_output_directory_required"))
+                elif surface == "claude-code" and bundle is not None:
+                    # Claude Code runs locally: default to the bundle's dated data/local folder.
+                    code, saved = run(helper, ["finalize"], cwd, final)
+                    self.assertEqual((code, saved["status"]), (0, "complete"), saved)
+                    path = Path(saved["saved_submission"])
+                    self.assertEqual(path.parent.parent, (bundle / "data" / "local").resolve())
+                    self.assertRegex(path.parent.name, r"^task-summary-\d{4}-\d{2}-\d{2}$")
+                    self.assert_private_free(path, submission["record_id"], private_texts)
 
     def test_source_helper_previews_and_finalizes(self):
         self.assert_round_trip(SOURCE_HELPER, ROOT)
@@ -80,7 +93,8 @@ class ChatSkillTests(unittest.TestCase):
                          "references/base.md", "references/evidence.md", "references/assessment.md",
                          "scripts/fbn/session_analysis/submission.py"):
                 self.assertIn(NAME + "/" + name, names)
-            self.assert_round_trip(work / "skills" / NAME / "scripts" / "analyze.py", work)
+            bundle = work / "skills" / NAME
+            self.assert_round_trip(bundle / "scripts" / "analyze.py", work, bundle)
 
 
 if __name__ == "__main__":

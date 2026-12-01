@@ -34,8 +34,8 @@ WORK_MODEL = {
 # A recognised model publisher can prefix an OpenCode catalog ID. A single
 # publisher segment avoids publishing arbitrary relative paths.
 WORK_HARNESSES = ("codex", "claude-code", "claude-chat", "claude-cowork", "gemini-cli", "opencode", "pi", "dsh")
-# Claude chat surfaces evaluate their own visible conversation (claude/ skill).
-EVALUATOR_HARNESSES = ("codex", "opencode-go", "claude-chat", "claude-cowork")
+# Claude surfaces evaluate their own visible conversation (claude/ skill).
+EVALUATOR_HARNESSES = ("codex", "opencode-go", "claude-chat", "claude-cowork", "claude-code")
 # These harnesses record catalog model IDs and free-form provider IDs.
 CATALOG_HARNESSES = ("opencode", "pi", "dsh")
 OPENCODE_MODEL = {
