@@ -90,6 +90,24 @@ class SubmissionTests(unittest.TestCase):
             "model_identity": "reported_match",
         })
 
+    def test_claude_chat_surfaces_survive_as_work_and_evaluator_harness(self):
+        # Regression: the claude/ skill helper rejected every preview because
+        # the evaluator harness collapsed to "unknown".
+        for surface in ("claude-chat", "claude-cowork", "claude-code"):
+            with self.subTest(surface=surface):
+                summary, analysis, profile, _calls = sample()
+                summary["configuration"] = {"harness": {"name": surface, "provider": "anthropic"},
+                                            "model": "unknown", "reasoning_effort": "unknown", "permission": []}
+                profile.update(harness=surface, model="unknown", reasoning_effort="unknown")
+
+                record = build_submission(summary, analysis, profile, [])
+                self.assertEqual(record["work_setup"][0]["harness"], surface)
+                self.assertEqual(record["work_setup"][0]["provider"], "anthropic")
+                self.assertEqual(record["provenance"]["evaluator"], {
+                    "harness": surface, "model": "unknown", "reasoning_effort": "unknown",
+                    "model_identity": "unverified"})
+                validate_submission(record)
+
     def test_preserves_ultra_reasoning_for_original_work(self):
         summary, analysis, profile, calls = sample()
         summary["configuration"]["segments"][0]["configuration"]["effort"] = "ultra"
