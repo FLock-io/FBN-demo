@@ -12,7 +12,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "fbn-session-analysis-chat"
 SKILL = ROOT / "claude" / NAME
-DEFAULT_ARCHIVE = ROOT / "claude" / (NAME + ".zip")
+# Generated archives stay in the ignored build folder; never commit them.
+DEFAULT_ARCHIVE = ROOT / "output" / "build" / (NAME + ".zip")
 
 
 def archive_files():

@@ -33,7 +33,9 @@ WORK_MODEL = {
 }
 # A recognised model publisher can prefix an OpenCode catalog ID. A single
 # publisher segment avoids publishing arbitrary relative paths.
-WORK_HARNESSES = ("codex", "claude-code", "gemini-cli", "opencode", "pi", "dsh")
+WORK_HARNESSES = ("codex", "claude-code", "claude-chat", "claude-cowork", "gemini-cli", "opencode", "pi", "dsh")
+# Claude chat surfaces evaluate their own visible conversation (claude/ skill).
+EVALUATOR_HARNESSES = ("codex", "opencode-go", "claude-chat", "claude-cowork")
 # These harnesses record catalog model IDs and free-form provider IDs.
 CATALOG_HARNESSES = ("opencode", "pi", "dsh")
 OPENCODE_MODEL = {
@@ -100,7 +102,7 @@ FEEDBACK["properties"]["source"] = _enum(("user_review",))
 
 
 EVALUATOR = _object({
-    "harness": _enum(("codex", "opencode-go", "unknown")),
+    "harness": _enum((*EVALUATOR_HARNESSES, "unknown")),
     "model": _enum(EVALUATOR_MODELS),
     "reasoning_effort": _enum(EFFORTS),
     "model_identity": _enum(("reported_match", "unverified")),
@@ -443,7 +445,7 @@ def build_submission(summary, analysis, profile, calls, feedback=None):
     verified = bool(calls) and all(value == setting("model") for value in reported)
     if not verified:
         warnings.add("model_identity_unverified")
-    evaluator = {"harness": _label(setting("harness"), ("codex", "opencode-go")),
+    evaluator = {"harness": _label(setting("harness"), EVALUATOR_HARNESSES),
                  "model": model, "reasoning_effort": effort,
                  "model_identity": "reported_match" if verified else "unverified"}
     if evaluator["harness"] == "opencode-go":

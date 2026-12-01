@@ -49,6 +49,20 @@ test('restricted reviewer accepts recorded work model IDs without expanding eval
  assert.throws(()=>records.validate(record));
 });
 
+test('restricted reviewer accepts reports from the Claude chat and Cowork skill',()=>{
+ const records=api();
+ for(const surface of ['claude-chat','claude-cowork']){
+  const record=JSON.parse(execFileSync('python3',['-c',`import json,sys
+from fbn.session_analysis.submission import build_submission
+surface=sys.argv[1]
+summary={'configuration':{'harness':{'name':surface,'provider':'anthropic'}}}
+print(json.dumps(build_submission(summary,{'schema':'fbn-session-analytics-1','quality':{'processing_status':'complete'}},{'harness':surface,'model':'unknown','reasoning_effort':'unknown'},[])))`,surface],{encoding:'utf8'}));
+  assert.equal(record.provenance.evaluator.harness,surface);
+  assert.equal(record.work_setup[0].harness,surface);
+  records.validate(record);
+ }
+});
+
 test('later structured feedback preserves random identity, increments revision, rejects stale versions, and needs no original dialogue',()=>{
  const records=api();const record=fixture();
  const feedback={source:'user_review',will_use:false,happy_with_work:'neutral',worked_score:4};

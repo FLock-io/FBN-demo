@@ -10,6 +10,7 @@
 - Snapshot: a fixed copy of selected data. Manifest: its inventory, source identities and content hashes.
 - Vercel: the hosting platform. Static build: files served without application server functions.
 - Portable bundle: generated instructions and executable dependencies that run outside this checkout.
+- Claude chat skill: the `claude/` skill in which Claude assesses its own visible conversation and a helper validates and saves the restricted record.
 - CI: continuous integration, automated repository checks. Vercel: the fictional demonstration's hosting platform.
 
 
@@ -40,7 +41,7 @@ Python 3.9+ runs the application and tests; Node.js runs browser-code and syntax
 python3 scripts/check.py
 ```
 
-It runs all Python tests recursively, all browser-code tests, a temporary portable build, maintained-source privacy checks and JavaScript syntax checks. Local HTTP tests need permission to bind temporary loopback ports. They use temporary data directories and fictional sources. No model execution, upload or deployment is part of this command.
+It runs all Python tests recursively, all browser-code tests, temporary portable and Claude chat skill builds, maintained-source privacy checks and JavaScript syntax checks. Local HTTP tests need permission to bind temporary loopback ports. They use temporary data directories and fictional sources. No model execution, upload or deployment is part of this command.
 
 Focused commands:
 
@@ -48,6 +49,7 @@ Focused commands:
 python3 -m unittest discover -s tests -v
 node --test tests/task_summary/*.test.cjs tests/task_analytics/*.test.cjs tests/dashboard/*.test.cjs tests/integration/*.test.cjs
 python3 scripts/build_skill.py --check
+python3 claude/build_skill.py --check
 python3 scripts/check_repository_privacy.py
 git diff --check
 ```
@@ -65,6 +67,14 @@ Output: ignored `output/build/fbn-session-analysis.zip`. Use `--zip PATH` for an
 `--check` builds and verifies a temporary archive without requiring a committed or pre-existing bundle. Distribution tests also extract a real generated archive, run task and batch flows outside the repository, simulate unavailable Unix file locking, reject changed/extra/duplicate archive members, and check reproducible bytes.
 
 Older Python import/command aliases have been removed. Current commands are `python3 -m fbn session-analysis`, `task-summary`, `batch-summary` and `analytics`, all routed directly to maintained modules. Earlier browser addresses remain centrally mapped or redirected with their query context preserved.
+
+## Claude chat skill build
+
+```bash
+python3 claude/build_skill.py
+```
+
+Output: ignored `output/build/fbn-session-analysis-chat.zip`, for upload to Claude chat or Cowork, or extraction into a Claude Code skills folder. The builder combines `claude/fbn-session-analysis-chat/`, the three shared analysis prompts and the canonical `fbn/` runtime. Never commit the archive. `--check` builds in a temporary folder; `tests/claude/` runs the helper from source and from an extracted bundle outside the checkout.
 
 ## Fictional hosted build
 
