@@ -4,8 +4,10 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import Optional
+import ast
 import json
 import re
+import shlex
 import uuid
 
 from fbn.session_analysis.summary.batch import session_summary
@@ -42,6 +44,15 @@ class SessionInput:
     dsh_snapshot: Optional[dict] = None
     dsh_completed_before: Optional[int] = None
 
+    def requires_feedback(self, callback):
+        """Keep legacy exported-input callers compatible at the input boundary.
+
+        Preferred host adapters use explicit in-session LiveSessionInput. Saved
+        batch inputs never prompt unless an older current-session caller has
+        supplied both its runtime-bound export and a feedback callback.
+        """
+        return self.mode == "in-session" or (self.opencode_export is not None and callback is not None)
+
 
 def stable_read(path):
     """Reject rewrites/appends during the bounded read; never create a copy on disk."""
@@ -63,6 +74,120 @@ def stable_read(path):
 
 def _invocation(text):
     return bool(re.match(r"^\$fbn-session-analysis\b|^(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:use|invoke|run|call)\b[^\n!?]{0,800}(?:fbn.session.analysis|fbn_session_analysis\.py)", text.strip(), re.I))
+
+
+def _local_codex_command(command):
+    """Recognise only a standalone launcher run, not probes or shell snippets."""
+    if isinstance(command, list):
+        if not all(isinstance(item, str) for item in command):
+            return False
+        if (len(command) == 3 and Path(command[0]).name in {"sh", "bash", "zsh"}
+                and command[1] in {"-c", "-lc"}):
+            return _local_codex_command(command[2])
+        words = list(command)
+    elif isinstance(command, str):
+        try:
+            lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+            lexer.whitespace_split = True
+            words = list(lexer)
+        except ValueError:
+            return False
+    else:
+        return False
+    if not words:
+        return False
+    if re.fullmatch(r"python(?:3(?:\.\d+)?)?", Path(words[0]).name):
+        words = words[1:]
+        while words and words[0] in {"-B", "-u"}:
+            words = words[1:]
+    if not words or Path(words[0]).name != "fbn_codex_session.py":
+        return False
+    words = words[1:]
+    while words:
+        option, words = words[0], words[1:]
+        if option == "--no-save-submission":
+            continue
+        if option in {"--output-directory", "--session-name"}:
+            if not words or words[0].startswith("-") or words[0] in {";", "&&", "||", "|", "&", "<", ">", "(", ")"}:
+                return False
+            words = words[1:]
+        elif not any(option.startswith(name + "=") and option != name + "="
+                     for name in ("--output-directory", "--session-name")):
+            return False
+    return True
+
+
+_JS_CALL_TOKEN = re.compile(
+    r'(?P<space>\s+)|(?P<comment>//[^\n]*|/\*.*?\*/)|'
+    r'(?P<string>"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|'
+    r'(?P<template>`(?:\\.|[^`\\])*`)|(?P<word>[A-Za-z_$][A-Za-z0-9_$]*)|'
+    r'(?P<number>-?\d+(?:\.\d+)?)|(?P<other>.)', re.S)
+
+
+def _nested_local_codex_control(source):
+    """Inspect literal exec calls without evaluating JavaScript or string data.
+
+    Only a complete ``await tools.exec_command({...})`` statement, optionally
+    wrapped in ``text(...)``, is recognised. Complex wrappers remain work.
+    """
+    if not isinstance(source, str):
+        return False
+    tokens = [(match.lastgroup, match.group()) for match in _JS_CALL_TOKEN.finditer(source)
+              if match.lastgroup not in {"space", "comment"}]
+    values = [value for _, value in tokens]
+    prefix = ["await", "tools", ".", "exec_command", "(", "{"]
+    suffix = ["}", ")"]
+    if values[:2] == ["text", "("]:
+        prefix = ["text", "("] + prefix
+        suffix += [")"]
+    if values[:len(prefix)] != prefix:
+        return False
+    cursor, arguments = len(prefix), {}
+    try:
+        while cursor + 3 < len(tokens):
+            key_kind, key = tokens[cursor]
+            if key_kind == "string":
+                key = ast.literal_eval(key)
+            value_kind, value = tokens[cursor + 2]
+            if (key_kind not in {"string", "word"} or key in arguments or values[cursor + 1] != ":"
+                    or value_kind not in {"string", "number"} and value not in {"true", "false", "null"}):
+                return False
+            arguments[key] = (json.loads(value) if value.startswith('"') else ast.literal_eval(value)) if value_kind == "string" else value
+            cursor += 3
+            if values[cursor:] in (suffix, suffix + [";"], [","] + suffix, [","] + suffix + [";"]):
+                return _local_codex_command(arguments.get("cmd"))
+            if values[cursor] != ",":
+                return False
+            cursor += 1
+    except (SyntaxError, ValueError):
+        return False
+    return False
+
+
+def _native_codex_control(tool):
+    """Recognise executed FBN calls and literal local launcher operations."""
+    detail = tool.get("detail", {})
+    if detail.get("type") == "McpToolCall":
+        return detail.get("server") == "fbn" and detail.get("tool") == "summarize_current_session"
+    if detail.get("type") == "CommandExecution":
+        return _local_codex_command(detail.get("command"))
+    if detail.get("type") not in {"function_call", "custom_tool_call"}:
+        return False
+    name = detail.get("name")
+    if name == "mcp__fbn__summarize_current_session":
+        return True
+    if name in {"exec_command", "functions.exec_command"}:
+        arguments = detail.get("arguments", detail.get("input"))
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments)
+            except ValueError:
+                return False
+        return isinstance(arguments, dict) and _local_codex_command(arguments.get("cmd"))
+    if name in {"functions.exec", "exec"} and detail.get("namespace", "functions") == "functions":
+        source = detail.get("input", detail.get("arguments"))
+        return _nested_local_codex_control(source)
+    return False
 
 
 def _snapshot(raw, path, cutoff):
@@ -108,11 +233,13 @@ def _snapshot(raw, path, cutoff):
         parse_record(state, record, start, salt)
         capture.add(record, start)
     capture.finish()
+    native_controls = {tool["turn_id"] for tool in capture.tools if _native_codex_control(tool)}
+    capture.control_turns.update(native_controls)
     controlling = False
     for message in capture.messages:
         if message["role"] != "user" or message["origin"] in {"injected_context", "unknown"}:
             continue
-        if _invocation(message["text"]):
+        if message["turn_id"] in native_controls or _invocation(message["text"]):
             controlling = True
             capture.control_turns.add(message["turn_id"])
         elif controlling and control_reply(message["text"], message["origin"]):
@@ -186,7 +313,47 @@ def eligible_fingerprint(summary):
                         "configuration": summary.get("configuration"), "usage": usage})
 
 
+def _rollout_data(raw, path, physical, cutoff=None, cutoff_at=None, expected_session_id=None):
+    """Shared Codex record capture for legacy time filters and exact prefixes."""
+    snapshot = _snapshot(raw, path, cutoff)
+    if expected_session_id is not None and snapshot["identity"] != expected_session_id:
+        raise InputError("codex_session_context_mismatch")
+    controls = automatic_controls(snapshot)
+    selected = [key for key in snapshot["ordered"] if snapshot["raw_turns"].get(key) not in controls]
+    if snapshot["pending_line"]:
+        raise InputError("incomplete_source_line")
+    if not selected:
+        raise InputError("no_eligible_work")
+    turns = snapshot["state"]["turns"]
+    starts = {raw_turn for _, raw_turn in snapshot["conversation"].starts}
+    if any(turns[key]["status"] not in {"completed", "interrupted"} or stamp(turns[key].get("started_at")) is None
+           or stamp(turns[key].get("ended_at")) is None or snapshot["raw_turns"].get(key) not in starts for key in selected):
+        raise InputError("unfinished_work")
+    identity = str(uuid.uuid5(uuid.NAMESPACE_URL, "fbn-session-summary:" + snapshot["identity"]))
+    data = session_summary(snapshot, selected, identity, physical, model_label=recorded_model_id)
+    data["revision"] = 1
+    data["capture"]["cutoff_at"] = cutoff_at
+    return data
+
+
+def capture_codex_prefix(raw, *, source_path="memory", expected_session_id, max_chars=120000):
+    """Normalize an exact host-bound prefix without applying wall-clock filters."""
+    if not isinstance(raw, bytes) or not isinstance(expected_session_id, str) or not expected_session_id:
+        raise InputError("codex_session_context_required")
+    if len(raw) > MAX_BYTES:
+        raise InputError("source_too_large")
+    physical = sha256(raw).hexdigest()
+    data = _rollout_data(raw, source_path, physical, expected_session_id=expected_session_id)
+    normalized = normalize_memory(data, physical, source_path, max_chars)
+    normalized["eligible_fingerprint"] = eligible_fingerprint(data)
+    normalized["source_kind"] = "rollout"
+    return normalized
+
+
 def capture_session(source, max_chars=120000):
+    from .live_input import LiveSessionInput
+    if isinstance(source, LiveSessionInput):
+        return source.capture_normalized(max_chars)
     if not isinstance(source, SessionInput) or source.mode not in {"batch", "in-session"}:
         raise InputError("invalid_invocation_mode", "failed")
     if source.source_harness not in ("codex", "opencode", "pi", "dsh"):
@@ -257,22 +424,7 @@ def capture_session(source, max_chars=120000):
             source_kind = "opencode"
         elif not isinstance(data, dict) or data.get("schema") != "fbn-session-summary-1":
             source_kind = "rollout"
-            snapshot = _snapshot(raw, path, cutoff)
-            controls = automatic_controls(snapshot)
-            selected = [key for key in snapshot["ordered"] if snapshot["raw_turns"].get(key) not in controls]
-            if snapshot["pending_line"]:
-                raise InputError("incomplete_source_line")
-            if not selected:
-                raise InputError("no_eligible_work")
-            turns = snapshot["state"]["turns"]
-            starts = {raw_turn for _, raw_turn in snapshot["conversation"].starts}
-            if any(turns[key]["status"] not in {"completed", "interrupted"} or stamp(turns[key].get("started_at")) is None
-                   or stamp(turns[key].get("ended_at")) is None or snapshot["raw_turns"].get(key) not in starts for key in selected):
-                raise InputError("unfinished_work")
-            identity = str(uuid.uuid5(uuid.NAMESPACE_URL, "fbn-session-summary:" + snapshot["identity"]))
-            data = session_summary(snapshot, selected, identity, physical, model_label=recorded_model_id)
-            data["revision"] = 1
-            data["capture"]["cutoff_at"] = source.cutoff_at
+            data = _rollout_data(raw, path, physical, cutoff, source.cutoff_at)
         elif cutoff is not None:
             end = stamp(data.get("session", {}).get("ended_at"))
             if end is None or end >= cutoff or any(stamp(row.get("timestamp")) is None or stamp(row["timestamp"]) >= cutoff

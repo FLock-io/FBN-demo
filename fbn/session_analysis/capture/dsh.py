@@ -189,7 +189,7 @@ def _read_rows(raw):
         raise DshExportError() from None
 
 
-def _turns(events, completed_before):
+def _turns(events, completed_before, exclude_fbn_controls=False):
     if not isinstance(events, list):
         raise DshExportError()
     if completed_before is not None:
@@ -217,8 +217,14 @@ def _turns(events, completed_before):
             # reason cannot be treated as a successful completion.
             if reason != "completed" and reason not in _INTERRUPTED:
                 raise DshExportError("unsupported_dsh_turn_end")
-            turns.append((pending[0], pending[1], when,
-                          "completed" if reason == "completed" else "interrupted", pending[2]))
+            if exclude_fbn_controls:
+                from .dsh_native import is_fbn_control_turn
+                retain = not is_fbn_control_turn(pending[2])
+            else:
+                retain = True
+            if retain:
+                turns.append((pending[0], pending[1], when,
+                              "completed" if reason == "completed" else "interrupted", pending[2]))
             pending = None
         elif pending is not None:
             pending[2].append(event)
@@ -266,8 +272,8 @@ def _dialogue_item(event, number, summary_id, dialogue, message, human_messages)
     return human
 
 
-def _capture(identity, events, physical_fingerprint, completed_before):
-    turns = _turns(events, completed_before)
+def _capture(identity, events, physical_fingerprint, completed_before, exclude_fbn_controls=False):
+    turns = _turns(events, completed_before, exclude_fbn_controls)
     summary_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "fbn-session-summary:dsh:" + identity))
     statuses, tools = Counter(), Counter()
     dialogue, tool_events, segments, all_usage = [], [], [], []
@@ -380,7 +386,7 @@ def read_export(raw, physical_fingerprint):
     return _capture(identity, events, physical_fingerprint, None)
 
 
-def read_snapshot(document, physical_fingerprint, *, expected_session_id, completed_before):
+def read_snapshot(document, physical_fingerprint, *, expected_session_id, completed_before, exclude_fbn_controls=False):
     """Read the immutable pre-invocation prefix supplied by the native DSH command."""
     data = _object(document)
     identity = _string(data.get("session_id"))
@@ -388,4 +394,4 @@ def read_snapshot(document, physical_fingerprint, *, expected_session_id, comple
         raise DshExportError("dsh_session_context_required")
     if identity != expected_session_id:
         raise DshExportError("dsh_session_mismatch")
-    return _capture(identity, data.get("events"), physical_fingerprint, completed_before)
+    return _capture(identity, data.get("events"), physical_fingerprint, completed_before, exclude_fbn_controls)

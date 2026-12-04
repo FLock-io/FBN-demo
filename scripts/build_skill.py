@@ -12,6 +12,17 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "fbn/session_analysis/skill"
 ARCHIVE = ROOT / "output/build/fbn-session-analysis.zip"
 BUNDLE_NAME = "fbn-session-analysis"
+HOST_RESOURCES = (
+    ".codex/extensions/fbn-session-analysis.ts",
+    ".codex/hooks.json",
+    ".codex/README.md",
+    ".opencode/extensions/fbn-session-analysis.ts",
+    ".dsh/extensions/fbn-session-analysis.ts",
+    "scripts/harness/python-mcp.ts",
+    "integrations/codex/smoke.py",
+    "integrations/codex/probe_metadata.py",
+    "integrations/codex/review_hooks.py",
+)
 
 
 def archive_files():
@@ -33,6 +44,10 @@ def archive_files():
     for path in sorted(SKILL.rglob("*")):
         if path.is_file() and path.suffix in {".md", ".py", ".json", ".jsonl", ".csv", ".yaml"} and "__pycache__" not in path.parts:
             files[path.relative_to(SKILL).as_posix()] = path.read_bytes()
+    # Preserve native resource paths so their relative runtime discovery works
+    # from an extracted bundle, without a second maintained implementation.
+    for name in HOST_RESOURCES:
+        files[name] = (ROOT / name).read_bytes()
     manifest = {"source": "fbn/session_analysis", "sha256": {
         name: hashlib.sha256(content).hexdigest() for name, content in sorted(files.items())}}
     files["bundle-manifest.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()

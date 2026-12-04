@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import socket
 import urllib.error
 import urllib.request
 import uuid
@@ -76,9 +77,29 @@ class OpenCodeGoExecutor:
         self.use_desktop_credentials = use_desktop_credentials
         self._session = "ses_" + uuid.uuid4().hex
         self._opener = urllib.request.build_opener(_NoRedirect())
+        self._cancellation = None
+        self._response_stream = None
         self.identity = dict(profile.identity, adapter_version=ADAPTER_VERSION,
                              actual_model_status="unverified", tools="disabled",
                              logging_policy="application_no_save")
+
+    def set_cancellation(self, event):
+        self._cancellation = event
+
+    def cancel(self):
+        response = self._response_stream
+        if response is not None:
+            # Interrupt a blocked response read when the underlying standard
+            # HTTP response exposes its socket; close is the portable fallback.
+            try:
+                connection = response.fp.raw._sock
+                connection.shutdown(socket.SHUT_RDWR)
+            except (AttributeError, OSError):
+                pass
+            try:
+                response.close()
+            except OSError:
+                pass
 
     def verify_runtime(self):
         self._api_key()
@@ -94,6 +115,8 @@ class OpenCodeGoExecutor:
         return key
 
     def call(self, stage, payload, schema):
+        if self._cancellation is not None and self._cancellation.is_set():
+            raise ModelError("cancelled")
         if stage not in {"evidence", "assessment"}:
             raise ModelError("unsupported_model_stage")
         key = self._api_key()
@@ -126,7 +149,13 @@ class OpenCodeGoExecutor:
                                                       "User-Agent": "fbn-session-analysis/1.0",
                                                       "x-opencode-session": self._session})
             with self._opener.open(request, timeout=self.timeout) as response:
-                raw = response.read(MAX_RESPONSE_BYTES + 1)
+                self._response_stream = response
+                try:
+                    if self._cancellation is not None and self._cancellation.is_set():
+                        raise ModelError("cancelled")
+                    raw = response.read(MAX_RESPONSE_BYTES + 1)
+                finally:
+                    self._response_stream = None
         except urllib.error.HTTPError as exc:
             exc.close()
             if exc.code in {401, 402, 403}:

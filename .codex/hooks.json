@@ -1,0 +1,26 @@
+{
+  "description": "Bind FBN analysis to the receiving Codex conversation before its tool runs.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^mcp__fbn__summarize_current_session$",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "fbn",
+            "tool": "bind_current_session",
+            "input": {
+              "session_id": "${session_id}",
+              "turn_id": "${turn_id}",
+              "tool_use_id": "${tool_use_id}",
+              "transcript_path": "${transcript_path}",
+              "tool_name": "${tool_name}"
+            },
+            "timeout": 10,
+            "statusMessage": "Binding current FBN conversation"
+          }
+        ]
+      }
+    ]
+  }
+}

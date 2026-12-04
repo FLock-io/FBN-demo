@@ -8,8 +8,10 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 
 from fbn.session_analysis.config import ModelProfile
 
@@ -91,9 +93,68 @@ class CodexMemoryExecutor:
         self.profile = profile
         self.timeout = timeout
         self.executable = executable or codex_executable()
+        self._cancellation = None
+        self._process = None
         self.identity = dict(profile.identity, adapter_version=ADAPTER_VERSION,
                              actual_model_status="unverified", tools="disabled", ephemeral=True,
                              logging_policy="application_no_save")
+
+    def set_cancellation(self, event):
+        self._cancellation = event
+
+    def cancel(self):
+        process = self._process
+        if process is not None and process.poll() is None:
+            try:
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGTERM)
+                else:
+                    process.terminate()
+            except (OSError, ProcessLookupError):
+                pass
+
+    def _execute(self, arguments, prompt):
+        # Preserve the existing execution path unless an invocation explicitly
+        # opts into lifecycle control. No legacy caller needs a new protocol.
+        if self._cancellation is None:
+            return subprocess.run(arguments, input=prompt, capture_output=True,
+                                  text=True, timeout=self.timeout, env=_environment())
+        if self._cancellation.is_set():
+            raise ModelError("cancelled")
+        deadline = time.monotonic() + self.timeout
+        process = subprocess.Popen(arguments, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True, env=_environment(),
+                                   start_new_session=os.name == "posix")
+        self._process = process
+        supplied = False
+        try:
+            while True:
+                if self._cancellation.is_set():
+                    raise ModelError("cancelled")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(arguments, self.timeout)
+                try:
+                    stdout, stderr = process.communicate(input=prompt if not supplied else None,
+                                                         timeout=min(0.2, remaining))
+                    return subprocess.CompletedProcess(arguments, process.returncode, stdout, stderr)
+                except subprocess.TimeoutExpired:
+                    supplied = True
+        finally:
+            if process.poll() is None:
+                self.cancel()
+                try:
+                    process.communicate(timeout=1)
+                except subprocess.TimeoutExpired:
+                    if os.name == "posix":
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except OSError:
+                            pass
+                    else:
+                        process.kill()
+                    process.communicate()
+            self._process = None
 
     def verify_runtime(self):
         """Check required executable flags using public help, without a model call."""
@@ -147,8 +208,7 @@ class CodexMemoryExecutor:
                 schema_path, base_path = directory / "response-schema.json", directory / "base.md"
                 schema_path.write_text(json.dumps(schema, sort_keys=True))
                 base_path.write_text(base)
-                process = subprocess.run(self._arguments(directory, schema_path, base_path), input=prompt,
-                                         capture_output=True, text=True, timeout=self.timeout, env=_environment())
+                process = self._execute(self._arguments(directory, schema_path, base_path), prompt)
             return self._response(stage, process, schema)
         except subprocess.TimeoutExpired:
             raise ModelError("model_timeout") from None

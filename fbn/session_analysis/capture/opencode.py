@@ -1,6 +1,7 @@
 """Read a native OpenCode V2 export without accessing its session store."""
 from collections import Counter
 from datetime import datetime, timezone
+import re
 import uuid
 
 from .sources import TOKEN_KEYS, opaque
@@ -17,6 +18,7 @@ _OUTCOMES = {"succeeded": "completed", "failed": "interrupted", "interrupted": "
 _STEPS = {"user", "assistant", "shell", "compaction", "synthetic"}
 _TOOL_NAMES = {"bash": "shell", "read": "read_file", "write": "write_file", "edit": "apply_patch",
                "apply_patch": "apply_patch", "websearch": "search", "webfetch": "web"}
+_FBN_TOOL = re.compile(r"^fbn(?:[._-][A-Za-z0-9_-]+)*[._]summarize_current_session$")
 
 
 def _object(value):
@@ -104,7 +106,17 @@ def _turns(messages, completed_before=None):
             if not isinstance(outcome, str) or outcome not in _OUTCOMES:
                 raise OpenCodeExportError()
             if pending:
-                turns.append((pending, end, _OUTCOMES[outcome]))
+                # The native tool owns both analysis and its feedback form.
+                # Exclude an earlier FBN control turn structurally, not by
+                # guessing from ordinary user prose that mentions a summary.
+                fbn_control = any(
+                    row.get("type") == "assistant" and isinstance(row.get("content"), list)
+                    and any(isinstance(part, dict) and part.get("type") == "tool"
+                            and isinstance(part.get("name"), str) and _FBN_TOOL.fullmatch(part["name"])
+                            for part in row["content"])
+                    for row in pending)
+                if not fbn_control:
+                    turns.append((pending, end, _OUTCOMES[outcome]))
                 pending = []
         elif kind in _STEPS:
             pending.append(message)

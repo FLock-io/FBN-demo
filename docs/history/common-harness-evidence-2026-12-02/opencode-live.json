@@ -1,0 +1,61 @@
+{
+  "concurrent_form_isolation_in_paid_run": null,
+  "date": "2026-12-02",
+  "dedicated_backend_stopped_and_temporary_profile_removed": true,
+  "driver": "scripts.smoke_opencode.run(True), with read-only report and form-list observers",
+  "evaluation_usage": {
+    "cached_input_tokens": 0,
+    "input_tokens": 5899,
+    "missing": false,
+    "output_tokens": 8109,
+    "partial": false,
+    "reasoning_output_tokens": 6703,
+    "total_tokens": 14008
+  },
+  "evaluator": {
+    "harness": "opencode-go",
+    "model": "deepseek-v4.1-flash",
+    "model_identity": "reported_match",
+    "reasoning_effort": "high",
+    "reasoning_effort_source": "requested",
+    "transport": "opencode-go-chat"
+  },
+  "execution_session": 57906,
+  "exit_code": 0,
+  "feedback": "declared_fictional_test_answers",
+  "focused_tests": {
+    "command": "python3 -B -m unittest tests.session_analysis.test_opencode_mcp tests.session_analysis.test_opencode_forms tests.session_analysis.test_opencode_capture -q",
+    "result": "passed",
+    "tests": 30
+  },
+  "host": "OpenCode Desktop runtime 2.3.2",
+  "model_requests": 2,
+  "native_call": {
+    "grouped_feedback": true,
+    "runtime_bound_tool": true,
+    "saved_files": 1,
+    "status": "complete"
+  },
+  "normal_profile_changed": false,
+  "pending_forms_after_answer": 0,
+  "restricted_report_excludes_fictional_source_markers": true,
+  "scope_limit": "Native runtime/API proof; Electron GUI rendering was not exercised.",
+  "separate_native_fixture_matrix": {
+    "cases": [
+      "answered",
+      "skip",
+      "dismissed",
+      "preview",
+      "interrupted",
+      "timed_out",
+      "permission",
+      "shutdown"
+    ],
+    "concurrent_form_isolation": true,
+    "execution_session": 44175,
+    "exit_code": 0,
+    "pending_forms_after_timeout_interrupt_dismissal": 0
+  },
+  "source_coverage": "partial",
+  "work_turns": 3
+}

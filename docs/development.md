@@ -4,6 +4,8 @@
 
 - FBN: FLock Benchmark Network. Fixture: fictional input used for examples and tests.
 - OpenCode Desktop: an agent app that exports sessions. OpenCode Go: the service that runs FBN’s evaluator for those exports.
+- DSH: DeepSeek Harness Desktop, the application providing native session commands and observations.
+- HTTP: Hypertext Transfer Protocol, used by the local service interfaces exercised in tests.
 - pi: a coding-agent harness whose saved session files FBN can read; its FBN command is a pi extension.
 - Integration check: a check spanning component boundaries. Loopback: the local-only network address `127.0.0.1`.
 - API: the interface used by browser pages to request data and actions. ZIP: the portable archive format.
@@ -12,6 +14,10 @@
 - Portable bundle: generated instructions and executable dependencies that run outside this checkout.
 - Claude chat skill: the `claude/` skill in which Claude assesses its own visible conversation in Claude chat, Cowork or Claude Code, and a helper validates and saves the restricted record.
 - CI: continuous integration, automated repository checks. Vercel: the fictional demonstration's hosting platform.
+- Host adapter: executable integration with a conversation's application. Runtime binding: host-provided session and invocation identity. Controller: the in-memory owner of that run and its feedback/publication lifecycle.
+- MCP: Model Context Protocol, used by local tools and structured feedback requests. Smoke test: a small controlled end-to-end check. Controlled answers are declared fictional test data, never ratings of real user work.
+- SDK: software development kit, providing programmatic host interfaces. App-server: the Codex interface used by its clients.
+- TypeScript: typed JavaScript used for `.ts` host entry points. Type stripping: Node.js removes type annotations to execute those files; it does not type-check them. Compiler: a separate tool checking TypeScript types.
 
 
 ## Unified session analysis
@@ -24,6 +30,8 @@ A restricted `fbn-session-submission-1` record contains only allowlisted labels,
 
 Build with `python3 scripts/build_skill.py`; verify the extracted `fbn-session-analysis/` bundle independently of the checkout. The generated archive includes canonical runtime modules, prompts, public configuration and maintained capture launchers. Never commit generated executable copies. Run `python3 scripts/check.py` for the complete repository gate. Tests use fictional input and controlled workspaces; human prompts use test doubles.
 
+Codex's default local skill uses `codex_context.py` and `codex_skill.py` through `skill/scripts/fbn_codex_session.py`. Its context tests cover exact runtime identity, invocation exclusion and unchanged frozen prefixes; launcher tests cover feedback, cancellation and publication through the common controller. Verify its extracted-bundle entry from outside the checkout. `--inspect` is a context-only runtime probe, with no evaluator request or report save. Passing it establishes shell-context discovery, not a full live evaluator run or the optional MCP adapter's independent tool-call binding.
+
 The Codex adapter enforces application-level no-save: payloads use process pipes, temporary files contain only public contracts/instructions, and raw subprocess diagnostics never enter saved output. It launches Codex directly with ephemeral sessions, history disabled and tool execution disabled; no added operating-system write block is required. Codex-managed startup/cache files and provider retention are outside this application rule. Verify application persistence with fictional private markers; distinguish mocked checks from live model access. Use the normal approval mechanism if the surrounding execution sandbox prevents an authorized smoke test. A configured name does not independently verify a provider-served model identity.
 
 
@@ -35,13 +43,15 @@ The root README explains the system. `usage.md` owns operations and `architectur
 
 ## Checks
 
-Python 3.9+ runs the application and tests; Node.js runs browser-code and syntax checks. The complete command is:
+Python 3.9+ runs the application and tests; Node.js 22.23+ runs browser-code, TypeScript entry points and syntax checks. The complete command is:
 
 ```bash
 python3 scripts/check.py
 ```
 
 It runs all Python tests recursively, all browser-code tests, temporary portable and Claude chat skill builds, maintained-source privacy checks and JavaScript syntax checks. Local HTTP tests need permission to bind temporary loopback ports. They use temporary data directories and fictional sources. No model execution, upload or deployment is part of this command.
+
+The check also parses maintained TypeScript resources under `.codex/extensions`, `.opencode/extensions`, `.dsh/extensions` and `scripts/harness`. Pi-specific implementation and tests remain unchanged. Common contract tests cover private input/verification roundtrips over actual child pipes, controller cancellation/publication, source freshness, duplicate/stale feedback and controlled evaluator process-group cleanup. Launcher regressions verify exact protocol bytes, exit-code propagation, cooperative shutdown and a backend ignoring shutdown while an evaluator has its own process group. The forced-cleanup regression requires process-inspection access; use the normal test approval mechanism if the sandbox denies it. An extracted native bridge test runs both semantic stages with a declared fake evaluator outside the checkout. Those checks establish executable integration and packaging, not access to a real model.
 
 Focused commands:
 
@@ -63,6 +73,22 @@ python3 scripts/build_skill.py
 ```
 
 Output: ignored `output/build/fbn-session-analysis.zip`. Use `--zip PATH` for another destination. The builder reads maintained instructions/examples from `fbn/session_analysis/skill/` and selected Python modules from `fbn/`, assembling their executable copies and checksum manifest inside the archive. It never synchronises a second tracked source tree.
+
+The explicit native resource inventory preserves all three new `.<harness>/extensions/fbn-session-analysis.ts` entries, the shared TypeScript launcher, `.codex/hooks.json`, `.codex/README.md` and controlled Codex helpers in the archive. The bundle retains one canonical `SKILL.md`; host-specific skill aliases remain in the checkout. The entries discover the Python runtime under the extracted bundle's `scripts/` directory. This does not register plugins into a user's applications. The privacy check permits only the three named public `.codex/` resources and continues rejecting personal configuration/authentication files. Keep installed configuration and credentials outside archives.
+
+## Controlled native checks
+
+Use disposable fictional sessions and dedicated test profiles. Existing authenticated evaluator integrations may be used for explicitly requested live verification; do not copy secrets into profiles or report raw model output. Run native-interface fixtures first, then real evaluator checks after maintained source is stable, because implementation changes during evaluation correctly invalidate publication.
+
+`python3 -B -m tests.session_analysis.dsh_runtime_smoke` exercises the installed DSH command, session and question services with a declared fake evaluator; `--live-evaluator --timeout 600` selects the configured real evaluator. It uses a temporary DSH home/profile and does not open or restart Electron. Runtime-native evidence is distinct from a rendered Desktop interaction.
+
+`python3 -B scripts/smoke_opencode.py --fixture-evaluator` exercises the actual installed OpenCode service, a declared fictional work-model endpoint, runtime-injected FBN tool metadata and session-owned native forms. `--live-evaluator` retains the fictional work but selects the unchanged authenticated FBN evaluator. Its disposable service/profile uses the active service API for capture; a nested exporter must not recover and abort the tool being tested.
+
+`python3 -B integrations/codex/smoke.py` starts a dedicated Codex app-server client with process-local FBN registration and fictional conversations. It honours normal hook trust. The exact new hook must be reviewed through the host's supported interface; an untrusted hook is an unmet prerequisite, not a reason to use a trust-bypass flag. Runtime metadata and native-form probes are separate from a successful source-bound FBN run.
+
+From the source checkout, add `--fixture-evaluator` to run the actual-host skip/dismiss/cancel/permission/shutdown matrix without real FBN evaluator requests. It retains production runtime binding and native forms; the test-only evaluator/server resources are excluded from portable bundles. Outer Codex work/tool turns still use existing authentication. These fixture cases establish lifecycle behaviour separately from the full real-evaluator smoke.
+
+Cancellation closes an active OpenCode Go response when available and prevents subsequent stages/publication. If cancellation arrives while the HTTP connection is opening, completion of that request remains bounded by its configured timeout; it is not a guarantee that the provider stops processing an already submitted request. Codex evaluator subprocesses opt into owned process-group cancellation through the new controller; legacy callers retain their existing execution path.
 
 `--check` builds and verifies a temporary archive without requiring a committed or pre-existing bundle. Distribution tests also extract a real generated archive, run task and batch flows outside the repository, simulate unavailable Unix file locking, reject changed/extra/duplicate archive members, and check reproducible bytes.
 

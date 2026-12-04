@@ -7,8 +7,33 @@
 - Standard input: the running process's input stream.
 - JSON: structured text values. `null`: an explicitly unanswered value or skipped feedback.
 - Preview: the validated restricted submission, excluding detailed conversation and narrative.
+- Local launcher: the skill's Python helper, run by the invoking conversation's own shell tool.
+- Runtime identity: the current-chat identifier supplied to the shell by Codex. MCP: Model Context Protocol, used only by the optional registered tool integration.
+- `exec_command` / `write_stdin`: Codex shell tools for starting a process and sending it input. `tty: true` opens a persistent terminal with its input stream kept open.
+- `functions.exec`: a tool wrapper that can call the shell tool from JavaScript in some Codex clients.
+- Choice prompt: a host-rendered form with selectable answer options. `request_user_input_async`: Codex's built-in tool for dispatching such prompts and receiving explicit answers later.
 
-Resolve the parent session and freeze the cutoff before launching the workflow. Start the helper in a persistent terminal process with:
+## Current Codex conversation: local launcher
+
+Start this helper from the invoking conversation's own shell tool. Use `exec_command` with `tty: true` and a short initial `yield_time_ms` such as 1000, then retain the returned `session_id`. A default non-terminal process closes standard input and cannot complete the feedback handoff.
+
+```bash
+python3 "$FBN_SKILL_DIR/scripts/fbn_codex_session.py"
+```
+
+`FBN_SKILL_DIR` is this skill's actual directory after resolving any symbolic link. The helper reads `CODEX_THREAD_ID` itself, resolves exactly one matching transcript and checks its header. It excludes the whole active invocation turn, keeps that boundary fixed while feedback adds later turns, and revalidates the original prefix before saving. It rejects missing or ambiguous identity, subagent sources and unavailable invocation boundaries. It never selects another conversation. Run in the parent chat; do not have a child worker locate its own session.
+
+Use a standalone command with the resolved absolute helper path. When the shell is exposed through `functions.exec`, keep the wrapper to `text(await tools.exec_command({...}));` or `await tools.exec_command({...});`, with literal command/options. Later capture recognises these actual local-launcher calls and excludes their control dialogue. Inspection probes, code discussion, and commands hidden in computed scripts are not classified as launcher runs.
+
+This route needs Python 3.9+ and an authenticated Codex evaluator. It requires no MCP server or hook configuration and works outside the FBN checkout. It uses the shell's runtime identity and active transcript boundary; it does not claim the optional tool integration's independent session/turn/tool-call metadata binding.
+
+Use `--inspect` to validate context without running an evaluator or saving a report. Use `--no-save-submission` for a preview, `--output-directory /absolute/path/to/reports` for an explicit save directory, or `--session-name LABEL` for the local filename.
+
+The process emits progress messages and one `feedback_required` event. Present its three questions together through the required choice prompt below, then send a single newline-terminated JSON value to the same running process using `write_stdin` with the retained `session_id`. Present only its neutral work preview before feedback; wait for completion before reporting or linking a saved submission. The answer format and wait rules below apply to both local launchers.
+
+## Explicit-file compatibility helper
+
+For callers already holding an explicitly selected parent source and pre-invocation cutoff, start the existing helper in a persistent process with:
 
 ```bash
 python3 "$FBN_SKILL_DIR/scripts/fbn_session_analysis.py" \
@@ -16,13 +41,29 @@ python3 "$FBN_SKILL_DIR/scripts/fbn_session_analysis.py" \
   --cutoff-at PRE_INVOCATION_TIMESTAMP --feedback-stdin
 ```
 
-Restricted submission saving is already enabled by default; use `--session-name LABEL` for an indicative local filename or `--no-save-submission` when the user opts out. Add `--save-private-archive` only when the user explicitly requests detailed saving. The command emits a restricted preview and one set of feedback questions, then waits in the same process. Present the preview and ask these together through the harness's user-input interface:
+Restricted submission saving is already enabled by default; use `--session-name LABEL` for an indicative local filename or `--no-save-submission` when the user opts out. The explicit-file helper also supports `--save-private-archive`, only when the user explicitly requests detailed saving. It emits a restricted preview and one set of feedback questions, then waits in the same process.
 
-1. **Will I use this result?** Yes / No / unanswered.
-2. **Was I happy with the work?** Positive / Neutral / Negative / unanswered.
-3. **Did the result actually work?** 1–5 / unanswered; 1 = did not work, 5 = fully worked.
+## Feedback handoff
 
-Explain that the answers refer to the original work. Wait for the user to answer or explicitly skip. Do not infer answers from the automatic assessment or a timeout. Do not repeat the questions when retrying stages or requested saves within this invocation.
+For Codex, OpenCode and DSH current-conversation runs, a structured choice prompt is required. Ask these together with explicit selectable options in the listed order:
+
+1. **Will I use this result?** Yes / No / Skip.
+2. **Was I happy with the work?** Positive / Neutral / Negative / Skip.
+3. **Did the result actually work?** 1 / 2 / 3 / 4 / 5 / Skip; 1 = did not work, 5 = fully worked.
+
+In Codex, call `request_user_input_async` with one grouped request shaped as follows, using the emitted question wording and explaining that it rates the original work:
+
+```json
+{"questions":[
+  {"title":"Will I use this result?","options":["Yes","No","Skip"]},
+  {"title":"Was I happy with the work?","options":["Positive","Neutral","Negative","Skip"]},
+  {"title":"Did the result actually work? 1 = did not work; 5 = fully worked.","options":["1","2","3","4","5","Skip"]}
+]}
+```
+
+Use another built-in choice tool only when it is supported in the current mode and can display every required option. OpenCode and native DSH adapters own their grouped forms; DSH's compatibility skill uses its built-in question tool. Never replace the form with a plain-text list or typed-rating interview unless the user explicitly requests that override. A preference to skip feedback still uses the form's Skip choices unless the user explicitly asks to bypass the form.
+
+Wait for explicit submitted selections. An accepted tool request establishes dispatch, not that the form was visible or answered; a preselected option is not submitted automatically. If the tool is unavailable or the user reports that choices are invisible, report the prompt-display failure and leave the run pending or deferred without saving. Do not silently fall back to chat text or tell the user to look for an unavailable form. Do not infer answers from automatic assessment, silence, dismissal or timeout. Keep the process alive while answers are pending. If its feedback timeout expires, report the deferred result and absence of a save; do not imply that the expired process is still waiting. Avoid duplicate prompts during retries; resend only to repair a reported delivery failure.
 
 Send a single JSON line to the existing process's standard input. Example of supplied answers:
 
@@ -30,6 +71,6 @@ Send a single JSON line to the existing process's standard input. Example of sup
 {"will_use":true,"happy_with_work":"neutral","worked_score":4}
 ```
 
-Use `null` fields for unanswered individual questions and the JSON line `null` for explicit skip. End-of-input or process loss is not consent to skip and must leave requested submission publication unfinished. `--feedback-json` is available for explicit answers already supplied or controlled test doubles; never fabricate human ratings.
+Map Yes/No to true/false, satisfaction labels to lowercase values and scores to integers. Use `null` only for an explicit Skip selection; all three Skip selections map to the JSON line `null`. End-of-input or process loss is not consent to skip and must leave requested submission publication unfinished. The explicit-file `fbn_session_analysis.py` compatibility helper also accepts `--feedback-json` for answers already supplied or controlled test doubles; the current-chat launcher uses standard input only. Never fabricate human ratings.
 
 Do not end and restart the workflow merely to carry feedback through a file. The active process retains private evidence in memory; restarting requires recomputation unless the user separately requested a compatible private archive. The cutoff excludes the workflow questions, answers and worker activity from work counts and automatic evidence.

@@ -1,0 +1,78 @@
+{
+  "command": "python3 -B scripts/smoke_opencode.py --fixture-evaluator",
+  "driver_exit_code": 0,
+  "entrypoint": ".opencode/extensions/fbn-session-analysis.ts",
+  "kind": "observed_native_fixture_matrix",
+  "observed_stdout": {
+    "cases": [
+      {
+        "case": "permission",
+        "grouped_feedback": false,
+        "runtime_bound_tool": true,
+        "saved_files": 0,
+        "status": "failed"
+      },
+      {
+        "case": "interrupted",
+        "grouped_feedback": true,
+        "runtime_bound_tool": true,
+        "saved_files": 0,
+        "status": "deferred"
+      },
+      {
+        "case": "dismissed",
+        "grouped_feedback": true,
+        "runtime_bound_tool": true,
+        "saved_files": 0,
+        "status": "deferred"
+      },
+      {
+        "case": "answered",
+        "grouped_feedback": true,
+        "runtime_bound_tool": true,
+        "saved_files": 1,
+        "status": "complete"
+      },
+      {
+        "case": "skip",
+        "grouped_feedback": true,
+        "runtime_bound_tool": true,
+        "saved_files": 1,
+        "status": "complete"
+      },
+      {
+        "case": "preview",
+        "grouped_feedback": true,
+        "runtime_bound_tool": true,
+        "saved_files": 0,
+        "status": "complete"
+      },
+      {
+        "case": "timed_out",
+        "grouped_feedback": true,
+        "runtime_bound_tool": true,
+        "saved_files": 0,
+        "status": "deferred"
+      },
+      {
+        "case": "shutdown",
+        "grouped_feedback": true,
+        "runtime_bound_tool": true,
+        "saved_files": 0,
+        "status": "deferred"
+      }
+    ],
+    "concurrent_form_isolation": true,
+    "evaluation": "declared_fixture",
+    "host": "OpenCode Desktop runtime",
+    "normal_profile_changed": false
+  },
+  "real_fbn_semantic_requests": 0,
+  "typescript_runtime": {
+    "flags": [
+      "--experimental-strip-types"
+    ],
+    "name": "node",
+    "observed_version": "v22.23.0"
+  }
+}

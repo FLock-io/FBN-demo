@@ -124,6 +124,32 @@ class OpenCodeCaptureTests(unittest.TestCase):
                         completed_before=1794276005000)
         self.assertEqual((error.exception.code, error.exception.status), ("no_eligible_work", "deferred"))
 
+    def test_prior_native_fbn_tool_turn_is_not_assessed_as_work(self):
+        document = export()
+        original = read_export(document, "fictional-fingerprint")
+        appended = [
+            {"type": "user", "text": "Summarize this conversation with FBN.", "files": []},
+            {"type": "assistant", "content": [{"type": "tool", "name": "fbn_summarize_current_session",
+                                                 "state": {"input": {}, "output": "fictional restricted result"}}],
+             "tokens": {"input": 99, "output": 99}, "finish": "tool-calls"},
+            {"type": "assistant", "content": [{"type": "text", "text": "Fictional feedback complete."}], "finish": "stop"},
+            {"type": "idle", "outcome": "succeeded"},
+        ]
+        for index, message in enumerate(appended, len(document["messages"])):
+            document["messages"].append({**message, "id": "msg_fictional_" + str(index),
+                                         "time": {"created": 1794276000000 + index * 1000}})
+        result = read_export(document, "other-fingerprint")
+        self.assertEqual(result["usage"], original["usage"])
+        self.assertEqual(result["conversation"]["messages"], original["conversation"]["messages"])
+        self.assertEqual(result["session"], original["session"])
+
+    def test_summary_request_without_native_fbn_tool_is_genuine_work(self):
+        document = export()
+        document["messages"][1]["text"] = "Write a summary about the FBN project."
+        result = read_export(document, "fictional-fingerprint")
+        self.assertEqual(result["usage"]["turns"], 1)
+        self.assertIn("Write a summary about the FBN project.", str(result["conversation"]["messages"]))
+
 
 if __name__ == "__main__":
     unittest.main()
