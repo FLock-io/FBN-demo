@@ -8,8 +8,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
+import threading
+import time
 
 from fbn.session_analysis.config import ModelProfile
 
@@ -91,9 +94,87 @@ class CodexMemoryExecutor:
         self.profile = profile
         self.timeout = timeout
         self.executable = executable or codex_executable()
+        self._cancellation = None
+        self._process = None
+        self._process_lock = threading.Lock()
         self.identity = dict(profile.identity, adapter_version=ADAPTER_VERSION,
                              actual_model_status="unverified", tools="disabled", ephemeral=True,
                              logging_policy="application_no_save")
+
+    def set_cancellation(self, event):
+        self._cancellation = event
+
+    def cancel(self):
+        with self._process_lock:
+            self._signal_process(self._process)
+
+    @staticmethod
+    def _signal_process(process, force=False):
+        # Do not poll/reap an exited leader before signalling its descendants.
+        # Its unreaped identity reserves this invocation's process-group ID.
+        if process is None or process.returncode is not None:
+            return
+        try:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+            elif force:
+                process.kill()
+            else:
+                process.terminate()
+        except OSError:
+            pass
+
+    def _execute(self, arguments, prompt):
+        # Preserve the existing execution path unless an invocation explicitly
+        # opts into lifecycle control. No legacy caller needs a new protocol.
+        if self._cancellation is None:
+            return subprocess.run(arguments, input=prompt, capture_output=True,
+                                  text=True, timeout=self.timeout, env=_environment())
+        if self._cancellation.is_set():
+            raise ModelError("cancelled")
+        deadline = time.monotonic() + self.timeout
+        process = subprocess.Popen(arguments, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True, env=_environment(),
+                                   start_new_session=os.name == "posix")
+        with self._process_lock:
+            self._process = process
+        supplied = False
+        try:
+            while True:
+                if self._cancellation.is_set():
+                    raise ModelError("cancelled")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(arguments, self.timeout)
+                try:
+                    # Serialize reaping with cancel(), so cancellation cannot
+                    # signal a group ID after a completed process was reaped.
+                    with self._process_lock:
+                        stdout, stderr = process.communicate(input=prompt if not supplied else None,
+                                                             timeout=min(0.2, remaining))
+                    return subprocess.CompletedProcess(arguments, process.returncode, stdout, stderr)
+                except subprocess.TimeoutExpired:
+                    supplied = True
+        finally:
+            with self._process_lock:
+                try:
+                    if process.returncode is None:
+                        self._signal_process(process)
+                        try:
+                            process.communicate(timeout=1)
+                        except subprocess.TimeoutExpired:
+                            self._signal_process(process, force=True)
+                            try:
+                                process.communicate(timeout=1)
+                            except subprocess.TimeoutExpired:
+                                # A descendant may have escaped the owned group
+                                # while retaining a pipe; never wait indefinitely.
+                                for stream in (process.stdin, process.stdout, process.stderr):
+                                    if stream is not None:
+                                        stream.close()
+                                process.wait(timeout=1)
+                finally:
+                    self._process = None
 
     def verify_runtime(self):
         """Check required executable flags using public help, without a model call."""
@@ -147,8 +228,7 @@ class CodexMemoryExecutor:
                 schema_path, base_path = directory / "response-schema.json", directory / "base.md"
                 schema_path.write_text(json.dumps(schema, sort_keys=True))
                 base_path.write_text(base)
-                process = subprocess.run(self._arguments(directory, schema_path, base_path), input=prompt,
-                                         capture_output=True, text=True, timeout=self.timeout, env=_environment())
+                process = self._execute(self._arguments(directory, schema_path, base_path), prompt)
             return self._response(stage, process, schema)
         except subprocess.TimeoutExpired:
             raise ModelError("model_timeout") from None

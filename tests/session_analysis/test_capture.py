@@ -80,6 +80,38 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(first["eligible_fingerprint"], second["eligible_fingerprint"])
         self.assertEqual(first["packet"], second["packet"])
 
+    def test_native_fbn_calls_exclude_prior_control_turn_without_skill_text(self):
+        self.write(rollout())
+        original = capture_session(SessionInput(self.path))
+        tool_records = (
+            {"type": "response_item", "payload": {"type": "function_call",
+             "name": "mcp__fbn__summarize_current_session", "call_id": "fictional-call", "arguments": "{}"}},
+            {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+             "type": "McpToolCall", "id": "fictional-call", "server": "fbn", "tool": "summarize_current_session"}}},
+        )
+        for tool_record in tool_records:
+            with self.subTest(record_type=tool_record["type"]):
+                previous = controls()
+                previous[2]["payload"]["content"] = "Please summarise this conversation now."
+                tool_record["timestamp"] = "2026-11-05T09:01:03+08:00"
+                previous.insert(-1, tool_record)
+                self.write(rollout() + previous)
+                actual = capture_session(SessionInput(self.path))
+                self.assertEqual(actual["summary"]["usage"]["turns"], 1)
+                self.assertEqual(actual["packet"], original["packet"])
+                self.assertEqual(actual["eligible_fingerprint"], original["eligible_fingerprint"])
+
+    def test_discussing_native_fbn_tool_or_testing_it_through_shell_is_work(self):
+        rows = controls()
+        rows[2]["payload"]["content"] = "Explain how mcp__fbn__summarize_current_session is implemented."
+        rows.insert(-1, {"type": "response_item", "timestamp": "2026-11-05T09:01:03+08:00", "payload": {
+            "type": "function_call", "name": "exec_command", "call_id": "fictional-test-call",
+            "arguments": json.dumps({"cmd": "python3 -m unittest tests_for_mcp__fbn__summarize_current_session"})}})
+        self.write(rollout() + rows)
+        actual = capture_session(SessionInput(self.path))
+        self.assertEqual(actual["summary"]["usage"]["turns"], 2)
+        self.assertEqual(len(actual["packet"]["messages"]), 4)
+
     def test_active_control_turn_does_not_block_but_unfinished_work_does(self):
         self.write(rollout() + controls()[:-1])
         self.assertEqual(capture_session(SessionInput(self.path))["summary"]["usage"]["turns"], 1)

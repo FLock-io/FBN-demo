@@ -1,165 +1,433 @@
-# FBN task workflow
+# FBN-demo — Local Session Analysis & Benchmark Companion
 
-## Glossary
+**FBN-demo** (FLock Benchmark Network) is a local-first Python and browser application for capturing completed work from AI coding/agent conversations, evaluating session outcomes with a configured evaluation model, recording human review feedback, and comparing model/reasoning configurations.
 
-- FBN: FLock Benchmark Network.
-- OpenCode Desktop: an agent app that exports sessions. OpenCode Go: the service that runs FBN’s evaluator for those exports.
-- pi: a coding-agent harness whose saved session files FBN can read. pi extension: a plug-in that adds a command to pi.
-- DSH: DeepSeek Harness Desktop, an agent app that exports structured session logs.
-- Task: one user objective. Session: one conversation, which may contain several tasks.
-- Summary: a saved account of the conversation, reported model setup, usage and outputs.
-- Reviewed feedback: answers supplied by a person; separate from automatic interpretation.
-- Configuration: the reported model and reasoning setting used for the work.
-- Reasoning setting: the configured level of reasoning effort for a model. Token: a unit of model input or output used to measure usage.
-- Work turn: one cycle of agent work. File fingerprint: a value used to detect changed file contents.
-- JSON / JSONL / CSV: structured text records / one record per line / a text table.
-- API: the interface used by browser pages to request local data or actions.
-- Skill: reusable agent instructions and summary helpers. Portable bundle: a generated ZIP archive containing the skill and its required executable code.
-- Snapshot: a fixed copy of selected data, which changes only when exported and deployed again.
-- Fixture: fictional input for examples and tests. Vercel: the platform used for the fictional hosted demonstration.
-
-## Three components, one application
-
-This repository captures work, reviews the evidence, analyses selected sessions and displays comparisons. One Python application serves all three components; the browser uses plain JavaScript and shared navigation.
+- **Zero external Python dependencies:** runs on Python 3.9+ standard library and vanilla HTML/CSS/JavaScript.
+- **Privacy by default:** detailed transcripts, narratives, and evidence stay in memory; only an allowlisted, restricted JSON report (`fbn-session-submission-1`) is saved locally unless you explicitly opt into a private archive. No data is uploaded automatically.
+- **Multi-harness support:** works with **Codex**, **OpenCode Desktop**, **DeepSeek Harness Desktop (DSH)**, **Pi**, and **Claude** (Claude chat, Cowork, and Claude Code).
 
 ```text
-Local conversations or saved summary files
-                    ↓
-01 Task summary: capture → inspect → review → select
-                    ↓
-02 Task analytics: inspect saved classifications, outcomes and coverage
-                    ↓
-03 Dashboard: aggregate → compare → explore
+Agent conversations (Codex / OpenCode / DSH / Pi / Claude) or saved exports
+                              ↓
+       01 Task Summary   — capture, inspect, add human review feedback
+                              ↓
+       02 Task Analytics — browse classifications, outcomes, signals & coverage
+                              ↓
+       03 Dashboard      — aggregate & compare configurations (model × reasoning)
 ```
 
-| Component | Responsibility | Maintained source | Browser source |
-|---|---|---|---|
-| Task summary | Create task/session records, inspect files, save human reviews, manage the private library and analytics selection | `fbn/session_analysis/summary/` | `web/task-summary/` |
-| Task analytics | Browse saved classifications, outcomes, signals and coverage | `fbn/session_analysis/analysis/` | `web/task-analytics/` |
-| Dashboard | Present saved activity and feedback, compare configurations and show separately captured task outcomes | `fbn/dashboard/` | `web/dashboard/` |
+---
 
-The workflow overview is shared help, rather than a fourth component. Task summaries remain reviewable, but the current analytics pipeline accepts **whole-session summaries only**. A session is never treated as one reviewed task by assumption.
+## Contents
 
-## What the summary captures and analytics adds
+- [Prerequisites](#prerequisites)
+- [Quick Start: Local Web App](#quick-start-local-web-app)
+- [Install & Use in Your Agent Harness](#install--use-in-your-agent-harness)
+  - [Harness Overview](#harness-overview)
+  - [Codex (Default Local Skill & Optional MCP Tool)](#codex)
+  - [OpenCode Desktop](#opencode-desktop)
+  - [DeepSeek Harness Desktop (DSH)](#deepseek-harness-desktop-dsh)
+  - [Pi](#pi)
+  - [Claude (Chat, Cowork, and Claude Code)](#claude-chat-cowork-and-claude-code)
+- [Command-Line Usage (Batch & Maintenance)](#command-line-usage-batch--maintenance)
+- [What Gets Captured, Analysed & Saved](#what-gets-captured-analysed--saved)
+- [Environment Variables](#environment-variables)
+- [Portable Bundles, Verification & Hosted Demo](#portable-bundles-verification--hosted-demo)
+- [Repository Layout & Further Documentation](#repository-layout--further-documentation)
+- [Glossary](#glossary)
 
-### Task summary: capture the work
+---
 
-A summary saves the available conversation and its metadata. It can cover one task or a whole session. Extraction uses local records and rules; it does not ask a model to judge the work.
+## Prerequisites
 
-| Metadata | What is saved | Where it comes from |
+| Requirement | Needed For | Notes |
 |---|---|---|
-| Record identity | Summary identifier, revision, creation time and record format version | Generated when saving |
-| Scope and execution status | Selected task/session range, completed or interrupted status, and whether the recorded interval is complete | Recorded work events |
-| Requests and outputs | Initial request, subsequent instructions, assistant updates and final responses, linked to their messages | Extracted conversation text |
-| Message details | Speaker, timestamp, message identifier, message type and which message it responds to | Extracted records and matching rules |
-| Tool activity and attachments | Recorded tool calls, arguments/results and attachment references; attachment contents are not extracted | Available tool/message records |
-| Model setup | Reported model, reasoning setting, provider, Codex version/interface and permission settings | Available source metadata |
-| Setup changes | Ordered stretches using each setup, with their work-turn counts, execution statuses and token totals | Calculated from recorded work turns |
-| Timing and activity | Start/end times, elapsed minutes, work turns, subsequent user instructions, tool-call totals and counts by tool | Calculated from available records |
-| Token usage | Input, cached input, output, reasoning output and total tokens, with flags showing missing or partial usage | Recorded usage and calculated totals |
-| Suggested follow-up labels | Rule-based guesses about subsequent instructions, plus message links; these are unreviewed suggestions | Local matching rules |
-| Capture quality and traceability | Extraction versions, source fingerprint, capture time, excluded records, coverage flags and known limitations | Generated during extraction; some details depend on capture mode |
-| Optional human review | Will use: yes/no; satisfaction: positive/neutral/negative; worked-as-intended score: 1–5; review time and matching summary version | Entered by a person in the reviewer and saved separately |
+| **Python 3.9+** | Everything (web app, CLI, all skills) | Standard library only — no `pip install` needed. |
+| **Node.js 22.23+** | Optional TypeScript host entry points (`.codex`, `.dsh`, `.pi`) and dev test suite | Uses built-in `--experimental-strip-types` (no build step). |
+| **Evaluation model access** | Session summary and analysis | You need to provide access to the evaluation model used for session summary and analysis (e.g., signed-in Codex CLI, or OpenCode Go via `FBN_OPENCODE_GO_API_KEY` / OpenCode Desktop). By default, FBN uses `gpt-6-luna` (medium reasoning) for Codex and Pi, and `deepseek-v4.1-flash` (high reasoning) for OpenCode and DSH, but it is up to you to choose whichever model you deem appropriate. |
+| **`zstd` CLI** *(optional)* | DSH compatibility skill reading compressed local logs | Only needed if using `.dsh/skills/fbn-session-analysis-dsh`. |
+| **CodexBar** *(optional)* | Local companion usage capture on macOS | Optional; the app works without it. |
 
-Whole-session extraction leaves work category, difficulty and outcome judgments unknown. Missing measurements remain unavailable rather than becoming zero.
+> **Note on evaluators:** Default evaluator profiles are configured in [`fbn/session_analysis/skill/models.json`](fbn/session_analysis/skill/models.json) with silent fallback disabled — missing credentials or an inaccessible model stop with an explicit error instead of silently switching models.
 
-### Task analytics: interpret the evidence
+---
 
-Analytics interprets selected **whole-session summaries**, checks evidence references and calculates totals. The model generates interpretations; code validates them and calculates the counts below.
+## Quick Start: Local Web App
 
-| Metadata | What is generated | Level |
-|---|---|---|
-| Work description | Objective and a short description of the task type | Per session, model interpretation |
-| Work category | Primary and secondary categories: coding, research, writing, data, operations, other or unknown | Per session, model interpretation |
-| Difficulty and scope | Routine/complex/unknown difficulty, whether multiple objectives are present, supporting evidence and explanation; no task count or task segmentation | Per session, model interpretation |
-| Follow-up intent | Correction, refinement, clarification, new requirement, exploration, authorization, status request, topic change, other or unknown | Per subsequent user message, model interpretation |
-| Reaction events | Acceptance, partial acceptance, rejection, iteration request, positive/negative experience, success/failure report or withdrawal; linked to the result being discussed | Per relevant message, model interpretation |
-| Acceptance | Accepted, partially accepted, rejected or unknown | Per session, validated automatic assessment |
-| Satisfaction | Positive, mixed, negative or unknown | Per session, validated automatic assessment |
-| Success | Succeeded, partially succeeded, failed or unknown | Per session, validated automatic assessment |
-| Evidence behind judgments | Exact quotes, source/result message references, judgment scope, whether it applies to the latest result, basis, confidence, explanation and reasons for unknown outcomes | Per judgment; model output checked against the source |
-| Iteration state | Whether changes were requested, their kinds, and whether the request is open, has an unconfirmed response, was closed by the user or remains unknown | Per session, calculated from validated events |
-| Correction and outcome signals | Observed corrective-message counts, follow-up counts, unresolved intents, success/failure reports, negative-experience signals and acceptance after corrections | Per session, calculated from validated events |
-| Acceptance timing | Explicit acceptance timestamp and minutes from session start, when the evidence and single-objective scope allow it | Per session, calculated when available |
-| Analysis quality | Message/tool coverage, validated/rejected quotes, unsupported claims changed to unknown, warnings and attachment-reference counts | Per session, validation results |
-| Activity and outcome totals | Work turns and distinct sessions by model/reasoning setting over 7/30/60 days; category and outcome distributions; correction/iteration counts and rates; sample sizes and unknown/missing-data counts | Across analysed sessions, calculated |
-| Human review totals | Will-use counts, satisfaction distribution, worked-score average/distribution and answer coverage, overall and by work model/reasoning setting | Across selected sessions, calculated from human reviews |
-| Run traceability | Input identities, revisions and fingerprints; evaluator model/settings; pipeline versions; run times/status; failures and evaluator token usage, where available | Per analysis run, recorded by the pipeline |
-
-Model setup, original token usage and session timing are carried forward from summaries, not independently remeasured. Confidence labels are estimates, not measured probabilities. Human ratings stay separate from automatic judgments, and insufficient evidence produces **unknown** outcomes. Neither step establishes actual financial cost, human active/repair time, later adoption or defects, or independently verified model identity.
-
-The saved outputs include individual session analyses, readable reports, downloadable tables and data for dashboard comparisons.
-
-## Start locally
-
-Python **3.9+**, including its standard library, runs the application and summary helpers. No package installation is required. Local capture uses macOS/Unix file locking and optionally the installed CodexBar usage monitor. Development checks also require Node.js.
-
-From the repository root:
+From the repository root, start the loopback server (binds to `127.0.0.1` only):
 
 ```bash
 python3 run.py
 ```
 
-Open the [workflow](http://127.0.0.1:8775/workflow.html), [task summary](http://127.0.0.1:8775/batch-review/index.html?mode=actual&source=personal), [task analytics](http://127.0.0.1:8775/?mode=actual&source=personal), or [dashboard](http://127.0.0.1:8775/observatory/index.html?source=personal).
+Then open any of the four views in your browser:
 
-Use `--port 8786` for another port; `--help` lists source and refresh options. The personal server binds to `127.0.0.1`. Restart an existing server after updating the source layout. `python3 -m fbn serve` starts the same application.
+| View | Local URL | Purpose |
+|---|---|---|
+| **00 Workflow Help** | http://127.0.0.1:8775/workflow.html | Overview and navigation guide |
+| **01 Task Summary** | http://127.0.0.1:8775/batch-review/index.html?mode=actual&source=personal | Open a folder or file, inspect summaries, and save human review feedback |
+| **02 Task Analytics** | http://127.0.0.1:8775/?mode=actual&source=personal | Inspect saved session classifications, outcomes, signals, and coverage |
+| **03 Dashboard** | http://127.0.0.1:8775/observatory/index.html?source=personal | Compare usage and human feedback across `(model, reasoning_effort)` setups |
 
-Task Summary opens the default folder saved in Settings, or the November 5 folder when no default is saved. Task Analytics reads the analysis embedded in the summaries under that folder. The dashboard uses the same batch to compare usage and feedback by configuration.
+### Common Server Options
 
-## Source and local data
+`python3 run.py` and `python3 -m fbn serve` start the same application. Useful flags (`--help` lists all options):
+
+```bash
+python3 run.py --port 8786                          # Use a different local port
+python3 run.py --local-dir /path/to/workspace       # Isolated private data directory
+python3 run.py --interval 0                         # Disable 60s periodic capture refresh
+python3 run.py --days 30                            # Import 30 days of local Codex logs (default: 7)
+```
+
+**Default folder behavior:** Task Summary, Task Analytics, and Dashboard read restricted submissions from the default folder saved in Task Summary **Settings** (including subfolders). When no default folder is saved yet, they look for `data/local/task-summary-2026-11-05` if present. Restart the server after updating source files.
+
+---
+
+## Install & Use in Your Agent Harness
+
+In-conversation skills and native extensions run **independently** of the browser server (`python3 run.py`). This repository never modifies your personal application profiles automatically — follow the snippet for your harness below, replacing `/absolute/path/to/FBN-demo` with the absolute path to this checkout.
+
+### Harness Overview
+
+| Harness | Recommended Route | How to Invoke | Default Evaluator | Feedback UX |
+|---|---|---|---|---|
+| **Codex** | Local skill *(default — no server/hook needed)* | `$fbn-session-analysis` or point Codex at `SKILL.md` | Codex (`gpt-6-luna`, medium) | Built-in choice prompt (`request_user_input_async`) |
+| **Codex** *(optional)* | MCP server + `PreToolUse` hook | Ask assistant to call `summarize_current_session` | Codex (`gpt-6-luna`, medium) | Native MCP elicitation form |
+| **OpenCode Desktop** | Local skill *(no MCP server or plugin needed)* | `@fbn-session-analysis-opencode` or point OpenCode at `SKILL.md` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native OpenCode grouped form |
+| **DSH** | Native TS extension *(SDK/developer profile)* | `/fbn-session-analysis` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native DSH grouped form |
+| **DSH** *(Desktop compat)* | Local Bash skill | Select `fbn-session-analysis-dsh` | OpenCode Go (`deepseek-v4.1-flash`, high) | DSH `ask_user_question` choice form |
+| **Pi** | Native TS extension | `/fbn-session-analysis` | Codex (`gpt-6-luna`, medium) | Sequential Pi menus *(shows preview above editor)* |
+| **Claude** *(Chat / Cowork / Code)* | Uploadable or checkout skill | *"Use FBN to analyse this conversation."* | Claude (in-context self-evaluation) | Question tool or single chat prompt |
+
+> **How feedback works:** Every in-conversation run asks the same three optional questions about the **original work** (not the analysis run):
+> 1. **Will I use this result?** — `Yes` / `No` / `Skip`
+> 2. **Was I happy with the work?** — `Positive` / `Neutral` / `Negative` / `Skip`
+> 3. **Did the result actually work?** — `1` (did not work) to `5` (fully worked) / `Skip`
+>
+> **Explicit Skip** saves the report with unanswered fields set to `null`. **Dismissing or cancelling** defers the run and saves nothing. In Codex, OpenCode, and DSH, automatic outcome verdicts are withheld until you submit or explicitly skip feedback.
+
+---
+
+### Codex
+
+<a id="codex-use-the-local-skill"></a>
+#### Option A: Local Skill *(Recommended — no MCP server or hook setup)*
+
+1. **Install globally** across projects via a symlink (if an older FBN skill link already exists, point it at this checkout instead of creating a duplicate):
+
+   ```bash
+   mkdir -p ~/.agents/skills
+   ln -s /absolute/path/to/FBN-demo/fbn/session_analysis/skill ~/.agents/skills/fbn-session-analysis
+   ```
+
+   *(For a single-project install, link into that project's `.agents/skills/fbn-session-analysis` instead. You can also ask Codex directly to read `/absolute/path/to/FBN-demo/fbn/session_analysis/skill/SKILL.md`.)*
+
+2. **Invoke in your conversation:**
+   - **CLI / IDE:** type `$fbn-session-analysis`
+   - **Desktop app:** select the `fbn-session-analysis` skill
+
+3. **Save options:** Ask naturally for a preview only (`--no-save-submission`) or an explicit absolute output directory (`--output-directory /absolute/path/to/reports`).
+
+**How it works:** Codex starts `fbn/session_analysis/skill/scripts/fbn_codex_session.py` in a persistent shell (`tty: true`), binds to Codex's runtime-provided current-chat identity (`CODEX_THREAD_ID`), freezes all turns prior to the invocation, and presents all three questions together via Codex's built-in choice-prompt tool (`request_user_input_async`). Plain-text question lists do not satisfy the skill contract unless you explicitly ask to bypass the choice prompt. Missing or ambiguous chat context stops safely — it never guesses the newest log.
+
+#### Option B: Optional Codex MCP Tool + Hook *(Stronger tool-call binding & native MCP forms)*
+
+Only needed if you want host-native MCP elicitation forms and independent hook verification of session/turn/tool-call IDs. Requires Node.js 22.23+.
+
+1. **Register the MCP server** by merging into `~/.codex/config.toml` (user-wide) or `.codex/config.toml` (project-only):
+
+   ```toml
+   [mcp_servers.fbn]
+   command = "node"
+   args = ["--experimental-strip-types", "/absolute/path/to/FBN-demo/.codex/extensions/fbn-session-analysis.ts"]
+   cwd = "/absolute/path/to/FBN-demo"
+   startup_timeout_sec = 30
+   tool_timeout_sec = 1800
+   ```
+
+2. **Register the `PreToolUse` binding hook:** When `FBN-demo` is your open workspace, `.codex/hooks.json` is already present. For another project, merge the hook entry from [`.codex/hooks.json`](.codex/hooks.json) into that project's `.codex/hooks.json`. *(Keep only one loaded FBN hook definition per conversation so it does not run twice.)*
+3. **Reload Codex and trust the hook** through `/hooks` or the desktop hook-review UI if prompted for the first time.
+4. **Invoke:** Ask Codex explicitly to call the registered `fbn` tool `summarize_current_session`. Optional tool arguments: `{"no_save": true}` or `{"output_directory": "/absolute/path/to/reports"}`.
+
+Full registration and hook-verification details live in [`.codex/README.md`](.codex/README.md).
+
+---
+
+### OpenCode Desktop
+
+Requires Python 3.9+ and an OpenCode Go credential (either already configured in OpenCode Desktop or supplied via `FBN_OPENCODE_GO_API_KEY`). **No MCP server, plugin, `opencode.json` edit, or Node.js installation is needed.**
+
+1. **Install globally** across projects via a standard OpenCode skill symlink (or use automatically inside the `FBN-demo` checkout via `.opencode/skills/`):
+
+   ```bash
+   mkdir -p ~/.config/opencode/skills
+   ln -s /absolute/path/to/FBN-demo/.opencode/skills/fbn-session-analysis-opencode ~/.config/opencode/skills/fbn-session-analysis-opencode
+   ```
+
+   *(OpenCode Desktop also auto-discovers `~/.agents/skills/` and `~/.claude/skills/`, or you can ask OpenCode directly to read `/absolute/path/to/FBN-demo/.opencode/skills/fbn-session-analysis-opencode/SKILL.md` without installing anything.)*
+
+2. **Invoke in the conversation to analyse:**
+
+   ```text
+   @fbn-session-analysis-opencode
+   ```
+
+   Optionally ask for preview-only (`--no-save-submission`) or an absolute destination directory (`--output-directory /absolute/path/to/reports`). OpenCode injects `OPENCODE_SESSION_ID` into its built-in `shell` tool automatically; the local Python helper (`fbn/session_analysis/skill/scripts/fbn_opencode_session.py`) exports the current session, runs the OpenCode Go evaluator, opens one native OpenCode grouped feedback form directly in that conversation, and saves the restricted report.
+
+---
+
+### DeepSeek Harness Desktop (DSH)
+
+DSH currently offers two routes depending on how you run it:
+
+#### Option A: Desktop Compatibility Skill *(Works directly in DSH Desktop today)*
+
+1. **Install across workspaces** (or use automatically inside the `FBN-demo` workspace):
+
+   ```bash
+   mkdir -p ~/.dsh/skills
+   ln -s /absolute/path/to/FBN-demo/.dsh/skills/fbn-session-analysis-dsh ~/.dsh/skills/fbn-session-analysis-dsh
+   ```
+
+2. **Invoke:** Select `fbn-session-analysis-dsh` or ask DSH to run it in the current conversation. Ask for preview-only or an absolute output folder as needed.
+3. **Workspace Write permissions:** In DSH's **Workspace Write** mode, saving to a folder outside the chat's workspace (such as `FBN-demo/data/local/`) returns `output_permission_denied` before any model call. To allow an external report folder, add it to your Desktop profile's `sandbox-policy.config.additionalWritableRoots`, choose a writable folder inside the workspace, or request a preview.
+
+#### Option B: Native TypeScript Extension *(Developer / SDK profile)*
+
+> **Note:** This checkout provides the `.dsh/extensions/fbn-session-analysis.ts` developer extension and profile patch, not yet a packaged GUI bundle for Desktop's *Plugins → Add plugin* installer.
+
+1. Save a profile patch file (`fbn-session-analysis.patch.json`):
+
+   ```json
+   [
+     {
+       "insert": [
+         {
+           "id": "fbn-session-analysis",
+           "name": "/absolute/path/to/FBN-demo/.dsh/extensions/fbn-session-analysis.ts"
+         }
+       ]
+     }
+   ]
+   ```
+
+2. Launch a dedicated SDK profile with the patch:
+
+   ```bash
+   dsh --profile fbn-session-analysis --from-default-profile sdk --patch /absolute/path/to/fbn-session-analysis.patch.json
+   ```
+
+3. Once loaded in an interactive host profile, invoke the native slash command directly:
+
+   ```text
+   /fbn-session-analysis
+   /fbn-session-analysis no-save
+   /fbn-session-analysis /absolute/path/to/reports
+   ```
+
+---
+
+### Pi
+
+Requires an authenticated Codex CLI (Pi sessions are evaluated by Codex `gpt-6-luna` so scores stay comparable with Codex sessions; Pi's own model is never used).
+
+1. **Install:** Inside this trusted checkout, Pi auto-discovers `.pi/extensions/fbn-session-analysis.ts`. To enable it across all projects, add it to `~/.pi/agent/settings.json` and run `/reload` (or restart Pi):
+
+   ```json
+   {
+     "extensions": ["/absolute/path/to/FBN-demo/.pi/extensions/fbn-session-analysis.ts"]
+   }
+   ```
+
+2. **Invoke in an interactive or RPC Pi conversation:**
+
+   ```text
+   /fbn-session-analysis
+   /fbn-session-analysis no-save
+   /fbn-session-analysis /absolute/path/to/reports
+   ```
+
+---
+
+### Claude (Chat, Cowork, and Claude Code)
+
+The Claude skill lives under [`claude/`](claude/SKILL.md). Unlike the external-evaluator harnesses above, **Claude assesses its own visible conversation directly** using the shared FBN rules, and the bundled Python helper (`claude/fbn-session-analysis-chat/scripts/analyze.py`) validates the drafts and writes the same `fbn-session-submission-1` format.
+
+- **No external API key or Codex/OpenCode runtime required** (Python 3.9+ and code execution must be available).
+- **Coverage note:** Because Claude sees only visible dialogue, source coverage is marked `partial` and work token counts, exact timing, original model ID, and reasoning effort remain `unknown`/`null`.
+
+#### Install & Invoke
+
+- **Claude Chat / Cowork:** Build the uploadable ZIP bundle with `python3 claude/build_skill.py` (outputs `output/build/fbn-session-analysis-chat.zip`), upload it as a skill, then ask: *"Use FBN to analyse this conversation."*
+  - Default save location: `/mnt/data/task-summary-YYYY-MM-DD/` in Claude chat; the selected working folder in Cowork.
+- **Claude Code:** Extract `output/build/fbn-session-analysis-chat.zip` into your Claude Code skills folder, or point Claude Code directly at [`claude/SKILL.md`](claude/SKILL.md) in this checkout.
+  - Default save location: `data/local/task-summary-YYYY-MM-DD/` inside the repository (or inside the extracted skill folder).
+
+---
+
+## Command-Line Usage (Batch & Maintenance)
+
+> **Tip:** Do not run `.codex/extensions/*.ts` directly in a terminal — that starts a stdio protocol server waiting for a host. For terminal/batch automation over saved session files, use `python3 -m fbn session-analysis`.
+
+### Analyse Saved Session Files (Batch Mode)
+
+```bash
+# Codex JSONL rollout
+python3 -m fbn session-analysis --mode batch --source-harness codex --session-file /path/to/session.jsonl
+
+# OpenCode Desktop native V2 JSON export (requires FBN_OPENCODE_GO_API_KEY)
+python3 -m fbn session-analysis --mode batch --source-harness opencode --session-file /path/to/export.json
+
+# DSH v4 session-log ZIP export (requires FBN_OPENCODE_GO_API_KEY)
+python3 -m fbn session-analysis --mode batch --source-harness dsh --session-file /path/to/export.zip
+
+# Pi JSONL session file (use --session-name because Pi filenames embed session IDs)
+python3 -m fbn session-analysis --mode batch --source-harness pi --session-file /path/to/session.jsonl --session-name my-task
+```
+
+Batch mode never prompts interactively; missing human feedback stays `null` and can be added later in the **01 Task Summary** web reviewer without rerunning any model.
+
+### Common CLI Flags
+
+| Flag | Effect |
+|---|---|
+| `--sessions-dir DIR` / `--session-list FILE` | Analyse a directory of saved sessions or a JSON array of file paths (always batch mode). |
+| `--no-save-submission` | Print a restricted preview without writing a file. |
+| `--save-submission [FILE]` | Save restricted JSON to default dated folder (no argument) or an explicit file/directory. |
+| `--submission-root DIR` | Override the default `data/local` root for automatic dated folders. |
+| `--session-name LABEL` | Set a descriptive filename slug instead of deriving one from the source filename. |
+| `--save-private-archive FILE` | Explicitly save an owner-only detailed archive (`fbn-private-session-archive-1`) containing conversation, narrative, and evidence. |
+| `--resume-archive FILE` | Reuse validated stages from an explicitly saved archive when source, profile, prompts, and code still match. |
+| `--operation prepare\|validate\|report\|feedback` | Inspect resolved config without model calls (`prepare`), validate a saved submission (`validate`), render (`report`), or attach feedback (`feedback --submission-file FILE --feedback-json JSON`). |
+
+### Legacy Maintenance Commands
+
+Existing detailed-capture commands remain available for maintaining older private records:
+
+| Command | Purpose |
+|---|---|
+| `python3 -m fbn task-summary --help` | Create a single-task detailed summary (`fbn-task-summary-1`). Reviewable, but excluded from whole-session analytics. |
+| `python3 -m fbn batch-summary --help` | Create legacy detailed whole-session summaries (`fbn-session-summary-1`) with checkpoints. |
+| `python3 -m fbn analytics --help` | Run legacy `prepare` / `run` / `validate` / `report` analytics over a folder of detailed summaries. |
+| `python3 scripts/review_batch.py DIR --port 8786` | Start a standalone folder-only review server without the full companion. |
+| `python3 scripts/reextract_sessions.py --input-dir A --output-dir B` | Reclassify saved legacy summary messages into a new directory without altering original usage. |
+
+---
+
+## What Gets Captured, Analysed & Saved
+
+### Default Save Destination & Formats
+
+- **Restricted submission (saved by default):** `data/local/task-summary-YYYY-MM-DD/<session-label>-<random-id>.json` (folder date uses `Asia/Shanghai`). Contains only allowlisted fields:
+  - **Scope & timing:** execution status, work start/end calendar dates (Shanghai), elapsed minutes, first-token latency, work-turn and follow-up counts.
+  - **Work setup & usage:** harness, provider, model ID, reasoning effort/variant, runtime version, permissions, setup-change segments, tool-call counts by category, and token usage (with `missing`/`partial` flags).
+  - **Automatic analytics:** work category (primary/secondary), difficulty, multi-objective flag, validated outcomes (`acceptance`, `satisfaction`, `task_success` with confidence/basis/unknown reasons), follow-up intent counts, reaction counts, iteration state, and validation/coverage quality counts.
+  - **Optional human feedback:** `will_use`, `happy_with_work`, and `worked_score` (kept strictly separate from automatic verdicts).
+  - **Excluded:** raw messages, free-text narrative, quotes, file paths, source session IDs, hashes, and exact timestamps.
+- **Private archive (opt-in only via `--save-private-archive`):** `fbn-private-session-archive-1`, containing the detailed conversation, narrative, evidence quotes, and full provenance for local inspection or stage resumption.
+
+### Privacy & Operational Boundaries
+
+- **Application no-save rule:** Without `--save-private-archive`, detailed dialogue and model drafts remain in process memory and diagnostics exclude private payloads. Codex is invoked with `--ephemeral`, `--ignore-user-config`, `--ignore-rules`, and `history.persistence="none"` (note: this is an application policy and does not guarantee the absence of Codex-managed runtime files or provider-side retention).
+- **Honest unknowns:** Missing measurements stay `null`/`unknown` rather than becoming `0`. Insufficient evidence produces `unknown` outcomes. Reported model names and settings are recorded as reported, not independently attested by providers.
+- **Local storage paths preserved:** `data/local/task-summary-library/` (legacy selection library), `data/local/session-analytics/` (legacy analytics runs), and `data/local/fbn.sqlite3` (separately captured task metadata; never merged into session-analytics totals).
+
+---
+
+## Environment Variables
+
+| Variable | Used By | Purpose |
+|---|---|---|
+| `FBN_OPENCODE_GO_API_KEY` | OpenCode & DSH evaluators | API key for OpenCode Go (`deepseek-v4.1-flash`). Optional in OpenCode/DSH desktop flows if OpenCode Desktop already stores a key. |
+| `FBN_CODEX_EXECUTABLE` | Codex & Pi evaluators | Explicit path to the `codex` binary (otherwise checks bundled macOS app paths and `PATH`). |
+| `FBN_PYTHON` | `.codex`, `.dsh`, `.pi` TS entries | Explicit Python 3.9+ executable path when the host does not inherit your shell `PATH`. |
+| `FBN_SESSION_ANALYSIS_LAUNCHER` | `.pi/extensions/fbn-session-analysis.ts` | Path to an extracted portable bundle's `scripts/fbn_session_analysis.py` when using Pi outside this checkout. |
+
+---
+
+## Portable Bundles, Verification & Hosted Demo
+
+### Build Portable Skill Archives
+
+Both bundles write to ignored `output/build/` and run outside this repository checkout:
+
+```bash
+python3 scripts/build_skill.py         # → output/build/fbn-session-analysis.zip (Codex, OpenCode, DSH, Pi)
+python3 claude/build_skill.py          # → output/build/fbn-session-analysis-chat.zip (Claude chat / Cowork / Code)
+```
+
+### Run Verification Checks
+
+```bash
+python3 scripts/check.py
+```
+
+Runs all Python unit/integration tests, Node.js browser & TypeScript tests, temporary portable & Claude bundle checks, maintained-source privacy scanning, and JS/TS syntax checks. *(Local HTTP server tests need permission to bind temporary loopback ports; no model calls or deployments are performed.)*
+
+### Fictional Hosted Demo & Read-Only Snapshots
+
+- **Hosted demo (https://fbn-demo.vercel.app):** Serves fictional dashboard fixtures only (`api/demo.py` + `scripts/build_hosted.py`). Browser-selected summary files stay in page memory and reviewed JSON can be downloaded; the hosted service cannot read local folders, persist a library, or run analytics.
+- **Protected read-only snapshots:** You can export and stage a static, explicitly selected batch of local restricted submissions for Vercel preview behind verified deployment protection using `scripts/export_snapshot.py --restricted-submissions` and `scripts/stage_snapshot.py`. See [`docs/development.md`](docs/development.md#protected-read-only-snapshot) for the full audit and staging workflow.
+
+---
+
+## Repository Layout & Further Documentation
 
 ```text
 FBN-demo/
 ├── fbn/
-│   ├── session_analysis/ # Canonical capture, combined workflow, analysis, review and skill
-│   ├── dashboard/         # Comparisons and separately captured task data
-│   ├── app/               # Startup support, local server and browser asset routes
-│   └── shared/            # Shared feedback validation
-├── web/                   # task-summary/, task-analytics/, dashboard/, shared/
-├── tests/                 # Matching component groups and integration checks
-├── docs/                  # Architecture, usage, development and selected history
-├── scripts/               # Build and verification commands
-├── data/fixtures/         # Fictional examples
-├── data/local/            # Ignored private data; existing paths are preserved
-├── api/                   # Thin fictional hosted-demo entry point
-└── README.md, AGENTS.md, run.py and project configuration
+│   ├── session_analysis/  # Canonical engine, capture/, analysis/, transports/, summary/, skill/, adapters & local services
+│   ├── dashboard/         # Restricted-submission reader, comparisons & captured-task SQLite engine
+│   ├── app/               # Loopback HTTP server and allowlisted browser asset routes
+│   └── shared/            # Shared captured-task feedback validation
+├── web/                   # Browser UI: task-summary/, task-analytics/, dashboard/, shared/
+├── .codex/                # Optional Codex MCP TS entry point, hooks.json & registration README
+├── .opencode/             # OpenCode Desktop local skill (no MCP server required)
+├── .dsh/                  # DSH native TS entry point & compatibility skill
+├── .pi/                   # Pi native TS extension
+├── claude/                # Self-evaluating Claude chat / Cowork / Claude Code skill & builder
+├── integrations/codex/    # Controlled Codex smoke, metadata probe & hook-review helpers
+├── scripts/               # Verification (check.py), bundle/hosted/snapshot builders & harness TS launcher
+├── api/                   # Thin serverless entry point for fictional hosted demo
+├── data/fixtures/         # Fictional example inputs (data/local/ is git-ignored private data)
+├── tests/                 # Python and Node.js component & integration test suites
+├── docs/                  # Usage, architecture, development, proposals & history
+└── run.py, README.md, AGENTS.md
 ```
 
-Private summaries and their processing checkpoints remain under the chosen output folder. The persistent selection library remains in `data/local/task-summary-library/`; analysis remains in `data/local/session-analytics/`; captured task metadata and feedback remain in `data/local/fbn.sqlite3`. The dashboard's task-category comparison uses that database as a separate input. Its counts are not added to session-analytics counts.
+### Detailed Guides
 
-Source folders, saved reviews, identity/revision fields and existing local data formats have not been migrated. `--local-dir` selects a separate workspace for capture, the summary library and analytics together.
+- **[Usage Guide (`docs/usage.md`)](docs/usage.md)** — Complete operational details for all harnesses, feedback contracts, CLI options, and web views.
+- **[Architecture Guide (`docs/architecture.md`)](docs/architecture.md)** — Component ownership, data/record schemas, storage boundaries, and browser route mapping.
+- **[Development Guide (`docs/development.md`)](docs/development.md)** — Test gates, controlled native smoke checks, portable builds, hosted demo, and snapshot staging.
+- **[Codex MCP Registration (`.codex/README.md`)](.codex/README.md)** — Optional Codex MCP server, `PreToolUse` hook trust review, and smoke-test instructions.
+- **[Historical Reference (`docs/history/README.md`)](docs/history/README.md)** — Dated designs, verification checkpoints, and archived evidence.
 
-## Unified session skill and commands
+---
 
-The single canonical skill is [FBN Session Analysis](fbn/session_analysis/skill/SKILL.md). One invocation captures a session, generates a grounded narrative and evidence, assesses the original dialogue and produces a restricted submission. Both stages use the evaluator pinned for the selected source. Codex sessions use `gpt-6-luna` with medium reasoning. OpenCode and DSH sessions use OpenCode Go with `deepseek-v4.1-flash` and high reasoning. pi sessions use the same Codex evaluator as Codex sessions. In pi, the `/fbn-session-analysis` command from `.pi/extensions/fbn-session-analysis.ts` analyses the current conversation; saved pi session files use `--source-harness pi` (see the [usage guide](docs/usage.md#pi-sessions)). See [DSH setup and usage](docs/usage.md#deepseek-harness-desktop) for saved exports and the local current-chat skill.
+## Glossary
 
-- [ ] Document how to configure and verify an explicit write grant for DSH report folders. In **Workspace Write** mode, a folder outside the chat's workspace, such as a shared `local-working-data` directory, needs an entry in the Desktop profile's `sandbox-policy.config.additionalWritableRoots` list. Otherwise the skill reports `output_permission_denied`.
-
-```bash
-python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE
-```
-
-Detailed content stays in memory by default. Restricted JSON saves automatically under `data/local/task-summary-YYYY-MM-DD/`, using the Shanghai date and a session label plus a random identifier. Set `--session-name fbn-session-analysis` for a descriptive filename; otherwise the source filename supplies the label. `--save-submission` without a path uses that default, `--save-submission submission.json` overrides the file, and `--no-save-submission` returns a preview without saving. Independently add `--save-private-archive private-session-archive.json` to save detailed local content. A filename or submission save never enables detailed saving. No upload occurs. In-session use asks the three optional feedback questions once; batch use collects later answers in the existing reviewer without rerunning a model.
-
-The maintained implementation and imports live under `fbn/session_analysis/`. The obsolete forwarding packages have been removed. Existing private records, identities and storage paths remain unchanged. `task-summary`, `batch-summary` and `analytics` remain maintenance commands with their previous detailed persistence behaviour.
-
-Build the portable skill using `python3 scripts/build_skill.py`; the ignored output is `output/build/fbn-session-analysis.zip`. The bundle includes the same implementation, prompts and model configuration. See the [usage guide](docs/usage.md) for options, source cutoffs, recovery and feedback.
-
-Live operation requires an installed, authenticated Codex runtime. No-save is an application rule: detailed workflow content stays in memory and application diagnostics exclude payloads. Codex runs with ephemeral sessions and history disabled, without an added operating-system write block. This does not guarantee the absence of Codex-managed runtime files. Exact model access failures stop without fallback; mocked checks do not establish live account access.
-
-## Personal use and fictional demonstration
-
-Local use can read private saved conversations and persist reviews. Running analytics sends the retained evidence to the chosen evaluator; preparing, validating and regenerating reports do not call a model. Human ratings and model interpretations remain distinct. Reported configuration is not independent proof of which provider served a model.
-
-A separately built read-only snapshot can share explicitly selected local data behind verified deployment protection. Its export and static staging procedure are in the [development guide](docs/development.md); the snapshot does not update automatically. Anyone able to view it can retain a copy of its data.
-
-The [hosted demonstration](https://fbn-demo.vercel.app) uses fictional dashboard inputs. Browser-selected summary files remain in page memory and reviews can be downloaded; the hosted service cannot persist a personal library, read local folders or launch analytics. The recorded address does not establish that this revision is deployed.
-
-## Documentation and checks
-
-- [Usage](docs/usage.md): operate the three components and their command-line tools.
-- [Architecture](docs/architecture.md): ownership, data boundaries, dependencies and routes.
-- [Development](docs/development.md): checks, portable builds and fictional hosting.
-- [Historical reference](docs/history/README.md): dated designs and checkpoints; earlier source is in Git.
-
-Run the complete verification with `python3 scripts/check.py`. It includes component and integration tests, browser-code tests, JavaScript syntax, a temporary portable build and maintained-source privacy checks. Server tests need permission to bind temporary local ports. No deployment is performed by this command.
+- **AI / Harness:** Artificial intelligence / the application hosting an agent conversation.
+- **API / HTTP:** Application programming interface / Hypertext Transfer Protocol, used for local browser and tool requests.
+- **CLI / SDK / UI / UX:** Command-line interface / software development kit / user interface / user experience.
+- **Codex / Claude:** Agent environments whose conversations FBN can analyse; Claude also provides in-conversation evaluation.
+- **HTML / CSS / JavaScript:** The browser's markup, styling, and programming languages.
+- **JSON / JSONL / CSV / SQLite / ZIP:** Structured text records / one JSON record per line / a text table / the local database format / a compressed archive.
+- **Node.js / TypeScript:** The runtime executing JavaScript / typed JavaScript used for native host entry points.
+- **Configuration:** Reported `(model, reasoning_effort)` pair used for the work.
+- **DSH:** DeepSeek Harness Desktop, an agent app supporting session-log ZIP exports and native TypeScript extensions.
+- **Evaluator:** The configured model/service that generates session narrative, evidence, and outcome assessments (defaults to `gpt-6-luna` medium via Codex for Codex/Pi, or `deepseek-v4.1-flash` high via OpenCode Go for OpenCode/DSH; Claude self-evaluates in the `claude/` skill).
+- **FBN:** FLock Benchmark Network.
+- **Fixture:** Fictional data used for tests, examples, and the hosted demo.
+- **Hook:** A host-triggered action (e.g., Codex `PreToolUse`) run before a tool call to bind the receiving conversation.
+- **MCP:** Model Context Protocol, used by the optional Codex tool integration.
+- **OpenCode Desktop / OpenCode Go:** The agent desktop app and the model service used to evaluate OpenCode and DSH sessions.
+- **Pi:** A coding-agent harness saving JSONL session trees, extended via `.pi/extensions/fbn-session-analysis.ts`.
+- **Portable bundle:** A self-contained ZIP archive (`output/build/*.zip`) that runs outside this checkout.
+- **Private archive:** An explicitly requested local JSON file (`fbn-private-session-archive-1`) containing detailed conversation, narrative, and evidence.
+- **Restricted submission:** The default saved JSON report (`fbn-session-submission-1`) containing only allowlisted labels, counts, dates, outcomes, and optional human feedback.
+- **Reviewed feedback:** Explicit answers supplied by a human, always stored separately from automatic model assessments.
+- **Session / Task / Work turn:** One conversation (potentially multiple tasks) / one user objective / one cycle of agent work.
+- **Skill:** Reusable agent instructions (`SKILL.md`) paired with helper scripts.
+- **Snapshot:** A static, fixed export of explicitly selected local data for read-only sharing.

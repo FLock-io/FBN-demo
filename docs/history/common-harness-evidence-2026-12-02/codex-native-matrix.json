@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "active_controllers_after": 0,
+      "case": "skip",
+      "evaluator_mode": "declared_fixture_only",
+      "fixture_stage_calls": 2,
+      "native_forms": 1,
+      "saved_reports": 1,
+      "status": "passed"
+    },
+    {
+      "active_controllers_after": 0,
+      "case": "dismiss",
+      "evaluator_mode": "declared_fixture_only",
+      "fixture_stage_calls": 2,
+      "native_forms": 1,
+      "saved_reports": 0,
+      "status": "passed"
+    },
+    {
+      "active_controllers_after": 0,
+      "case": "cancel",
+      "evaluator_mode": "declared_fixture_only",
+      "fixture_stage_calls": 2,
+      "native_forms": 1,
+      "saved_reports": 0,
+      "status": "passed"
+    },
+    {
+      "active_controllers_after": 0,
+      "case": "permission",
+      "evaluator_mode": "declared_fixture_only",
+      "fixture_stage_calls": 0,
+      "native_forms": 0,
+      "saved_reports": 0,
+      "status": "passed"
+    },
+    {
+      "case": "shutdown",
+      "evaluator_mode": "declared_fixture_only",
+      "native_pending_form_interrupted_by_host_shutdown": true,
+      "saved_reports": 0,
+      "status": "passed"
+    }
+  ],
+  "cleanup": {
+    "archive_confirmed": true,
+    "dedicated_client_closed": true,
+    "fixture_children_closed": true
+  },
+  "error_code": null,
+  "host": "Codex",
+  "kind": "actual_native_lifecycle_declared_fixture_evaluator",
+  "observed_tool_record_shapes": [
+    {
+      "fields": [
+        "arguments",
+        "duration",
+        "id",
+        "result",
+        "server",
+        "status",
+        "tool",
+        "type"
+      ],
+      "item_type": "McpToolCall",
+      "payload_type": "item_completed",
+      "record_type": "event_msg",
+      "server": "fbn",
+      "tool": "summarize_current_session"
+    }
+  ],
+  "real_fbn_semantic_evaluator_requests": 0,
+  "status": "passed"
+}

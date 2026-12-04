@@ -59,6 +59,12 @@ def implementation_identity():
                         and "__pycache__" not in path.parts})
 
 
+def _execution_identity(source):
+    identity = implementation_identity()
+    adapter = getattr(source, "adapter_identity", None)
+    return fingerprint({"implementation": identity, "adapter": adapter}) if adapter else identity
+
+
 def _profile_identity(profile):
     if isinstance(profile, dict):
         return dict(profile)
@@ -218,7 +224,7 @@ def _protect_source_destinations(source, policy, extra_archive_destination=None)
         raise InputError("save_destinations_must_differ", "failed")
 
 
-def run_session_analysis(source, profile, output_policy, executor=None, feedback_prompt=None, attempts=2, max_chars=120000):
+def run_session_analysis(source, profile, output_policy, executor=None, feedback_prompt=None, attempts=2, max_chars=120000, lifecycle=None):
     """Return a restricted projection; detailed values never escape through errors."""
     result = WorkflowResult("running")
     normalized, first, second, analysis, feedback, previous = None, None, None, None, None, None
@@ -226,14 +232,18 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
     active = "capture"
     implementation = None
     review_signature = fingerprint(source.review) if isinstance(source, SessionInput) else None
+    def checkpoint(stage):
+        if lifecycle is not None:
+            lifecycle.checkpoint(stage)
     try:
+        checkpoint(active)
         output_policy.validate()
         _protect_source_destinations(source, output_policy)
         if type(attempts) is not int or not 1 <= attempts <= 3:
             raise InputError("invalid_retry_bound", "failed")
         if not isinstance(profile, ModelProfile):
             raise InputError("invalid_model_profile", "failed")
-        implementation = implementation_identity()
+        implementation = _execution_identity(source)
         result.stages[active] = "running"
         normalized = capture_session(source, max_chars=max_chars)
         configuration = normalized["summary"].get("configuration", {})
@@ -273,6 +283,10 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
             else:
                 from fbn.session_analysis.transports.memory_codex import CodexMemoryExecutor
                 executor = CodexMemoryExecutor(profile)
+        if lifecycle is not None and hasattr(executor, "set_cancellation"):
+            executor.set_cancellation(lifecycle.cancel_event)
+            if hasattr(executor, "cancel"):
+                lifecycle.on_cancel(executor.cancel)
         executor_profile = getattr(executor, "profile", profile)
         if _profile_identity(executor_profile) != _profile_identity(profile):
             raise InputError("executor_profile_mismatch", "failed")
@@ -281,7 +295,10 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
             last_code = "model_stage_failed"
             for attempt in range(attempts):
                 try:
+                    checkpoint(active)
                     draft, call = executor.call(name, payload, schema)
+                    if lifecycle is not None:
+                        lifecycle.check_cancelled()
                     if isinstance(call, dict):
                         reported = call.get("reported_model")
                         if ((reported is not None and reported != profile.model)
@@ -293,6 +310,8 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
                 except InputError:
                     raise
                 except Exception as error:
+                    if lifecycle is not None:
+                        lifecycle.check_cancelled()
                     code = getattr(error, "code", None)
                     public_codes = {"model_unavailable", "model_access_denied", "model_identity_mismatch", "adapter_unavailable", "unsupported_codex_runtime", "model_timeout", "model_stage_failed", "invalid_model_response", "transport_failed"}
                     last_code = code if code in public_codes else "model_contract_failed" if isinstance(error, ContractError) else "model_stage_failed"
@@ -323,6 +342,7 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
                                      lambda draft: reduce_assessment(normalized, extracted, draft, calls))
         result.stages[active] = "complete"
         active = "submission"
+        checkpoint(active)
         result.stages[active] = "running"
         feedback = matched_review(source, normalized) if source.mode == "batch" else None
         if (source.mode == "batch" and source.review is None and previous is not None
@@ -339,8 +359,9 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
         _protect_source_destinations(source, output_policy)
         result.stages[active] = "complete"
         active = "feedback"
+        checkpoint(active)
         result.stages[active] = "running"
-        if source.mode == "in-session" or (source.opencode_export is not None and feedback_prompt is not None):
+        if source.requires_feedback(feedback_prompt):
             if feedback_prompt is None:
                 raise FeedbackPending()
             feedback = feedback_prompt(deepcopy(preview), deepcopy(QUESTIONS))
@@ -348,8 +369,9 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
             feedback = deepcopy(preview["human_feedback"])
         result.stages[active] = "complete"
         active = "publication"
+        checkpoint(active)
         result.stages[active] = "running"
-        if implementation_identity() != implementation or (hasattr(profile, "is_current") and not profile.is_current()):
+        if _execution_identity(source) != implementation or (hasattr(profile, "is_current") and not profile.is_current()):
             raise InputError("execution_settings_changed")
         current = capture_session(source, max_chars=max_chars)
         if current["eligible_fingerprint"] != normalized["eligible_fingerprint"] or fingerprint(source.review) != review_signature:
@@ -363,7 +385,9 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
             publication_stages = dict(result.stages, publication="complete")
             archive = _archive(normalized, publication_stages, first, second, analysis, profile, implementation, calls, feedback, physicals)
             validate_archive(archive)
-        saved, saved_archive = publish_outputs(preview, archive, output_policy, archive_validator=validate_archive)
+        def publish():
+            return publish_outputs(preview, archive, output_policy, archive_validator=validate_archive)
+        saved, saved_archive = lifecycle.publication(publish) if lifecycle is not None else publish()
         result.stages[active] = "complete"
         result.saved_submission = str(saved) if saved is not None else None
         result.saved_private_archive = str(saved_archive) if saved_archive is not None else None

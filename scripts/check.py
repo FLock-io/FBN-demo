@@ -16,6 +16,11 @@ def main():
         [sys.executable, "scripts/check_repository_privacy.py"],
     ]
     commands.extend(["node", "--check", str(path.relative_to(ROOT))] for path in sorted((ROOT/"web").rglob("*.js")))
+    native_roots = (ROOT / ".codex" / "extensions", ROOT / ".dsh" / "extensions",
+                    ROOT / "scripts" / "harness", ROOT / "integrations")
+    commands.extend(["node", "--experimental-strip-types", "--check", str(path.relative_to(ROOT))]
+                    for native_root in native_roots for path in sorted(native_root.rglob("*"))
+                    if path.is_file() and path.suffix in {".js", ".mjs", ".ts"})
     for command in commands:
         print("Checking: " + " ".join(command), flush=True)
         result = subprocess.run(command, cwd=ROOT)

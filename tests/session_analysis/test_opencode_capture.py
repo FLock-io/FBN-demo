@@ -124,6 +124,134 @@ class OpenCodeCaptureTests(unittest.TestCase):
                         completed_before=1794276005000)
         self.assertEqual((error.exception.code, error.exception.status), ("no_eligible_work", "deferred"))
 
+    def test_prior_native_fbn_tool_turn_is_not_assessed_as_work(self):
+        document = export()
+        original = read_export(document, "fictional-fingerprint")
+        appended = [
+            {"type": "user", "text": "Summarize this conversation with FBN.", "files": []},
+            {"type": "assistant", "content": [{"type": "tool", "name": "fbn_summarize_current_session",
+                                                 "state": {"input": {}, "output": "fictional restricted result"}}],
+             "tokens": {"input": 99, "output": 99}, "finish": "tool-calls"},
+            {"type": "assistant", "content": [{"type": "text", "text": "Fictional feedback complete."}], "finish": "stop"},
+            {"type": "idle", "outcome": "succeeded"},
+        ]
+        for index, message in enumerate(appended, len(document["messages"])):
+            document["messages"].append({**message, "id": "msg_fictional_" + str(index),
+                                         "time": {"created": 1794276000000 + index * 1000}})
+        result = read_export(document, "other-fingerprint")
+        self.assertEqual(result["usage"], original["usage"])
+        self.assertEqual(result["conversation"]["messages"], original["conversation"]["messages"])
+        self.assertEqual(result["session"], original["session"])
+
+    def test_prior_local_skill_fbn_turn_is_not_assessed_as_work(self):
+        for tool_part in (
+            {"type": "tool", "name": "skill", "state": {"input": {"id": "fbn-session-analysis-opencode"}}},
+            {"type": "tool", "name": "shell", "state": {"input": {
+                "command": "python3 -B /fictional/fbn/session_analysis/skill/scripts/fbn_opencode_session.py --no-save-submission"}}},
+            {"type": "tool", "name": "shell", "state": {"input": {
+                "command": "python3 -B -m fbn.session_analysis.opencode_skill"}}},
+        ):
+            with self.subTest(tool=tool_part["name"]):
+                document = export()
+                original = read_export(document, "fictional-fingerprint")
+                appended = [
+                    {"type": "user", "text": "@fbn-session-analysis-opencode", "files": []},
+                    {"type": "assistant", "content": [tool_part],
+                     "tokens": {"input": 99, "output": 99}, "finish": "tool-calls"},
+                    {"type": "assistant", "content": [{"type": "text", "text": "Fictional feedback complete."}], "finish": "stop"},
+                    {"type": "idle", "outcome": "succeeded"},
+                ]
+                for index, message in enumerate(appended, len(document["messages"])):
+                    document["messages"].append({**message, "id": "msg_fictional_" + str(index),
+                                                 "time": {"created": 1794276000000 + index * 1000}})
+                result = read_export(document, "other-fingerprint")
+                self.assertEqual(result["usage"], original["usage"])
+                self.assertEqual(result["conversation"]["messages"], original["conversation"]["messages"])
+                self.assertEqual(result["session"], original["session"])
+
+    def test_summary_request_without_native_fbn_tool_is_genuine_work(self):
+        document = export()
+        document["messages"][1]["text"] = "Write a summary about the FBN project."
+        document["messages"][2]["content"].append(
+            {"type": "tool", "name": "shell", "state": {"input": {"command": "cat fbn_opencode_session.py"}}})
+        result = read_export(document, "fictional-fingerprint")
+        self.assertEqual(result["usage"]["turns"], 1)
+        self.assertIn("Write a summary about the FBN project.", str(result["conversation"]["messages"]))
+
+    def test_installation_and_binding_debugging_remain_original_work(self):
+        for prompt in (
+            "Debug and repair the FBN OpenCode skill installation; inspect its session binding.",
+            "Install fbn-session-analysis-opencode and test the launcher.",
+            "Inspect the OpenCode session binding without running analysis.",
+            "Use fbn-session-analysis-opencode to debug its installation.",
+            "Use fbn-session-analysis-opencode to inspect its session binding.",
+        ):
+            for tool_part in (
+                {"type": "tool", "name": "skill", "state": {"input": {"id": "fbn-session-analysis-opencode"}}},
+                {"type": "tool", "name": "shell", "state": {"input": {
+                    "command": "python3 -B -m fbn.session_analysis.opencode_skill --inspect"}}},
+            ):
+                with self.subTest(prompt=prompt, tool=tool_part["name"]):
+                    document = export()
+                    original_usage = read_export(document, "before")["usage"]
+                    document["messages"][1]["text"] = prompt
+                    document["messages"][2]["content"].append(tool_part)
+                    result = read_export(document, "after")
+                    self.assertEqual(result["usage"]["resources"], original_usage["resources"])
+                    self.assertEqual(result["usage"]["turns"], 1)
+                    self.assertEqual(result["usage"]["tool_calls"], 2)
+                    self.assertIn(prompt, str(result["conversation"]["messages"]))
+
+    def test_explicit_analysis_request_and_executed_helper_exclude_control_turn(self):
+        for prompt in (
+            "Please analyse this conversation using FBN.",
+            "Summarize the current session.",
+            "Please use fbn-session-analysis-opencode to analyse this conversation.",
+            "Use FBN to analyse this conversation.",
+            "@fbn-session-analysis-opencode --no-save-submission",
+            "@fbn-session-analysis-opencode /fictional/reports",
+        ):
+            for command in (
+                "python3 -B -m fbn.session_analysis.opencode_skill --no-save-submission",
+                "cd /fictional && python3 -B '/fictional path/fbn_opencode_session.py'",
+                "cd /fictional\npython3 -B /fictional/fbn_opencode_session.py",
+            ):
+                with self.subTest(prompt=prompt, command=command):
+                    document = export()
+                    document["messages"][1]["text"] = "Debug and repair the FBN OpenCode skill installation."
+                    document["messages"][2]["content"].append({"type": "tool", "name": "skill", "state": {
+                        "input": {"name": "fbn-session-analysis-opencode"}}})
+                    original = read_export(document, "before")
+                    appended = [
+                        {"type": "user", "text": prompt, "files": []},
+                        {"type": "assistant", "content": [{"type": "tool", "name": "shell", "state": {
+                            "input": {"command": command}}}], "tokens": {"input": 99, "output": 99}, "finish": "tool-calls"},
+                        {"type": "idle", "outcome": "succeeded"},
+                    ]
+                    for index, message in enumerate(appended, len(document["messages"])):
+                        document["messages"].append({**message, "id": "msg_fictional_" + str(index),
+                                                     "time": {"created": 1794276000000 + index * 1000}})
+                    result = read_export(document, "after")
+                    self.assertEqual(result["usage"], original["usage"])
+                    self.assertEqual(result["conversation"], original["conversation"])
+
+    def test_printed_helper_examples_do_not_remove_summary_work(self):
+        for command in (
+            "echo 'python3 -B -m fbn.session_analysis.opencode_skill'",
+            "printf '%s' 'example; python3 -B /fictional/fbn_opencode_session.py'",
+            "printf '%s' ';' 'python3' '-B' '/fictional/fbn_opencode_session.py'",
+            "echo example # ignored; python3 -B /fictional/fbn_opencode_session.py",
+            "python3 -c 'print(\"/fictional/fbn_opencode_session.py\")'",
+        ):
+            with self.subTest(command=command):
+                document = export()
+                document["messages"][1]["text"] = "Summarize this conversation."
+                document["messages"][2]["content"].append(
+                    {"type": "tool", "name": "shell", "state": {"input": {"command": command}}})
+                result = read_export(document, "fictional-fingerprint")
+                self.assertEqual(result["usage"]["turns"], 1)
+                self.assertEqual(result["usage"]["resources"]["total_tokens"], 31)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,8 @@ description: Capture a selected Codex session, OpenCode Desktop conversation, De
 
 ## Glossary
 
+- TypeScript means typed JavaScript; Node.js executes the `.ts` host entry points.
+
 - FBN: FLock Benchmark Network.
 - Session: one saved conversation, potentially covering several objectives.
 - Source harness means the agent environment that produced the session, such as Codex, OpenCode, DSH or pi.
@@ -22,6 +24,11 @@ description: Capture a selected Codex session, OpenCode Desktop conversation, De
 - Private archive: an explicitly requested detailed local record containing the conversation, narrative and evidence.
 - Cutoff: the instant before this invocation; later workflow and feedback dialogue is excluded from the work analysed.
 - JSON: structured text records. Standard input: the running command's input stream.
+- Local launcher: a Python helper started by the invoking agent's shell tool, without a registered tool server.
+- `exec_command` / `write_stdin`: Codex tools for starting a shell process and sending input to that same process. `tty: true` keeps a terminal's input open between calls.
+- Choice prompt: a host-rendered form with selectable answer options. `request_user_input_async`: Codex's tool for presenting choice prompts and receiving explicit answers later.
+- MCP: Model Context Protocol, used by the optional Codex tool-server integration. Hook: a host action run before a tool call.
+- Current-session tool: optional executable host integration that binds the receiving conversation and manages feedback. Runtime binding: host-provided session and invocation identity, independent of model-supplied arguments.
 
 ## One complete invocation
 
@@ -33,9 +40,17 @@ Select the source in the invoking agent before starting any worker. Use an expli
 
 ## Invocation modes and feedback
 
-For the current OpenCode Desktop conversation, use the `fbn-session-analysis-opencode` skill and call `fbn_summarize_current_session` directly from the invoking conversation. OpenCode provides the session ID to the tool and presents its three-question feedback form. Wait for the final tool result before reporting a save. If the tool is unavailable or defers, report that result and stop. Session IDs found in the transcript and batch exports are outside the current-conversation workflow.
+### Required feedback interface: Codex, OpenCode and DSH
 
-For the current DSH conversation, load the `fbn-session-analysis-dsh` skill and run its helper within that conversation. DSH supplies the receiving session ID to its built-in Bash tool. The helper freezes the earlier turns, and the skill gathers feedback with DSH's built-in question tool. For a separately selected DSH version 4 session-log ZIP, use batch mode with `--source-harness dsh --session-file EXPORT_FILE`. See the checkout usage guide for skill setup.
+For current-conversation runs in Codex, OpenCode and DSH, present all three feedback questions together in the host's structured choice prompt. Require selectable options in this order: **Yes / No / Skip**, **Positive / Neutral / Negative / Skip**, and **1 / 2 / 3 / 4 / 5 / Skip**. The score means 1 = did not work and 5 = fully worked. Ask about the original work before the analysis invocation. This requirement applies to local helpers and native integrations, including preview-only runs; batch inputs and pi retain their existing behaviour.
+
+In Codex, use `request_user_input_async` with an explicit `options` list on every question. Another built-in choice tool is suitable only when available in the current mode and able to present all required choices. OpenCode uses its native feedback form; DSH uses its native command form or the compatibility skill's built-in question tool. A plain-text list, a request to type ratings, or a reference to an invisible form does not satisfy this requirement. Do not substitute another feedback channel unless the user explicitly requests that override.
+
+Only the user's submitted selections or explicit Skip selections are answers. Preselected values, accepted tool dispatch, silence, dismissal and elapsed time are not answers. If a prompt is unavailable or the user reports that choices are not visible, report the interface failure and leave feedback pending or defer the run without saving. Do not claim that the user has seen the form or that the end-to-end run succeeded merely because a request was accepted. The local helper validates supplied answer values and publication state; it cannot independently verify that the host rendered the form.
+
+For the current OpenCode Desktop conversation, use the `fbn-session-analysis-opencode` skill and run `scripts/fbn_opencode_session.py` directly in OpenCode's built-in `shell` tool (with `timeout: 1800000`). OpenCode injects `OPENCODE_SESSION_ID` into the shell environment; the helper exports the current conversation, runs the OpenCode Go evaluator and opens the native three-question feedback form directly. No MCP server or plugin registration is needed. Wait for the command's final JSON result before reporting a save. If the session context or service is unavailable or the run defers, report that result and stop. Session IDs found in the transcript and batch exports are outside the current-conversation workflow.
+
+For the current DSH conversation, the maintained native `/fbn-session-analysis` command binds the receiving agent and its exact command boundary, invokes the common workflow and collects grouped native feedback. Its TypeScript entry is `.dsh/extensions/fbn-session-analysis.ts`; registration is separate from invoking this skill. The existing `fbn-session-analysis-dsh` skill and `inspect/run` helper remain the compatibility path when the plugin is unavailable. DSH supplies that receiving session ID to its built-in Bash tool. For a separately selected DSH version 4 session-log ZIP, use batch mode with `--source-harness dsh --session-file EXPORT_FILE`. See the checkout usage guide for setup and supported-runtime evidence.
 
 For an explicit saved-session list, directory or file request, use **batch** mode, even for a single session:
 
@@ -64,7 +79,13 @@ pi sessions are analysed along their current branch, from the last entry back to
 
 Batch mode never asks chat questions. Missing feedback stays `null`. Matching selected legacy reviews can be retained internally; later answers can be added to restricted records in the existing demo review screen without rerunning either model stage.
 
-When invoked inside the Codex conversation being analysed, use **in-session** mode with the explicit source and pre-invocation cutoff. Read [the in-session handoff](references/in-session.md). Keep the workflow process alive while collecting the three questions together exactly once. Wait for an explicit reply or skip; elapsed time is not an answer. Feedback concerns the original session work and remains separate from automatic judgments.
+For the current Codex conversation, run the local `scripts/fbn_codex_session.py` helper from this skill's actual directory in the invoking conversation's own shell tool. Start `exec_command` with `tty: true`, retain its returned process session ID and send feedback using `write_stdin`; default closed input would defer publication. Read [the local in-session handoff](references/in-session.md). No MCP server, hook registration or FBN project selection is required. The helper reads Codex's runtime-provided current-chat identity, validates the matching transcript, and freezes the prefix before the active invocation turn. Never delegate source discovery to a subagent, pass an invented identity, or choose the newest log. Missing or ambiguous runtime context stops the run; an explicitly selected saved file can still use batch mode.
+
+Keep that process alive while presenting the three emitted questions through the required choice prompt above. Pass only the user's submitted selections or explicit Skip back on standard input. The helper keeps detailed content in memory, withholds automatic outcomes until feedback, rechecks the same source before saving, and uses the configured independent evaluator. Use `--no-save-submission` for a preview or `--output-directory /absolute/path/to/reports` for an explicit destination.
+
+If the user explicitly selects the optional native Codex integration, call the registered FBN `summarize_current_session` tool launched through `.codex/extensions/fbn-session-analysis.ts`. Its `PreToolUse` hook and independent tool metadata bind the session, turn and tool call; this stronger tool-call binding is distinct from the local shell route. Untrusted or unavailable hooks stop that optional route. Registration resources are under `.codex/`; do not install or configure them merely to use the local skill. OpenCode uses its local skill (`fbn-session-analysis-opencode`) and `scripts/fbn_opencode_session.py` directly without an MCP server.
+
+The explicit-file Codex **in-session** helper remains a compatibility interface for callers that already have the parent identity, source and pre-invocation cutoff. Read [the in-session handoff](references/in-session.md). Keep the workflow process alive while collecting the three questions together exactly once. Wait for an explicit reply or skip; elapsed time is not an answer. Feedback concerns the original session work and remains separate from automatic judgments. The new current-session adapters withhold automatic outcome verdicts until feedback is answered or explicitly skipped; they retain the canonical question definitions and restricted output policy.
 
 ## Independent save choices and result presentation
 

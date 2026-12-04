@@ -31,6 +31,16 @@ class RepositoryPrivacyTests(unittest.TestCase):
         self.assertTrue(privacy.findings(".env", b""))
         self.assertTrue(privacy.findings("draft.pdf", b"%PDF\xff"))
 
+    def test_only_exact_public_codex_resources_are_allowed(self):
+        for name in privacy.PUBLIC_CODEX_RESOURCES:
+            with self.subTest(name=name):
+                self.assertEqual(privacy.findings(name, b"public source"), [])
+                self.assertEqual(privacy.findings("bundle.zip!fbn-session-analysis/" + name, b"public source"), [])
+                self.assertTrue(privacy.findings(name, ("ghp" + "_" + "x" * 30).encode()))
+        for name in (".codex/config.toml", ".codex/auth.json", ".codex/extensions/private.ts", ".agents/skills/private.md"):
+            with self.subTest(name=name):
+                self.assertEqual(privacy.findings(name, b"{}"), [(name, "private configuration file")])
+
     def test_credential_and_host_identifiers(self):
         values = ["ghp" + "_" + "x"*30, "prj" + "_" + "x"*20,
                   "https://example.invalid/?" + "token=" + "fictional-secret"]

@@ -11,8 +11,13 @@
 - OpenCode Go is the model provider used to evaluate OpenCode Desktop exports.
 - DSH means DeepSeek Harness Desktop, which exports a structured session log in a ZIP archive.
 - An OpenCode variant is a named model setting. Reasoning effort is the configured level of reasoning.
-- Model Context Protocol (MCP) is the interface OpenCode uses to call the local FBN tool.
+- Model Context Protocol (MCP) is the interface used by the optional Codex local tool integration.
 - API key: the credential used to authenticate model requests.
+- Runtime binding: the host's receiving session and invocation identity, independent of model-supplied arguments. Hook: host integration invoked at a defined event. Controller: executable code managing one source-bound analysis and feedback exchange.
+- SDK: software development kit, providing a host's programmatic runtime interfaces. App-server: the Codex interface used by its clients.
+- TypeScript: typed JavaScript, used by the `.ts` host entry points. Node.js: the runtime executing the optional Codex entry with built-in type stripping.
+- `exec_command` / `write_stdin`: Codex shell tools for starting a process and sending input. `tty: true` keeps a terminal's input open between tool calls.
+- Choice prompt: a host-rendered form with selectable answer options. `request_user_input_async`: Codex's built-in choice-prompt tool.
 - pi: a coding-agent harness that saves each conversation as a JSONL session file. Its branches form a tree; the last entry is the current position.
 - pi extension: a TypeScript plug-in that adds a command to pi. Thinking level: pi's name for reasoning effort.
 
@@ -31,28 +36,60 @@ python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE --save-
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE --save-private-archive private-session-archive.json
 ```
 
-In OpenCode Desktop 2.2.6, invoke `@fbn-session-analysis-opencode` in the conversation you want to summarize. The local MCP tool takes the session ID from OpenCode, verifies it against the export, and analyzes the turns completed before the invocation. OpenCode presents the three feedback questions together in the same conversation. Submit the form to include your answers in the same restricted report. Choose Skip for individual questions or to submit without feedback. Dismissing the form defers the save. The skill can save to an explicitly requested directory or return a preview. An unavailable session, an ID mismatch, or a session with no completed turns stops the run.
+### Required feedback prompts
 
-To make the skill and tool available across projects, add the following entries to the OpenCode user configuration. Replace `/absolute/path/to/FBN-demo` with the checkout path, then reload OpenCode configuration.
+Current-conversation skills in Codex, OpenCode and DSH require one structured choice prompt containing all three questions. The ordered choices are Yes/No/Skip, Positive/Neutral/Negative/Skip, and 1/2/3/4/5/Skip. The score ranges from did not work to fully worked. This also applies to preview-only current-conversation runs and DSH's compatibility skill. Batch analysis and pi retain their existing interfaces.
 
-```json
-{
-  "skills": ["/absolute/path/to/FBN-demo/.opencode/skills"],
-  "mcp": {
-    "servers": {
-      "fbn": {
-        "type": "local",
-        "command": ["python3", "-B", "-m", "fbn.session_analysis.opencode_mcp"],
-        "cwd": "/absolute/path/to/FBN-demo",
-        "codemode": false,
-        "timeout": 1200000
-      }
-    }
-  }
-}
+The assistant must use the host's built-in choice tool or native form, receive explicit submitted selections and preserve Skip as a deliberate choice. Plain-text lists, assumed defaults, silence, dismissal, elapsed time and an accepted prompt request do not satisfy that requirement. Unavailable or invisible choices leave feedback pending or defer publication without a new report. Only the user's explicit request to bypass the form overrides the required interface. Native adapters validate form answers in code; local shell helpers validate answer values and rely on the skill to require the visible choice interface.
+
+### Codex current conversation
+
+Read and use the local `fbn/session_analysis/skill/SKILL.md` directly, or link its folder to `~/.agents/skills/fbn-session-analysis` and select the skill. Installation instructions are in the [README](../README.md#codex-use-the-local-skill). The default Codex route requires Python 3.9+ and authenticated Codex, without registering an MCP server or hook and without changing the current working project.
+
+The invoking assistant starts the local helper through `exec_command` with `tty: true`, retains the returned process `session_id`, and uses `write_stdin` for the feedback handoff. Default closed standard input cannot complete the run:
+
+```bash
+python3 /absolute/path/to/FBN-demo/fbn/session_analysis/skill/scripts/fbn_codex_session.py
 ```
 
-The Desktop tool uses `FBN_OPENCODE_GO_API_KEY` if set. Otherwise it uses the OpenCode Go API key already configured in Desktop. The raw export stays in memory.
+The helper consumes the shell's `CODEX_THREAD_ID`, checks any supplied `CODEX_SESSION_ID`, validates one exact transcript and freezes the prefix before the active invocation turn. Missing or ambiguous identity, a subagent source or an unavailable boundary stops the run. It never selects the newest file. Human feedback may append later turns without changing the frozen work. Source edits are checked again before saving.
+
+The process emits progress and a neutral `feedback_required` event. Present the three questions together through Codex's built-in choice-prompt tool (`request_user_input_async` when available), with explicit options: Yes/No/Skip, Positive/Neutral/Negative/Skip, and 1/2/3/4/5/Skip in that order. The questions rate the original work. A plain-text question list or typed-rating fallback does not satisfy the skill contract unless the user explicitly requests that override. Forward the submitted selections as one newline-terminated JSON value to the same process: `{"will_use":true,"happy_with_work":"neutral","worked_score":4}` or `null` for all three explicit Skip selections. Missing answers and closed input defer publication. Accepted prompt dispatch is not proof of display or submission; unavailable or invisible prompts leave the run pending or deferred without saving. Keep the process alive, report an expired feedback wait accurately, and wait for its final result before reporting a save. Detailed conversation and model working data stay in memory, and automatic outcomes are withheld until feedback. The [in-session handoff](../fbn/session_analysis/skill/references/in-session.md) describes the full answer contract.
+
+Use `--inspect` for a context-only check with no evaluator request or report save, `--no-save-submission` for a preview, `--output-directory /absolute/path/to/reports` for an explicit destination, or `--session-name LABEL` for the local filename. An extracted portable bundle provides the same helper under `scripts/fbn_codex_session.py`.
+
+This route binds through the invoking shell's runtime identity and active transcript boundary. The optional native tool route below independently verifies session, turn and tool-call metadata and supplies its own question form. These are different integration guarantees over the same analysis engine.
+
+#### Optional Codex native tool
+
+The optional host entry is `.codex/extensions/fbn-session-analysis.ts`, matching Pi's existing layout. Merely checking out this folder does not register it in an application. The local skill above does not need this registration.
+
+Register `node --experimental-strip-types /absolute/path/to/FBN-demo/.codex/extensions/fbn-session-analysis.ts` as the local MCP server named `fbn`, with the checkout as its working directory. Use Node.js 22.23+ and Python 3.9+. Register the unchanged FBN-only `PreToolUse` hook from [.codex/hooks.json](../.codex/hooks.json). The [Codex registration notes](../.codex/README.md) provide the complete server fragment. The TypeScript entry starts the existing Python backend and forwards host metadata and native forms unchanged. For an extracted bundle, use its `.codex/extensions/fbn-session-analysis.ts` and its root as the working directory; Python runtime discovery is automatic. An absolute Node executable can be used when the application does not inherit the shell's search path.
+
+Review the exact new hook through the target client's normal hook-trust interface. A registered but untrusted hook cannot bind the current conversation. The adapter rejects that condition, missing metadata, a wrong session/turn/tool-call binding and unsupported subagent context without choosing another log. Do not use a hook-trust bypass or widen permission modes to make it run. Target versions and completed native-runtime checks are recorded in the [verification evidence](history/2026-12-02-common-harness-verification.md).
+
+Invoke the registered `summarize_current_session` tool through the canonical skill. The model supplies only `no_save` or an absolute `output_directory`; the host supplies the source binding. The adapter captures the work before the invocation turn, asks the three native feedback questions together once and withholds automatic outcome verdicts until answers or explicit Skip. Dismissal or connection loss defers publication. The existing explicit-file helper remains a compatibility interface for callers already supplying the parent source and cutoff; it does not establish native host binding on its own.
+
+### OpenCode current conversation
+
+In OpenCode Desktop, invoke `@fbn-session-analysis-opencode` in the conversation you want to summarize (or point OpenCode directly at `.opencode/skills/fbn-session-analysis-opencode/SKILL.md`). The target native backend exercised during this implementation is version 2.3.2. No MCP server, plugin registration, `opencode.json` edit or Node.js runtime is required.
+
+To install the skill globally across projects, link it into OpenCode's standard skills directory (replacing `/absolute/path/to/FBN-demo` with the checkout path):
+
+```bash
+mkdir -p ~/.config/opencode/skills
+ln -s /absolute/path/to/FBN-demo/.opencode/skills/fbn-session-analysis-opencode ~/.config/opencode/skills/fbn-session-analysis-opencode
+```
+
+OpenCode Desktop also discovers skills from `.opencode/skills/` inside the checkout, `~/.agents/skills/` and `~/.claude/skills/`.
+
+When invoked, OpenCode's built-in `shell` tool injects `OPENCODE_SESSION_ID` automatically and runs `fbn/session_analysis/skill/scripts/fbn_opencode_session.py` (with `timeout: 1800000`). The helper reads `OPENCODE_SESSION_ID`, verifies it against the active session export, and analyzes the turns completed before the invocation. It then opens one native OpenCode grouped feedback form directly in that conversation with all three questions. Submit the form to include your answers in the same restricted report. Choose Skip for individual questions or to submit without feedback. Dismissing the form defers the save. Pass `--output-directory /absolute/path` to save to an explicitly requested directory, `--no-save-submission` for a preview, or `--inspect` for a binding-only check with no evaluator calls or writes. An unavailable session, an ID mismatch, or a session with no completed turns stops the run.
+
+The local helper uses `FBN_OPENCODE_GO_API_KEY` if set. Otherwise it uses the OpenCode Go API key already configured in Desktop. The raw export stays in memory. An extracted portable bundle provides the same helper under `scripts/fbn_opencode_session.py`.
+
+Current-session capture, interruption monitoring and native feedback use the same authenticated running loopback service (`~/.local/state/opencode/service.json`), frozen for that invocation. The helper does not start a nested CLI exporter: on the tested host, that could recover stale tool calls and interrupt the owning conversation. Explicit saved-export batch analysis remains available.
+
+The helper's 600-second feedback budget starts when the native form opens and is separate from bounded evaluation/export work. It re-exports the same session and cutoff before publication; later work outside that prefix is excluded, while changed earlier work prevents saving. Actual output access is checked before evaluator calls and again when publishing.
 
 For batch analysis of a separately selected, completed OpenCode Desktop conversation, export it as native V2 JSON and run:
 
@@ -84,13 +121,25 @@ Use `--session-name` because pi filenames contain the session identifier. The re
 
 Restricted submission saving defaults on; detailed archive saving defaults off. `--save-submission` accepts an optional file path; the bare flag uses the default. Both save choices remain independent. Use `--no-save-submission` for a memory-only preview, `--session-name LABEL` for the local filename, or `--submission-root DIRECTORY` to replace the default `data/local` root. `--session-file` can repeat; `--sessions-dir` and `--session-list` (a JSON array of selected paths) explicitly remain batch mode even for one session. For multiple inputs, automatic destinations remain dated folders with session labels and unique random suffixes. Explicit save destinations are directories with ordinal filenames. `--config` selects a complete validated project configuration, never credentials or inherited chat settings. Run `--help` for all options.
 
-Codex and pi in-session use requires one source and `--mode in-session --cutoff-at ISO_TIMESTAMP --feedback-stdin`; add `--source-harness pi` for a pi session file. Select the source in the invoking harness and capture the cutoff before invocation; never let the child discover its own session. The process emits a restricted preview and the three existing questions once, then retains working data in memory while the harness collects answers. Send a JSON line with `will_use` (true/false/null), `happy_with_work` (positive/neutral/negative/null) and `worked_score` (1–5/null), or the JSON value `null` for explicit skip. No reply or end of input defers publication. `--feedback-json` supplies an explicit answer set for noninteractive harness handoffs.
+The explicit-file Codex compatibility helper and pi in-session helper require one source and `--mode in-session --cutoff-at ISO_TIMESTAMP --feedback-stdin`; add `--source-harness pi` for a pi session file. Codex's default local helper above resolves its own boundary instead. For an explicit-file handoff, select the source in the invoking harness and capture the cutoff before invocation; never let the child discover its own session. The process emits a restricted preview and the three existing questions once, then retains working data in memory while the harness collects answers. Send a JSON line with `will_use` (true/false/null), `happy_with_work` (positive/neutral/negative/null) and `worked_score` (1–5/null), or the JSON value `null` for explicit skip. No reply or end of input defers publication. `--feedback-json` supplies an explicit answer set for noninteractive harness handoffs.
 
 Batch mode never interviews the user. Load a restricted submission in the existing task-summary reviewer to add feedback; downloading preserves its random identity and increments its revision. This path does not save a source sidecar or create a synthetic conversation. Automatic judgments remain separate. Existing private reviews require exact identity/revision/fingerprint matching and stale reviews remain unavailable.
 
 Use `--operation prepare` for a configuration-only preview without model calls or outgoing packet files. `--operation validate --submission-file FILE` validates a restricted record; `--operation report` renders the same restricted JSON; `--operation feedback --submission-file FILE --feedback-json JSON` updates only feedback and saves the revised restricted file in place by default; `--save-submission OTHER_FILE` selects another file and `--no-save-submission` disables that save. Reading a submission never restores detailed evidence. A new default invocation rereads and recomputes. An explicitly saved archive can be supplied with `--resume-archive FILE`; matching completed stages reuse only when eligible work, profile, prompts, contracts and code still match. A partial archive cannot become a submission until assessment completes. Overlong inputs defer without truncation.
 
 ### DeepSeek Harness Desktop
+
+For the current conversation, register the maintained TypeScript extension `.dsh/extensions/fbn-session-analysis.ts` in the target DSH profile. A profile plugin patch can insert the following entry; preserve existing entries and use a dedicated test profile when validating setup:
+
+```json
+[{"insert":[{"id":"fbn-session-analysis","name":"/absolute/path/to/FBN-demo/.dsh/extensions/fbn-session-analysis.ts"}]}]
+```
+
+Then invoke `/fbn-session-analysis`, optionally followed by `no-save` or an absolute output directory. The native command takes its receiving session and matching `command/run` event directly from DSH. It holds the selected work in memory, calls the shared workflow, asks one native question group and reobserves the same prefix before publication. Only explicit Skip leaves a rating unanswered; dismissal defers. Cancellation, plugin unload and shutdown clean up owned observations and runner processes. Existing OpenCode Go authentication is reused; no credential is stored in the plugin patch.
+
+The extension supports a checkout and the canonical extracted bundle. It discovers Python code under `scripts/` in the bundle. Python 3.9+ and a host supporting TypeScript loading are required; the installed DSH runtime fixture was verified using Node.js 22.23. `FBN_PYTHON` or the plugin's `python` setting can select the executable. Installed-runtime testing uses a temporary SDK-based profile; this is separate from verifying a rendered Electron window. Update an old `.mjs` registration to the maintained `.ts` entry instead of loading both implementations.
+
+The native extension runs Python with the trusted plugin process's operating-system access. It does not apply DSH's per-session Read Only or Workspace Write restrictions. Its output preflight and permission tests establish operating-system write access only. Use the compatibility skill below when execution must follow the receiving conversation's DSH file policy.
 
 For a saved conversation, use **Download session log** in DSH's session menu or enter `/export` in that chat. The reader supports the version 4 ZIP produced by DSH Desktop 0.2.2-rc.2. Pass the original ZIP. FBN reads its root conversation and keeps attachment references without loading the attached files. Recorded usage can be partial. DSH's native ZIP filename contains a session ID, so FBN uses a generic default name for the resulting report.
 
@@ -100,7 +149,7 @@ python3 -m fbn session-analysis --source-harness dsh --session-file EXPORT_FILE
 
 For the command-line workflow, set `FBN_OPENCODE_GO_API_KEY` in the process environment. To review the generated JSON or add feedback, open it in FBN's Task Summary view.
 
-For the current chat, use the `fbn-session-analysis-dsh` skill with the Desktop Standard preset. DSH discovers it from `.dsh/skills` in the FBN workspace. To make it available across workspaces, link the skill into the DSH home directory (default `~/.dsh`). Replace the checkout path in the following command.
+For the existing skill compatibility path, use `fbn-session-analysis-dsh` with the Desktop Standard preset. DSH discovers it from `.dsh/skills` in the FBN workspace. To make that skill available across workspaces, link it into the DSH home directory (default `~/.dsh`). Replace the checkout path in the following command.
 
 ```bash
 mkdir -p ~/.dsh/skills
@@ -109,7 +158,7 @@ ln -s /absolute/path/to/FBN-demo/.dsh/skills/fbn-session-analysis-dsh ~/.dsh/ski
 
 Select the skill or ask DSH to use `fbn-session-analysis-dsh` in the conversation you want to analyse. DSH passes that conversation's ID to Bash. The skill opens the matching local log, freezes turns that ended before the invocation and presents three feedback questions in the same chat. Answer or explicitly skip to continue. Dismissing the questions defers the run. Ask for preview only or specify an absolute output folder. In Workspace Write mode, a save outside the chat's workspace requires DSH to allow that directory. The helper checks write access before asking for feedback or running the evaluator. If it reports `output_permission_denied`, use a writable folder, authorise the requested directory through DSH, or request a preview.
 
-The current-chat helper reads DSH's version 4 log from its local sessions directory. It uses `zstd` for compressed logs. Make `zstd` available on the Bash search path if needed. The evaluator uses `FBN_OPENCODE_GO_API_KEY` when set and otherwise checks the existing local OpenCode Go credential from OpenCode Desktop. If you previously registered the FBN slash-command plugin, remove its entry from the Desktop profile patch before reloading Desktop.
+The compatibility helper reads DSH's version 4 log from its local sessions directory. It uses `zstd` for compressed logs. Make `zstd` available on the Bash search path if needed. The evaluator uses `FBN_OPENCODE_GO_API_KEY` when set and otherwise checks the existing local OpenCode Go credential from OpenCode Desktop. Replace obsolete plugin registration only with the maintained native module above; do not load both an old and new FBN command implementation into the same profile.
 
 
 ## Start the application

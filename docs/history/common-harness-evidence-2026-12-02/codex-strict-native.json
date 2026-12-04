@@ -1,0 +1,59 @@
+{
+  "checks": {
+    "all_stages_complete": true,
+    "distinct_originating_threads": true,
+    "distinct_record_ids": true,
+    "evaluation_usage_measured": true,
+    "evaluator_profile_matches": true,
+    "native_forms": 2,
+    "one_saved_report_one_preview": true,
+    "restricted_schema_valid": true,
+    "saved_file_matches_tool_result": true,
+    "source_control_excluded": true,
+    "source_markers_and_identities_excluded": true,
+    "thread_specific_feedback_matches": true,
+    "work_usage_matches_native_original": true
+  },
+  "cleanup": {
+    "archive_calls_attempted": 2,
+    "archive_success_confirmed": null,
+    "dedicated_client_closed": true,
+    "temporary_report_directory_disposed": true
+  },
+  "driver_exit_code": 0,
+  "evaluator": {
+    "harness": "codex",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "medium"
+  },
+  "hook": {
+    "definition_hash": "sha256:a0e6399dd470c4030b6fee065e9cdfa45f502ec8a55a75a5b07dfcc78aa1a80a",
+    "enabled": true,
+    "trust_status": "trusted"
+  },
+  "host": "Codex",
+  "host_version": "0.171.0-alpha.13.2",
+  "kind": "actual_native_strict_end_to_end",
+  "limitations": [
+    "GUI rendering not exercised.",
+    "Archive response success was not logged by this driver version; host-managed fictional transcripts may remain."
+  ],
+  "runs": [
+    {
+      "declared_fictional_feedback_score": 4,
+      "label": "alpha",
+      "model_requests": 2,
+      "original_work_effort": "low",
+      "original_work_turns": 1,
+      "saved_report": true
+    },
+    {
+      "declared_fictional_feedback_score": 2,
+      "label": "beta",
+      "model_requests": 2,
+      "original_work_effort": "medium",
+      "original_work_turns": 1,
+      "saved_report": false
+    }
+  ]
+}

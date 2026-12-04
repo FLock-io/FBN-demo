@@ -4,6 +4,8 @@
 
 - FBN: FLock Benchmark Network. Task: one objective. Session: one conversation potentially containing several tasks.
 - OpenCode Desktop: an agent app that exports sessions. OpenCode Go: the service that runs FBN’s evaluator for those exports.
+- DSH: DeepSeek Harness Desktop, the application providing native session commands and observations.
+- CLI: command-line interface, used to invoke a program through a terminal.
 - pi: a coding-agent harness that saves each conversation as a JSONL session tree. Extension: a pi plug-in that adds a command.
 - Configuration: reported model and reasoning setting. Reviewed feedback: explicit human answers, distinct from automatic interpretation.
 - API: the interface between browser and server. Projection: a bounded view of saved data prepared for a screen.
@@ -11,6 +13,9 @@
 - Source hash: a content fingerprint. Snapshot: a fixed input copy used by one analysis run.
 - Adapter: code translating a particular source or hosting environment into the application's format.
 - Portable bundle: a generated ZIP archive containing summary instructions and executable dependencies.
+- Invocation controller: the in-memory owner of one source-bound run, feedback request and publication boundary. Runtime binding: the host-supplied receiving session and invocation identity.
+- Protocol: versioned process messages, separate from saved-report schemas. MCP: Model Context Protocol, used by local host tools and native structured feedback forms.
+- TypeScript: typed JavaScript used for host entry points. Node.js: the runtime executing those entries with type stripping, without a separate build.
 
 
 ## Unified session analysis
@@ -23,6 +28,20 @@ A restricted `fbn-session-submission-1` record contains only allowlisted labels,
 
 
 ## Components and dependencies
+
+Codex's default local skill starts `skill/scripts/fbn_codex_session.py`, which loads `codex_skill.py`. `codex_context.py` resolves the shell's current-chat identity against one exact transcript and freezes the prefix before its active invocation turn. A reader revalidates that same header, boundary and prefix before publication. The helper shares `LiveSessionInput`, `InvocationController` and the independent evaluator with native integrations, while feedback travels through the invoking agent and the process's standard input. No server registration or hook is involved. This shell-context binding is distinct from the optional native adapter's independently verified tool-call metadata.
+
+Current-session integrations use `live_input.py` and `invocation.py` before entering the existing `run_session_analysis` function. `LiveSessionInput` has a source reader and adapter identity; each read validates the same host session and frozen boundary. The workflow's pre-publication read detects changes to eligible work. Later appends outside that boundary do not change it. Adapter identity joins Python implementation identity for optional private-archive reuse, without changing the saved submission schema.
+
+`InvocationController` scopes duplicate-run protection to a receiving conversation, generates opaque run/request identifiers, validates typed feedback, withholds automatic outcomes until human feedback and coordinates cancellation with atomic publication. Cancellation before commit prevents a new submission; a committed result remains authoritative if cancellation races delivery. No detailed state or active-run journal is added to the library.
+
+`runner_protocol.py` is an opt-in process-stream bridge. It exchanges versioned start/progress/feedback/verification/terminal messages while private native snapshots travel only toward the runner. DSH's host adapter uses `verify_required` to reobserve the same command boundary immediately before publication. Existing CLI JSON and Pi's launcher exchange retain their defaults. Rechecking fixed exported bytes alone establishes snapshot integrity; adapters that can requery their host do so to establish prefix freshness.
+
+Public executable TypeScript entry points are `.codex/extensions/fbn-session-analysis.ts` and `.dsh/extensions/fbn-session-analysis.ts`, matching Pi's protected `.pi/extensions/fbn-session-analysis.ts`. The optional Codex MCP entry uses the small shared `scripts/harness/python-mcp.ts` launcher to start its existing Python tool backend and forward process streams without rewriting source identity or feedback. The launcher owns backend shutdown and verifies owned process identities when forced cleanup must reach separately grouped evaluators. It stores no active-run files. If process inspection is denied, cooperative cleanup and backend-group termination remain available; the launcher reports that detached-process fallback could not be verified.
+
+OpenCode Desktop uses a pure local skill (`.opencode/skills/fbn-session-analysis-opencode/SKILL.md`) with no MCP server or plugin registration. Its launcher (`fbn/session_analysis/skill/scripts/fbn_opencode_session.py`, delegating to `opencode_skill.py` and `opencode_forms.py`) reads OpenCode's host-injected `OPENCODE_SESSION_ID` shell environment variable, exports the current session from the running loopback service, runs `InvocationController` with `OpenCodeGoExecutor`, opens the native session-owned grouped feedback form directly, and re-verifies the frozen prefix before publication.
+
+The native DSH TypeScript extension owns commands, observations, grouped questions and child cleanup. The optional `codex_adapter.py` owns hook-only session bindings and validates them against independent host tool metadata; an unavailable/untrusted hook stops that route. These adapters call the common engine and the same pinned evaluator transports, rather than implementing semantic stages themselves. The obsolete DSH `.mjs` entry and OpenCode MCP server were removed; Codex's optional hook/registration resources live under `.codex/` and its controlled test helpers remain under `integrations/codex/`.
 
 | Owner | Responsibilities | Dependencies |
 |---|---|---|

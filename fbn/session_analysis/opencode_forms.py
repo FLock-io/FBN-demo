@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
+import threading
 import time
 from urllib.parse import urlencode, urlsplit
 
@@ -24,6 +26,8 @@ MAX_RESPONSE = 64 * 1024
 
 class _SessionForms:
     def __init__(self):
+        self._connections = set()
+        self._lock = threading.Lock()
         state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
         service = json.loads((state / "opencode" / "service.json").read_bytes())
         endpoint = urlsplit(service["url"])
@@ -41,6 +45,8 @@ class _SessionForms:
     @contextmanager
     def response(self, method, path, body=None, timeout=10, accept="application/json"):
         connection = HTTPConnection(self.host, self.port, timeout=timeout)
+        with self._lock:
+            self._connections.add(connection)
         try:
             connection.request(method, path, body, {**self.headers, "Accept": accept})
             with connection.getresponse() as response:
@@ -49,6 +55,23 @@ class _SessionForms:
                 yield response
         finally:
             connection.close()
+            with self._lock:
+                self._connections.discard(connection)
+
+    def close(self):
+        """Wake a blocked local event reader on cancellation or host teardown."""
+        with self._lock:
+            connections = list(self._connections)
+        for connection in connections:
+            try:
+                if connection.sock is not None:
+                    connection.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                connection.close()
+            except OSError:
+                pass
 
     def request(self, method, path, payload=None):
         body = json.dumps(payload).encode() if payload is not None else None
@@ -62,6 +85,8 @@ class _SessionForms:
 
 
 def _form(questions):
+    if [question["field"] for question in questions] != list(FEEDBACK_CHOICES):
+        raise ValueError("Invalid OpenCode feedback questions")
     fields = []
     for question in questions:
         field = question["field"]
@@ -74,11 +99,11 @@ def _form(questions):
 
 
 def _answers(answer):
-    if not isinstance(answer, dict) or answer.keys() - FEEDBACK_CHOICES.keys():
+    if not isinstance(answer, dict) or set(answer) != set(FEEDBACK_CHOICES):
         raise ValueError("Invalid OpenCode feedback answer")
     result = {}
     for field, choices in FEEDBACK_CHOICES.items():
-        selected = answer.get(field, "Skip")
+        selected = answer[field]
         if not isinstance(selected, str) or selected not in choices:
             raise ValueError("Invalid OpenCode feedback choice")
         result[field] = choices[selected]
@@ -110,16 +135,115 @@ def _settled_state(client, form_path, events, session_id, form_id, deadline):
             raise FeedbackPending()
 
 
-def ask_feedback(session_id, questions, deadline):
+@contextmanager
+def watch_session_interrupt(session_id, cancel, *, client=None):
+    """Subscribe before capture so interruptions cancel evaluation as well."""
+    ready, stopped = threading.Event(), threading.Event()
+    service = client
+    startup_error = []
+
+    def watch():
+        nonlocal service
+        try:
+            service = service or _SessionForms()
+            path = "/api/event?" + urlencode({"types": "session.execution.interrupted"})
+            with service.response("GET", path, timeout=1800, accept="text/event-stream") as events:
+                ready.set()
+                while not stopped.is_set():
+                    line = events.readline(MAX_RESPONSE + 1)
+                    if not line or len(line) > MAX_RESPONSE:
+                        if not stopped.is_set():
+                            cancel()
+                        return
+                    if line.startswith(b"data:"):
+                        event = json.loads(line[5:])
+                        if (event.get("type") == "session.execution.interrupted"
+                                and event.get("data", {}).get("sessionID") == session_id):
+                            cancel()
+                            return
+        except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError):
+            if not ready.is_set():
+                startup_error.append(True)
+            elif not stopped.is_set():
+                cancel()
+        finally:
+            ready.set()
+
+    worker = threading.Thread(target=watch, name="fbn-opencode-interrupt", daemon=True)
+    worker.start()
+    try:
+        if not ready.wait(10) or startup_error:
+            raise InputError("opencode_interrupt_unavailable")
+        yield
+    finally:
+        stopped.set()
+        if service is not None:
+            service.close()
+        worker.join(timeout=1)
+
+
+@contextmanager
+def _cancel_connection(client, cancel_event):
+    stopped = threading.Event()
+    worker = None
+    if cancel_event is not None:
+        def wake():
+            while not stopped.is_set():
+                if cancel_event.wait(0.25):
+                    try:
+                        client.close()
+                    except Exception:
+                        pass
+                    return
+        worker = threading.Thread(target=wake, name="fbn-opencode-form-cancel", daemon=True)
+        worker.start()
+    try:
+        yield
+    finally:
+        stopped.set()
+        if worker is not None:
+            worker.join(timeout=0.5)
+
+
+@contextmanager
+def _deadline_connection(client, seconds):
+    """An absolute deadline also stops a stream that dribbles partial lines."""
+    expired = threading.Event()
+
+    def timeout():
+        expired.set()
+        try:
+            client.close()
+        except Exception:
+            pass
+
+    timer = threading.Timer(max(0, seconds), timeout)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield expired
+    finally:
+        timer.cancel()
+        # Finish a callback already racing cancellation before finally opens
+        # the DELETE connection for the pending form.
+        if threading.current_thread() is not timer:
+            timer.join(timeout=1)
+
+
+def ask_feedback(session_id, questions, deadline, *, cancel_event=None, client=None):
     """Wait for an answer or dismissal from the session that started the report."""
     form_path = None
+    expired = None
     try:
-        client = _SessionForms()
+        client = client or _SessionForms()
+        if cancel_event is not None and cancel_event.is_set():
+            raise FeedbackPending()
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise FeedbackPending()
         event_path = "/api/event?" + urlencode([("types", event) for event in FORM_EVENTS])
-        with client.response("GET", event_path, timeout=remaining, accept="text/event-stream") as events:
+        with _cancel_connection(client, cancel_event), _deadline_connection(client, remaining) as expired, client.response(
+                "GET", event_path, timeout=remaining, accept="text/event-stream") as events:
             path = f"/api/session/{session_id}/form"
             form = client.request("POST", path, _form(questions))
             form_id = form["id"]
@@ -134,6 +258,8 @@ def ask_feedback(session_id, questions, deadline):
     except TimeoutError:
         raise FeedbackPending() from None
     except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError):
+        if expired is not None and expired.is_set():
+            raise FeedbackPending() from None
         raise InputError("opencode_feedback_unavailable") from None
     finally:
         if form_path is not None:

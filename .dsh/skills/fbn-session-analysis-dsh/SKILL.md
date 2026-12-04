@@ -12,10 +12,21 @@ description: Summarize the current DeepSeek Harness Desktop conversation with FB
 - Session log means the structured record in the ZIP archive downloaded by DSH.
 - Evaluator means the configured model that writes the summary and assessment.
 - Restricted report means the local FBN result with analysis, usage and optional feedback.
-- Cutoff means the event that started this invocation turn. The report covers earlier ended turns.
+- Cutoff means the native command event or compatibility invocation turn before which work is selected. The report covers earlier ended turns.
 - Checkpoint means a fingerprint of the selected conversation and its frozen events.
+- Native command means code registered with DSH that runs directly for the receiving conversation, without model-driven orchestration.
+- Native adapter means the small executable bridge between DSH's command/session/question interfaces and FBN's shared workflow.
+- Choice form means a host-rendered prompt with selectable answer options, rather than a question list in chat text. `ask_user_question` means DSH's built-in tool for presenting those prompts.
+- Bash means DSH's built-in shell execution tool. JSON means structured text records; `null` means deliberately unanswered feedback.
+- SEQ means the cutoff's event sequence number. SHA256 means the content digest used to verify the selected prefix.
 
-## Summarise this conversation
+## Native current-conversation command
+
+The preferred direct entrypoint, when the FBN native adapter is registered, is `/fbn-session-analysis`. Add `no-save` for a preview or an absolute directory for a restricted report there. The adapter obtains the exact receiving session and command boundary, runs the shared evaluator workflow, presents the three questions together in one native choice form, verifies the same source prefix and publishes the restricted result. It owns cancellation and answer mapping; it does not add a model conversation turn.
+
+Setup belongs to the checkout's usage guide. Do not imitate this native command through Bash, select another log or reconstruct a native source from chat text. If this compatibility skill is already invoked, follow the helper path below; do not interrupt the requested work to demand plugin installation or another invocation. Both paths use the same canonical analysis engine and pinned evaluator.
+
+## Compatibility: summarise this conversation
 
 Use the current conversation unless the user explicitly selects an existing saved export. Run the helper in this conversation's built-in Bash tool. Resolve the absolute FBN checkout from the real path of this skill file: the checkout is three directories above the skill folder. For a linked skill, resolve the link first. Use that checkout as the working directory for both commands.
 
@@ -25,9 +36,17 @@ python3 -B -m fbn.session_analysis.dsh_skill inspect
 
 Use the same output option for `inspect` and `run`: pass `--preview` for preview-only requests or `--output-directory /absolute/path` for a requested save folder. The helper verifies the local log and checks write access before returning feedback questions. If it returns `ready`, keep its exact `cutoff` and `checkpoint`. If it reports `output_permission_denied`, tell the user DSH could not write to the selected folder. Offer a writable location or a preview and let the user choose. For other failures report the returned code and failed stage if available. Use neither IDs from chat text nor another log to recover from a source error.
 
-Ask the three returned questions together with DSH's built-in `ask_user_question` tool. Map reuse to true/false, satisfaction to positive/neutral/negative and whether it worked to a score from 1 through 5. An explicitly skipped question maps to null. If the user expressly skips all feedback, including in the invocation, use JSON `null`. Dismissal or absence of an answer defers the run.
+The native command and compatibility path both require a host-rendered choice form. In the compatibility path, ask the three returned questions together with DSH's built-in `ask_user_question` tool. Each question must have these selectable options, in this order:
 
-For the effectiveness question (`worked_score`), copy the numeric choices from `inspect` into the tool's `options` list in the same order. Before sending, check that the choice labels are exactly `1`, `2`, `3`, `4`, `5` in that order, so DSH's numbered shortcuts match the scores. Translate the descriptions if needed; keep 1 as “did not work” and 5 as “fully worked.” These are ordered ratings, so do not move a suggested or middle score to the top. If you include a Skip choice, put it after 5.
+1. **Will I use this result?** Yes / No / Skip.
+2. **Was I happy with the work?** Positive / Neutral / Negative / Skip.
+3. **Did the result actually work?** 1 / 2 / 3 / 4 / 5 / Skip; 1 means did not work and 5 means fully worked.
+
+Explain that the answers concern the original work, not the analysis invocation. Map reuse to true/false, satisfaction to positive/neutral/negative and whether it worked to a score from 1 through 5. An explicit Skip selection maps to null; all three explicit Skip selections map to JSON `null`. An ordinary request to skip ratings, including a skip preference in the invocation, still requires the selectable form. Bypass that form only when the user explicitly requests bypassing the form itself. Do not infer answers from a preselected option, elapsed time, automatic outcomes or the assistant's own judgment.
+
+Do not replace the required choice form with a plain-text question list, a typed-rating interview or another feedback channel unless the user explicitly requests that override. A created form or accepted tool request is not proof that the user saw or answered it. Missing, dismissed, unsupported or invisible forms and incomplete answers leave feedback pending or defer the run; do not invoke `run` or report a successful save. If the user reports that the options are not visible, stop and report the prompt-display problem instead of claiming that a visible form is waiting. Dismissal and silence never mean Skip.
+
+For the effectiveness question (`worked_score`), copy the numeric choices from `inspect` into the tool's `options` list in the same order and append Skip. Before sending, check that the choice labels are exactly `1`, `2`, `3`, `4`, `5`, `Skip` in that order, so DSH's numbered shortcuts match the scores. Translate the descriptions if needed; keep 1 as “did not work” and 5 as “fully worked.” These are ordered ratings, so do not move a suggested or middle score to the top.
 
 ```bash
 python3 -B -m fbn.session_analysis.dsh_skill run --cutoff SEQ --checkpoint SHA256 --feedback-json '{"will_use":true,"happy_with_work":"neutral","worked_score":4}'
