@@ -1,5 +1,6 @@
 import io
 import json
+import os
 from pathlib import Path
 import selectors
 import subprocess
@@ -32,6 +33,30 @@ raise SystemExit(peer.serve())
 '''
 
 
+class _JsonLineReader:
+    def __init__(self, stream):
+        self.stream = stream
+        self.pending = bytearray()
+
+    def read(self):
+        deadline = time.monotonic() + 5
+        with selectors.DefaultSelector() as selector:
+            selector.register(self.stream, selectors.EVENT_READ)
+            while b"\n" not in self.pending:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selector.select(timeout=remaining):
+                    raise AssertionError("MCP peer did not emit an expected response")
+                # Read the descriptor directly and retain every complete line.
+                # Text readline() can prefetch a second reply into its own
+                # buffer, where a subsequent descriptor select cannot see it.
+                chunk = os.read(self.stream.fileno(), 65536)
+                if not chunk:
+                    raise AssertionError("MCP peer exited before responding")
+                self.pending.extend(chunk)
+        line, _, self.pending = self.pending.partition(b"\n")
+        return json.loads(line)
+
+
 class McpPeerProcessTests(unittest.TestCase):
     def setUp(self):
         self.temp = TemporaryDirectory()
@@ -39,6 +64,7 @@ class McpPeerProcessTests(unittest.TestCase):
         script.write_text("import sys\nsys.path.insert(0, " + repr(str(ROOT)) + ")\n" + FAKE_SERVER)
         self.child = subprocess.Popen([sys.executable, "-B", str(script)], cwd=ROOT,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.reader = _JsonLineReader(self.child.stdout)
         self.send({"id": 1, "method": "initialize", "params": {"capabilities": {"elicitation": {"form": {}}}}})
         self.assertEqual(self.read()["id"], 1)
 
@@ -56,12 +82,20 @@ class McpPeerProcessTests(unittest.TestCase):
         self.child.stdin.flush()
 
     def read(self):
-        with selectors.DefaultSelector() as selector:
-            selector.register(self.child.stdout, selectors.EVENT_READ)
-            self.assertTrue(selector.select(timeout=5), "MCP peer did not emit an expected response")
-            line = self.child.stdout.readline()
-        self.assertTrue(line, "MCP peer exited before responding")
-        return json.loads(line)
+        return self.reader.read()
+
+    def test_reader_preserves_two_responses_emitted_in_one_write(self):
+        script = "import os,sys; os.write(1,b'{\"id\":100}\\n{\"id\":101}\\n'); sys.stdin.read()"
+        with subprocess.Popen([sys.executable, "-B", "-c", script], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as child:
+            try:
+                reader = _JsonLineReader(child.stdout)
+                self.assertEqual(reader.read(), {"id": 100})
+                self.assertEqual(reader.read(), {"id": 101})
+                self.assertIsNone(child.poll(), "writer must remain open during both reads")
+            finally:
+                child.stdin.close()
+                child.wait(timeout=5)
 
     def test_concurrent_forms_return_to_the_exact_originating_call(self):
         for identifier, label in ((2, "fictional alpha"), (3, "fictional beta")):
@@ -102,7 +136,7 @@ class McpPeerProcessTests(unittest.TestCase):
         self.assertEqual(form["params"]["message"], "fictional original")
         self.send({"id": 2, "method": "tools/call", "params": {"arguments": {"label": "fictional other chat"}}})
         self.assertEqual(self.child.wait(timeout=5), 1)
-        remaining = self.child.stdout.read()
+        remaining = self.reader.pending.decode() + self.child.stdout.read()
         self.assertNotIn("fictional other chat", remaining)
         self.assertNotIn('"status": "complete"', remaining)
         self.assertEqual(self.child.stderr.read(), "")
