@@ -149,7 +149,7 @@ const protocolPrefix = `import sys,json\nrun=${JSON.stringify(randomUUID())}\nre
 
 test('real child exchange binds typed feedback and fresh private source, then validates exit', async t => {
   const python = childFixture(t, protocolPrefix + `emit('feedback_required',dict(request_id=request,questions=${JSON.stringify(questions).replaceAll('true', 'True').replaceAll('false', 'False').replaceAll('null', 'None')},preview={}))\nanswer=json.loads(sys.stdin.readline())\nassert answer['payload']['answers']['worked_score']==4\nemit('verify_required',dict(request_id=request))\nverified=json.loads(sys.stdin.readline())\nassert verified['event']=='verify' and verified['payload']['source']['session_id']=='private-native-fixture'\nemit('completed',dict(status='complete',submission={},saved_submission=None))\n`);
-  const result = await adapter.runBridge('/private/tmp', { source: {}, options: { no_save: true } },
+  const result = await adapter.runBridge(tmpdir(), { source: {}, options: { no_save: true } },
     async () => answer, async () => ({ session_id: 'private-native-fixture' }), rootSignal(), { python });
   assert.equal(result.status, 'complete');
 });
@@ -162,14 +162,14 @@ test('malformed output, duplicate starts, nonzero/missing final and early comple
     "emit('deferred',dict(status='deferred',error_code='feedback_required')); sys.exit(7)",
   ]) {
     const python = childFixture(t, protocolPrefix + body + '\n');
-    await assert.rejects(adapter.runBridge('/private/tmp', { source: {}, options: {} }, async () => answer,
+    await assert.rejects(adapter.runBridge(tmpdir(), { source: {}, options: {} }, async () => answer,
       async () => ({}), rootSignal(), { python }));
   }
 });
 
 test('dismissal closes input and preserves unpublished deferred result', async t => {
   const python = childFixture(t, protocolPrefix + `emit('feedback_required',dict(request_id=request,questions=${JSON.stringify(questions).replaceAll('true', 'True').replaceAll('false', 'False').replaceAll('null', 'None')},preview={}))\nassert sys.stdin.readline()==''\nemit('deferred',dict(status='deferred',error_code='feedback_required'))\nsys.exit(1)\n`);
-  const result = await adapter.runBridge('/private/tmp', { source: {}, options: {} }, async () => { throw new Error('dismissed'); },
+  const result = await adapter.runBridge(tmpdir(), { source: {}, options: {} }, async () => { throw new Error('dismissed'); },
     async () => ({}), rootSignal(), { python });
   assert.equal(result.status, 'deferred');
   assert.equal(result.error_code, 'feedback_required');
@@ -180,7 +180,7 @@ test('host abort releases an uncooperative question wait and terminates its chil
   const abort = new AbortController();
   let asked;
   const reached = new Promise(resolve => { asked = resolve; });
-  const execution = adapter.runBridge('/private/tmp', { source: {}, options: {} }, () => {
+  const execution = adapter.runBridge(tmpdir(), { source: {}, options: {} }, () => {
     asked(); return new Promise(() => {});
   }, async () => ({}), abort.signal, { python });
   await reached;

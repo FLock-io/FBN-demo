@@ -8,7 +8,7 @@
 - Elicitation: a structured question form presented by the MCP client. CLI: command-line interface.
 - TypeScript: the language of the executable extension. Node.js: the runtime that executes it with type stripping, removing type annotations without a separate build. Python backend: the existing shared workflow and trusted-context tool implementation.
 
-This directory documents the optional native tool integration. The default Codex skill runs its local Python helper directly, without server or hook registration; see the [local skill instructions](../README.md#codex-use-the-local-skill).
+This directory documents the optional native tool integration. The default Codex skill runs its local Python helper directly, without server or hook registration. Follow the local skill instructions in the checkout's root `README.md`, or the root `SKILL.md` when using an extracted portable bundle.
 
 The optional tool entry point is `.codex/extensions/fbn-session-analysis.ts`, consistently with `.pi/extensions/fbn-session-analysis.ts`. Register that TypeScript entry as the local MCP server named `fbn`. It starts the existing Python backend `fbn.session_analysis.codex_adapter` and forwards private process streams unchanged, including host metadata, tool calls and native feedback. Source selection and analysis remain in the existing canonical workflow.
 

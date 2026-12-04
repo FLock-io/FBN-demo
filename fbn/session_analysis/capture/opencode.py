@@ -1,7 +1,9 @@
 """Read a native OpenCode V2 export without accessing its session store."""
 from collections import Counter
 from datetime import datetime, timezone
+from pathlib import PurePosixPath
 import re
+import shlex
 import uuid
 
 from .sources import TOKEN_KEYS, opaque
@@ -20,14 +22,101 @@ _TOOL_NAMES = {"bash": "shell", "read": "read_file", "write": "write_file", "edi
                "apply_patch": "apply_patch", "websearch": "search", "webfetch": "web"}
 _FBN_TOOL = re.compile(r"^fbn(?:[._-][A-Za-z0-9_-]+)*[._]summarize_current_session$")
 _FBN_SKILL_ID = "fbn-session-analysis-opencode"
-_FBN_SHELL_CMD = re.compile(
-    r"(?:^|[;&|\n]\s*)(?:(?:\S*python\d*(?:\.\d+)*)\s+(?:-\S+\s+)*)?"
-    r"(?:'[^']*[/\\]fbn_opencode_session\.py'|\"[^\"]*[/\\]fbn_opencode_session\.py\""
-    r"|(?:\S*[/\\])?fbn_opencode_session\.py|-m\s+fbn\.session_analysis\.opencode_skill)(?:\s|$)"
-)
+_DIRECT_SKILL = re.compile(
+    r"^(?:(?:please|can you|could you)\s+)?(?:(?:use|run|invoke|call)\s+(?:the\s+)?)?"
+    r"[@$]?fbn[-_. ]session[-_. ]analysis(?:[-_. ]opencode)?(?:\s+skill)?(?:\s|[.!?]|$)", re.I)
+_SUMMARY_REQUEST = re.compile(
+    r"(?:(?:please|can you|could you)\s+)?(?:use\s+FBN\s+to\s+)?"
+    r"(?:summari[sz]e|analy[sz]e)\s+(?:this|the current)\s+"
+    r"(?:chat|conversation|session)(?:\s+(?:with|using)\s+FBN)?[.!?]?", re.I)
+_SAVE_REQUEST = re.compile(
+    r"(?:--(?:no-save-submission|preview|output-directory|session-name)(?:\s|$)"
+    r"|no-save(?:\s|$)|preview(?:\s+only)?[.!?]?$|/)", re.I)
 
 
-def _is_fbn_control_part(part):
+def _invokes_fbn_helper(command):
+    """Identify executable helper commands, rather than echoed examples."""
+    if not isinstance(command, str) or len(command) > 65536:
+        return False
+    # Preserve quoting when finding command boundaries. A quoted semicolon is
+    # an argument to echo/printf, not permission to execute the following text.
+    segments, current, quote, escaped, comment = [], [], None, False, False
+    for char in command:
+        if comment:
+            if char == "\n":
+                comment = False
+                segments.append("".join(current))
+                current = []
+        elif escaped:
+            current.append(char)
+            escaped = False
+        elif char == "\\" and quote != "'":
+            current.append(char)
+            escaped = True
+        elif quote:
+            current.append(char)
+            if char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+            current.append(char)
+        elif char == "#" and (not current or current[-1].isspace()):
+            comment = True
+        elif char in ";&|\n":
+            segments.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    if quote or escaped:
+        return False
+    segments.append("".join(current))
+    for raw_segment in segments:
+        try:
+            segment = shlex.split(raw_segment)
+        except ValueError:
+            return False
+        while segment and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", segment[0], re.S):
+            segment = segment[1:]
+        if segment and segment[0] == "env":
+            segment = segment[1:]
+            while segment and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", segment[0], re.S):
+                segment = segment[1:]
+        if not segment:
+            continue
+        executable = PurePosixPath(segment[0].replace("\\", "/")).name
+        if executable == "fbn_opencode_session.py":
+            return True
+        if not re.fullmatch(r"python(?:3(?:\.[0-9]+)?)?", executable):
+            continue
+        index = 1
+        while index < len(segment) and re.fullmatch(r"-[BuIEsS]+", segment[index]):
+            index += 1
+        if segment[index:index + 2] == ["-m", "fbn.session_analysis.opencode_skill"]:
+            return True
+        if index < len(segment) and PurePosixPath(segment[index].replace("\\", "/")).name == "fbn_opencode_session.py":
+            return True
+    return False
+
+
+def _requests_fbn_analysis(message):
+    if message.get("type") != "user" or not isinstance(message.get("text"), str):
+        return False
+    text = message["text"].strip()
+    if _SUMMARY_REQUEST.fullmatch(text):
+        return True
+    direct = _DIRECT_SKILL.match(text)
+    if direct is None:
+        return False
+    remainder = text[direct.end():].strip()
+    if not remainder or _SAVE_REQUEST.match(remainder):
+        return True
+    # Naming the skill while asking to debug or install it is still work.
+    if remainder.lower().startswith("to "):
+        remainder = remainder[3:].strip()
+    return _SUMMARY_REQUEST.fullmatch(remainder) is not None
+
+
+def _is_fbn_control_part(part, *, local_requested):
     if not isinstance(part, dict) or part.get("type") != "tool":
         return False
     name = part.get("name")
@@ -35,6 +124,8 @@ def _is_fbn_control_part(part):
         return False
     if _FBN_TOOL.fullmatch(name):
         return True
+    if not local_requested:
+        return False
     state = part.get("state")
     tool_input = state.get("input") if isinstance(state, dict) else None
     if not isinstance(tool_input, dict):
@@ -42,8 +133,7 @@ def _is_fbn_control_part(part):
     if name == "skill":
         return tool_input.get("id") == _FBN_SKILL_ID or tool_input.get("name") == _FBN_SKILL_ID
     if name in {"shell", "bash"}:
-        command = tool_input.get("command")
-        return isinstance(command, str) and _FBN_SHELL_CMD.search(command) is not None
+        return _invokes_fbn_helper(tool_input.get("command"))
     return False
 
 
@@ -132,11 +222,13 @@ def _turns(messages, completed_before=None):
             if not isinstance(outcome, str) or outcome not in _OUTCOMES:
                 raise OpenCodeExportError()
             if pending:
-                # Exclude an earlier FBN control turn structurally, not by
-                # guessing from ordinary user prose that mentions a summary.
+                # A native FBN tool is an explicit control call. Local skills
+                # also need invocation intent: loading or testing the helper
+                # during installation/debugging remains original work.
+                local_requested = any(_requests_fbn_analysis(row) for row in pending)
                 fbn_control = any(
                     row.get("type") == "assistant" and isinstance(row.get("content"), list)
-                    and any(_is_fbn_control_part(part) for part in row["content"])
+                    and any(_is_fbn_control_part(part, local_requested=local_requested) for part in row["content"])
                     for row in pending)
                 if not fbn_control:
                     turns.append((pending, end, _OUTCOMES[outcome]))
