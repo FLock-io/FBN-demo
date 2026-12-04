@@ -192,15 +192,14 @@ console.log(JSON.stringify(result));
             self.assertEqual({tool["name"] for tool in replies[1]["result"]["tools"]},
                              {"summarize_current_session", "bind_current_session"})
             self.assertEqual(catalog.stderr, "")
-            opencode = subprocess.run(["node", "--experimental-strip-types",
-                                      str(bundle / ".opencode/extensions/fbn-session-analysis.ts"),
-                                      "--python", sys.executable],
-                                     input="\n".join(map(json.dumps, messages)) + "\n", cwd=work,
-                                     env=env, capture_output=True, text=True, timeout=10)
-            self.assertEqual(opencode.returncode, 0, opencode.stderr)
-            replies = [json.loads(line) for line in opencode.stdout.splitlines()]
-            self.assertEqual([tool["name"] for tool in replies[1]["result"]["tools"]],
-                             ["summarize_current_session"])
+            # OpenCode uses the pure local skill launcher with no MCP server.
+            self.assertFalse((bundle / ".opencode/extensions/fbn-session-analysis.ts").exists())
+            opencode_env = {key: value for key, value in env.items() if key != "OPENCODE_SESSION_ID"}
+            opencode = subprocess.run([sys.executable, "-B", str(bundle / "scripts/fbn_opencode_session.py")],
+                                      cwd=work, env=opencode_env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(opencode.returncode, 1)
+            self.assertEqual(json.loads(opencode.stdout),
+                             {"status": "deferred", "error_code": "opencode_session_context_required"})
             self.assertEqual(opencode.stderr, "")
 
 

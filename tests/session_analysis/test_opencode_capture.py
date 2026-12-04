@@ -143,9 +143,37 @@ class OpenCodeCaptureTests(unittest.TestCase):
         self.assertEqual(result["conversation"]["messages"], original["conversation"]["messages"])
         self.assertEqual(result["session"], original["session"])
 
+    def test_prior_local_skill_fbn_turn_is_not_assessed_as_work(self):
+        for tool_part in (
+            {"type": "tool", "name": "skill", "state": {"input": {"id": "fbn-session-analysis-opencode"}}},
+            {"type": "tool", "name": "shell", "state": {"input": {
+                "command": "python3 -B /fictional/fbn/session_analysis/skill/scripts/fbn_opencode_session.py --no-save-submission"}}},
+            {"type": "tool", "name": "shell", "state": {"input": {
+                "command": "python3 -B -m fbn.session_analysis.opencode_skill"}}},
+        ):
+            with self.subTest(tool=tool_part["name"]):
+                document = export()
+                original = read_export(document, "fictional-fingerprint")
+                appended = [
+                    {"type": "user", "text": "@fbn-session-analysis-opencode", "files": []},
+                    {"type": "assistant", "content": [tool_part],
+                     "tokens": {"input": 99, "output": 99}, "finish": "tool-calls"},
+                    {"type": "assistant", "content": [{"type": "text", "text": "Fictional feedback complete."}], "finish": "stop"},
+                    {"type": "idle", "outcome": "succeeded"},
+                ]
+                for index, message in enumerate(appended, len(document["messages"])):
+                    document["messages"].append({**message, "id": "msg_fictional_" + str(index),
+                                                 "time": {"created": 1794276000000 + index * 1000}})
+                result = read_export(document, "other-fingerprint")
+                self.assertEqual(result["usage"], original["usage"])
+                self.assertEqual(result["conversation"]["messages"], original["conversation"]["messages"])
+                self.assertEqual(result["session"], original["session"])
+
     def test_summary_request_without_native_fbn_tool_is_genuine_work(self):
         document = export()
         document["messages"][1]["text"] = "Write a summary about the FBN project."
+        document["messages"][2]["content"].append(
+            {"type": "tool", "name": "shell", "state": {"input": {"command": "cat fbn_opencode_session.py"}}})
         result = read_export(document, "fictional-fingerprint")
         self.assertEqual(result["usage"]["turns"], 1)
         self.assertIn("Write a summary about the FBN project.", str(result["conversation"]["messages"]))

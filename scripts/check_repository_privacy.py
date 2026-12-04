@@ -67,7 +67,7 @@ def main():
     names = set(subprocess.check_output(["git", "ls-files", "-z"], cwd=args.root).decode().split("\0"))
     source_paths = ["fbn", "web", "tests", "scripts", "api", ".github", "docs/history", "docs/examples", "docs/proposals",
                     "integrations", ".codex/extensions", ".codex/hooks.json", ".codex/README.md",
-                    ".dsh/extensions", ".dsh/skills", ".opencode/extensions", ".opencode/skills",
+                    ".dsh/extensions", ".dsh/skills", ".opencode/skills",
                     "README.md", "AGENTS.md", "docs/architecture.md", "docs/usage.md", "docs/development.md"]
     names.update(subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z", "--"] + source_paths,
                                         cwd=args.root).decode().split("\0"))

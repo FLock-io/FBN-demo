@@ -16,7 +16,6 @@ HOST_RESOURCES = (
     ".codex/extensions/fbn-session-analysis.ts",
     ".codex/hooks.json",
     ".codex/README.md",
-    ".opencode/extensions/fbn-session-analysis.ts",
     ".dsh/extensions/fbn-session-analysis.ts",
     "scripts/harness/python-mcp.ts",
     "integrations/codex/smoke.py",

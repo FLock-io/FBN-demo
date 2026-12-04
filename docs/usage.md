@@ -11,11 +11,11 @@
 - OpenCode Go is the model provider used to evaluate OpenCode Desktop exports.
 - DSH means DeepSeek Harness Desktop, which exports a structured session log in a ZIP archive.
 - An OpenCode variant is a named model setting. Reasoning effort is the configured level of reasoning.
-- Model Context Protocol (MCP) is the interface OpenCode uses to call the local FBN tool.
+- Model Context Protocol (MCP) is the interface used by the optional Codex local tool integration.
 - API key: the credential used to authenticate model requests.
 - Runtime binding: the host's receiving session and invocation identity, independent of model-supplied arguments. Hook: host integration invoked at a defined event. Controller: executable code managing one source-bound analysis and feedback exchange.
 - SDK: software development kit, providing a host's programmatic runtime interfaces. App-server: the Codex interface used by its clients.
-- TypeScript: typed JavaScript, used by the `.ts` host entry points. Node.js: the runtime executing the Codex/OpenCode entries with built-in type stripping.
+- TypeScript: typed JavaScript, used by the `.ts` host entry points. Node.js: the runtime executing the optional Codex entry with built-in type stripping.
 - `exec_command` / `write_stdin`: Codex shell tools for starting a process and sending input. `tty: true` keeps a terminal's input open between tool calls.
 - Choice prompt: a host-rendered form with selectable answer options. `request_user_input_async`: Codex's built-in choice-prompt tool.
 - pi: a coding-agent harness that saves each conversation as a JSONL session file. Its branches form a tree; the last entry is the current position.
@@ -72,34 +72,24 @@ Invoke the registered `summarize_current_session` tool through the canonical ski
 
 ### OpenCode current conversation
 
-In OpenCode Desktop, invoke `@fbn-session-analysis-opencode` in the conversation you want to summarize. The target native backend exercised during this implementation is version 2.3.2. The local MCP tool takes the session ID from OpenCode, verifies it against the export, and analyzes the turns completed before the invocation. OpenCode presents the three feedback questions together in the same conversation. Submit the form to include your answers in the same restricted report. Choose Skip for individual questions or to submit without feedback. Dismissing the form defers the save. The skill can save to an explicitly requested directory or return a preview. An unavailable session, an ID mismatch, or a session with no completed turns stops the run.
+In OpenCode Desktop, invoke `@fbn-session-analysis-opencode` in the conversation you want to summarize (or point OpenCode directly at `.opencode/skills/fbn-session-analysis-opencode/SKILL.md`). The target native backend exercised during this implementation is version 2.3.2. No MCP server, plugin registration, `opencode.json` edit or Node.js runtime is required.
 
-To make the skill and tool available across projects, add the following entries to the OpenCode user configuration. Replace `/absolute/path/to/FBN-demo` with the checkout path, then reload OpenCode configuration.
+To install the skill globally across projects, link it into OpenCode's standard skills directory (replacing `/absolute/path/to/FBN-demo` with the checkout path):
 
-```json
-{
-  "skills": ["/absolute/path/to/FBN-demo/.opencode/skills"],
-  "mcp": {
-    "servers": {
-      "fbn": {
-        "type": "local",
-        "command": ["node", "--experimental-strip-types", "/absolute/path/to/FBN-demo/.opencode/extensions/fbn-session-analysis.ts"],
-        "cwd": "/absolute/path/to/FBN-demo",
-        "codemode": false,
-        "timeout": { "startup": 30000, "catalog": 30000, "execution": 1800000 }
-      }
-    }
-  }
-}
+```bash
+mkdir -p ~/.config/opencode/skills
+ln -s /absolute/path/to/FBN-demo/.opencode/skills/fbn-session-analysis-opencode ~/.config/opencode/skills/fbn-session-analysis-opencode
 ```
 
-The Desktop tool uses `FBN_OPENCODE_GO_API_KEY` if set. Otherwise it uses the OpenCode Go API key already configured in Desktop. The raw export stays in memory.
+OpenCode Desktop also discovers skills from `.opencode/skills/` inside the checkout, `~/.agents/skills/` and `~/.claude/skills/`.
 
-The TypeScript entry needs Node.js 22.23+ and starts the existing Python backend; `FBN_PYTHON` selects Python when needed. Use an absolute Node executable if required by the host's search path. The same entry works from an extracted bundle, discovering its Python runtime automatically. The existing skill name and native form are unchanged.
+When invoked, OpenCode's built-in `shell` tool injects `OPENCODE_SESSION_ID` automatically and runs `fbn/session_analysis/skill/scripts/fbn_opencode_session.py` (with `timeout: 1800000`). The helper reads `OPENCODE_SESSION_ID`, verifies it against the active session export, and analyzes the turns completed before the invocation. It then opens one native OpenCode grouped feedback form directly in that conversation with all three questions. Submit the form to include your answers in the same restricted report. Choose Skip for individual questions or to submit without feedback. Dismissing the form defers the save. Pass `--output-directory /absolute/path` to save to an explicitly requested directory, `--no-save-submission` for a preview, or `--inspect` for a binding-only check with no evaluator calls or writes. An unavailable session, an ID mismatch, or a session with no completed turns stops the run.
 
-Current-session capture and native feedback use the same authenticated running loopback service, frozen for that invocation. The adapter does not start a nested CLI exporter: on the tested host, that could recover stale tool calls and interrupt the owning conversation. Explicit saved-export batch analysis remains available. OpenCode's native forms use their session-owned HTTP interface; its legacy MCP elicitation fallback was not demonstrated to preserve the active call's session ownership and is not used here.
+The local helper uses `FBN_OPENCODE_GO_API_KEY` if set. Otherwise it uses the OpenCode Go API key already configured in Desktop. The raw export stays in memory. An extracted portable bundle provides the same helper under `scripts/fbn_opencode_session.py`.
 
-Set the explicit execution timeout shown above rather than relying on a version-specific host default. The adapter's 600-second feedback budget starts when feedback opens and is separate from bounded evaluation/export work. It re-exports the same session and cutoff before publication; later work outside that prefix is excluded, while changed earlier work prevents saving. Actual output access is checked before evaluator calls and again when publishing.
+Current-session capture, interruption monitoring and native feedback use the same authenticated running loopback service (`~/.local/state/opencode/service.json`), frozen for that invocation. The helper does not start a nested CLI exporter: on the tested host, that could recover stale tool calls and interrupt the owning conversation. Explicit saved-export batch analysis remains available.
+
+The helper's 600-second feedback budget starts when the native form opens and is separate from bounded evaluation/export work. It re-exports the same session and cutoff before publication; later work outside that prefix is excluded, while changed earlier work prevents saving. Actual output access is checked before evaluator calls and again when publishing.
 
 For batch analysis of a separately selected, completed OpenCode Desktop conversation, export it as native V2 JSON and run:
 

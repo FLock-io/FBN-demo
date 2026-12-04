@@ -19,6 +19,32 @@ _STEPS = {"user", "assistant", "shell", "compaction", "synthetic"}
 _TOOL_NAMES = {"bash": "shell", "read": "read_file", "write": "write_file", "edit": "apply_patch",
                "apply_patch": "apply_patch", "websearch": "search", "webfetch": "web"}
 _FBN_TOOL = re.compile(r"^fbn(?:[._-][A-Za-z0-9_-]+)*[._]summarize_current_session$")
+_FBN_SKILL_ID = "fbn-session-analysis-opencode"
+_FBN_SHELL_CMD = re.compile(
+    r"(?:^|[;&|\n]\s*)(?:(?:\S*python\d*(?:\.\d+)*)\s+(?:-\S+\s+)*)?"
+    r"(?:'[^']*[/\\]fbn_opencode_session\.py'|\"[^\"]*[/\\]fbn_opencode_session\.py\""
+    r"|(?:\S*[/\\])?fbn_opencode_session\.py|-m\s+fbn\.session_analysis\.opencode_skill)(?:\s|$)"
+)
+
+
+def _is_fbn_control_part(part):
+    if not isinstance(part, dict) or part.get("type") != "tool":
+        return False
+    name = part.get("name")
+    if not isinstance(name, str):
+        return False
+    if _FBN_TOOL.fullmatch(name):
+        return True
+    state = part.get("state")
+    tool_input = state.get("input") if isinstance(state, dict) else None
+    if not isinstance(tool_input, dict):
+        return False
+    if name == "skill":
+        return tool_input.get("id") == _FBN_SKILL_ID or tool_input.get("name") == _FBN_SKILL_ID
+    if name in {"shell", "bash"}:
+        command = tool_input.get("command")
+        return isinstance(command, str) and _FBN_SHELL_CMD.search(command) is not None
+    return False
 
 
 def _object(value):
@@ -106,14 +132,11 @@ def _turns(messages, completed_before=None):
             if not isinstance(outcome, str) or outcome not in _OUTCOMES:
                 raise OpenCodeExportError()
             if pending:
-                # The native tool owns both analysis and its feedback form.
                 # Exclude an earlier FBN control turn structurally, not by
                 # guessing from ordinary user prose that mentions a summary.
                 fbn_control = any(
                     row.get("type") == "assistant" and isinstance(row.get("content"), list)
-                    and any(isinstance(part, dict) and part.get("type") == "tool"
-                            and isinstance(part.get("name"), str) and _FBN_TOOL.fullmatch(part["name"])
-                            for part in row["content"])
+                    and any(_is_fbn_control_part(part) for part in row["content"])
                     for row in pending)
                 if not fbn_control:
                     turns.append((pending, end, _OUTCOMES[outcome]))

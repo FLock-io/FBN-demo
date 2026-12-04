@@ -1,31 +1,5 @@
 # FBN-demo — Local Session Analysis & Benchmark Companion
 
-## Glossary
-
-- **AI / Harness:** Artificial intelligence / the application hosting an agent conversation.
-- **API / HTTP:** Application programming interface / Hypertext Transfer Protocol, used for local browser and tool requests.
-- **CLI / SDK / UI / UX:** Command-line interface / software development kit / user interface / user experience.
-- **Codex / Claude:** Agent environments whose conversations FBN can analyse; Claude also provides in-conversation evaluation.
-- **HTML / CSS / JavaScript:** The browser's markup, styling, and programming languages.
-- **JSON / JSONL / CSV / SQLite / ZIP:** Structured text records / one JSON record per line / a text table / the local database format / a compressed archive.
-- **Node.js / TypeScript:** The runtime executing JavaScript / typed JavaScript used for native host entry points.
-- **Configuration:** Reported `(model, reasoning_effort)` pair used for the work.
-- **DSH:** DeepSeek Harness Desktop, an agent app supporting session-log ZIP exports and native TypeScript extensions.
-- **Evaluator:** The configured model/service that generates session narrative, evidence, and outcome assessments (defaults to `gpt-6-luna` medium via Codex for Codex/Pi, or `deepseek-v4.1-flash` high via OpenCode Go for OpenCode/DSH; Claude self-evaluates in the `claude/` skill).
-- **FBN:** FLock Benchmark Network.
-- **Fixture:** Fictional data used for tests, examples, and the hosted demo.
-- **Hook:** A host-triggered action (e.g., Codex `PreToolUse`) run before a tool call to bind the receiving conversation.
-- **MCP:** Model Context Protocol, used by local Codex and OpenCode tool integrations.
-- **OpenCode Desktop / OpenCode Go:** The agent desktop app and the model service used to evaluate OpenCode and DSH sessions.
-- **Pi:** A coding-agent harness saving JSONL session trees, extended via `.pi/extensions/fbn-session-analysis.ts`.
-- **Portable bundle:** A self-contained ZIP archive (`output/build/*.zip`) that runs outside this checkout.
-- **Private archive:** An explicitly requested local JSON file (`fbn-private-session-archive-1`) containing detailed conversation, narrative, and evidence.
-- **Restricted submission:** The default saved JSON report (`fbn-session-submission-1`) containing only allowlisted labels, counts, dates, outcomes, and optional human feedback.
-- **Reviewed feedback:** Explicit answers supplied by a human, always stored separately from automatic model assessments.
-- **Session / Task / Work turn:** One conversation (potentially multiple tasks) / one user objective / one cycle of agent work.
-- **Skill:** Reusable agent instructions (`SKILL.md`) paired with helper scripts.
-- **Snapshot:** A static, fixed export of explicitly selected local data for read-only sharing.
-
 **FBN-demo** (FLock Benchmark Network) is a local-first Python and browser application for capturing completed work from AI coding/agent conversations, evaluating session outcomes with a configured evaluation model, recording human review feedback, and comparing model/reasoning configurations.
 
 - **Zero external Python dependencies:** runs on Python 3.9+ standard library and vanilla HTML/CSS/JavaScript.
@@ -69,7 +43,7 @@ Agent conversations (Codex / OpenCode / DSH / Pi / Claude) or saved exports
 | Requirement | Needed For | Notes |
 |---|---|---|
 | **Python 3.9+** | Everything (web app, CLI, all skills) | Standard library only — no `pip install` needed. |
-| **Node.js 22.23+** | Optional TypeScript host entry points (`.codex`, `.opencode`, `.dsh`, `.pi`) and dev test suite | Uses built-in `--experimental-strip-types` (no build step). |
+| **Node.js 22.23+** | Optional TypeScript host entry points (`.codex`, `.dsh`, `.pi`) and dev test suite | Uses built-in `--experimental-strip-types` (no build step). |
 | **Evaluation model access** | Session summary and analysis | You need to provide access to the evaluation model used for session summary and analysis (e.g., signed-in Codex CLI, or OpenCode Go via `FBN_OPENCODE_GO_API_KEY` / OpenCode Desktop). By default, FBN uses `gpt-6-luna` (medium reasoning) for Codex and Pi, and `deepseek-v4.1-flash` (high reasoning) for OpenCode and DSH, but it is up to you to choose whichever model you deem appropriate. |
 | **`zstd` CLI** *(optional)* | DSH compatibility skill reading compressed local logs | Only needed if using `.dsh/skills/fbn-session-analysis-dsh`. |
 | **CodexBar** *(optional)* | Local companion usage capture on macOS | Optional; the app works without it. |
@@ -120,7 +94,7 @@ In-conversation skills and native extensions run **independently** of the browse
 |---|---|---|---|---|
 | **Codex** | Local skill *(default — no server/hook needed)* | `$fbn-session-analysis` or point Codex at `SKILL.md` | Codex (`gpt-6-luna`, medium) | Built-in choice prompt (`request_user_input_async`) |
 | **Codex** *(optional)* | MCP server + `PreToolUse` hook | Ask assistant to call `summarize_current_session` | Codex (`gpt-6-luna`, medium) | Native MCP elicitation form |
-| **OpenCode Desktop** | Local MCP server + skill | `@fbn-session-analysis-opencode` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native OpenCode grouped form |
+| **OpenCode Desktop** | Local skill *(no MCP server or plugin needed)* | `@fbn-session-analysis-opencode` or point OpenCode at `SKILL.md` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native OpenCode grouped form |
 | **DSH** | Native TS extension *(SDK/developer profile)* | `/fbn-session-analysis` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native DSH grouped form |
 | **DSH** *(Desktop compat)* | Local Bash skill | Select `fbn-session-analysis-dsh` | OpenCode Go (`deepseek-v4.1-flash`, high) | DSH `ask_user_question` choice form |
 | **Pi** | Native TS extension | `/fbn-session-analysis` | Codex (`gpt-6-luna`, medium) | Sequential Pi menus *(shows preview above editor)* |
@@ -182,26 +156,16 @@ Full registration and hook-verification details live in [`.codex/README.md`](.co
 
 ### OpenCode Desktop
 
-Requires Node.js 22.23+ and an OpenCode Go credential (either already configured in OpenCode Desktop or supplied via `FBN_OPENCODE_GO_API_KEY`).
+Requires Python 3.9+ and an OpenCode Go credential (either already configured in OpenCode Desktop or supplied via `FBN_OPENCODE_GO_API_KEY`). **No MCP server, plugin, `opencode.json` edit, or Node.js installation is needed.**
 
-1. **Register the skill and local MCP server** by merging this fragment into your OpenCode Desktop user configuration, then reload configuration or restart OpenCode:
+1. **Install globally** across projects via a standard OpenCode skill symlink (or use automatically inside the `FBN-demo` checkout via `.opencode/skills/`):
 
-   ```json
-   {
-     "skills": ["/absolute/path/to/FBN-demo/.opencode/skills"],
-     "mcp": {
-       "servers": {
-         "fbn": {
-           "type": "local",
-           "command": ["node", "--experimental-strip-types", "/absolute/path/to/FBN-demo/.opencode/extensions/fbn-session-analysis.ts"],
-           "cwd": "/absolute/path/to/FBN-demo",
-           "codemode": false,
-           "timeout": { "startup": 30000, "catalog": 30000, "execution": 1800000 }
-         }
-       }
-     }
-   }
+   ```bash
+   mkdir -p ~/.config/opencode/skills
+   ln -s /absolute/path/to/FBN-demo/.opencode/skills/fbn-session-analysis-opencode ~/.config/opencode/skills/fbn-session-analysis-opencode
    ```
+
+   *(OpenCode Desktop also auto-discovers `~/.agents/skills/` and `~/.claude/skills/`, or you can ask OpenCode directly to read `/absolute/path/to/FBN-demo/.opencode/skills/fbn-session-analysis-opencode/SKILL.md` without installing anything.)*
 
 2. **Invoke in the conversation to analyse:**
 
@@ -209,7 +173,7 @@ Requires Node.js 22.23+ and an OpenCode Go credential (either already configured
    @fbn-session-analysis-opencode
    ```
 
-   Optionally ask for preview-only (`no_save: true`) or an absolute destination directory (`output_directory`). OpenCode binds the current session ID automatically and opens one grouped native feedback form.
+   Optionally ask for preview-only (`--no-save-submission`) or an absolute destination directory (`--output-directory /absolute/path/to/reports`). OpenCode injects `OPENCODE_SESSION_ID` into its built-in `shell` tool automatically; the local Python helper (`fbn/session_analysis/skill/scripts/fbn_opencode_session.py`) exports the current session, runs the OpenCode Go evaluator, opens one native OpenCode grouped feedback form directly in that conversation, and saves the restricted report.
 
 ---
 
@@ -304,7 +268,7 @@ The Claude skill lives under [`claude/`](claude/SKILL.md). Unlike the external-e
 
 ## Command-Line Usage (Batch & Maintenance)
 
-> **Tip:** Do not run `.codex/extensions/*.ts` or `.opencode/extensions/*.ts` directly in a terminal — those start stdio protocol servers waiting for a host. For terminal/batch automation over saved session files, use `python3 -m fbn session-analysis`.
+> **Tip:** Do not run `.codex/extensions/*.ts` directly in a terminal — that starts a stdio protocol server waiting for a host. For terminal/batch automation over saved session files, use `python3 -m fbn session-analysis`.
 
 ### Analyse Saved Session Files (Batch Mode)
 
@@ -377,7 +341,7 @@ Existing detailed-capture commands remain available for maintaining older privat
 |---|---|---|
 | `FBN_OPENCODE_GO_API_KEY` | OpenCode & DSH evaluators | API key for OpenCode Go (`deepseek-v4.1-flash`). Optional in OpenCode/DSH desktop flows if OpenCode Desktop already stores a key. |
 | `FBN_CODEX_EXECUTABLE` | Codex & Pi evaluators | Explicit path to the `codex` binary (otherwise checks bundled macOS app paths and `PATH`). |
-| `FBN_PYTHON` | `.codex`, `.opencode`, `.dsh`, `.pi` TS entries | Explicit Python 3.9+ executable path when the host does not inherit your shell `PATH`. |
+| `FBN_PYTHON` | `.codex`, `.dsh`, `.pi` TS entries | Explicit Python 3.9+ executable path when the host does not inherit your shell `PATH`. |
 | `FBN_SESSION_ANALYSIS_LAUNCHER` | `.pi/extensions/fbn-session-analysis.ts` | Path to an extracted portable bundle's `scripts/fbn_session_analysis.py` when using Pi outside this checkout. |
 
 ---
@@ -419,7 +383,7 @@ FBN-demo/
 │   └── shared/            # Shared captured-task feedback validation
 ├── web/                   # Browser UI: task-summary/, task-analytics/, dashboard/, shared/
 ├── .codex/                # Optional Codex MCP TS entry point, hooks.json & registration README
-├── .opencode/             # OpenCode MCP TS entry point & opencode skill
+├── .opencode/             # OpenCode Desktop local skill (no MCP server required)
 ├── .dsh/                  # DSH native TS entry point & compatibility skill
 ├── .pi/                   # Pi native TS extension
 ├── claude/                # Self-evaluating Claude chat / Cowork / Claude Code skill & builder
@@ -439,3 +403,31 @@ FBN-demo/
 - **[Development Guide (`docs/development.md`)](docs/development.md)** — Test gates, controlled native smoke checks, portable builds, hosted demo, and snapshot staging.
 - **[Codex MCP Registration (`.codex/README.md`)](.codex/README.md)** — Optional Codex MCP server, `PreToolUse` hook trust review, and smoke-test instructions.
 - **[Historical Reference (`docs/history/README.md`)](docs/history/README.md)** — Dated designs, verification checkpoints, and archived evidence.
+
+---
+
+## Glossary
+
+- **AI / Harness:** Artificial intelligence / the application hosting an agent conversation.
+- **API / HTTP:** Application programming interface / Hypertext Transfer Protocol, used for local browser and tool requests.
+- **CLI / SDK / UI / UX:** Command-line interface / software development kit / user interface / user experience.
+- **Codex / Claude:** Agent environments whose conversations FBN can analyse; Claude also provides in-conversation evaluation.
+- **HTML / CSS / JavaScript:** The browser's markup, styling, and programming languages.
+- **JSON / JSONL / CSV / SQLite / ZIP:** Structured text records / one JSON record per line / a text table / the local database format / a compressed archive.
+- **Node.js / TypeScript:** The runtime executing JavaScript / typed JavaScript used for native host entry points.
+- **Configuration:** Reported `(model, reasoning_effort)` pair used for the work.
+- **DSH:** DeepSeek Harness Desktop, an agent app supporting session-log ZIP exports and native TypeScript extensions.
+- **Evaluator:** The configured model/service that generates session narrative, evidence, and outcome assessments (defaults to `gpt-6-luna` medium via Codex for Codex/Pi, or `deepseek-v4.1-flash` high via OpenCode Go for OpenCode/DSH; Claude self-evaluates in the `claude/` skill).
+- **FBN:** FLock Benchmark Network.
+- **Fixture:** Fictional data used for tests, examples, and the hosted demo.
+- **Hook:** A host-triggered action (e.g., Codex `PreToolUse`) run before a tool call to bind the receiving conversation.
+- **MCP:** Model Context Protocol, used by the optional Codex tool integration.
+- **OpenCode Desktop / OpenCode Go:** The agent desktop app and the model service used to evaluate OpenCode and DSH sessions.
+- **Pi:** A coding-agent harness saving JSONL session trees, extended via `.pi/extensions/fbn-session-analysis.ts`.
+- **Portable bundle:** A self-contained ZIP archive (`output/build/*.zip`) that runs outside this checkout.
+- **Private archive:** An explicitly requested local JSON file (`fbn-private-session-archive-1`) containing detailed conversation, narrative, and evidence.
+- **Restricted submission:** The default saved JSON report (`fbn-session-submission-1`) containing only allowlisted labels, counts, dates, outcomes, and optional human feedback.
+- **Reviewed feedback:** Explicit answers supplied by a human, always stored separately from automatic model assessments.
+- **Session / Task / Work turn:** One conversation (potentially multiple tasks) / one user objective / one cycle of agent work.
+- **Skill:** Reusable agent instructions (`SKILL.md`) paired with helper scripts.
+- **Snapshot:** A static, fixed export of explicitly selected local data for read-only sharing.
