@@ -87,7 +87,8 @@ def preflight_output(policy):
 class InvocationController:
     """Own identity, feedback and publication once; never duplicate analysis."""
 
-    def __init__(self, context_key, event_sink=None, feedback_handler=None, feedback_timeout=600):
+    def __init__(self, context_key, event_sink=None, feedback_handler=None, feedback_timeout=600,
+                 upload_handler=None):
         if not isinstance(context_key, str) or not context_key:
             raise InputError("live_session_context_required", "failed")
         if type(feedback_timeout) not in (int, float) or not 0 < feedback_timeout <= 3600:
@@ -97,6 +98,9 @@ class InvocationController:
         self.event_sink = event_sink
         self.feedback_handler = feedback_handler
         self.feedback_timeout = feedback_timeout
+        # Called once with the completed result, after publication is committed.
+        # It returns the upload block; a failure there never changes the save.
+        self.upload_handler = upload_handler
         self.cancel_event = threading.Event()
         self._condition = threading.Condition(threading.RLock())
         self._commit_lock = threading.RLock()
@@ -252,7 +256,9 @@ class InvocationController:
                 self._verification = None
                 self._verify_id = None
 
-    def run(self, source, profile, policy, executor=None, attempts=2, max_chars=120000):
+    def run(self, source, profile, policy, executor=None, attempts=2, max_chars=120000, upload_handler=None):
+        if upload_handler is not None:
+            self.upload_handler = upload_handler
         with self._condition:
             if self._result is not None:
                 return deepcopy(self._result)
@@ -280,6 +286,11 @@ class InvocationController:
             if acquired:
                 with _ACTIVE_LOCK:
                     _ACTIVE.discard(self.context_key)
+        if result.status == "complete" and self.upload_handler is not None:
+            try:
+                result.upload = self.upload_handler(result.as_dict())
+            except Exception:
+                result.upload = {"mode": "unset", "status": "upload_failed"}
         with self._condition:
             self._terminal = True
             self._result = deepcopy(result)

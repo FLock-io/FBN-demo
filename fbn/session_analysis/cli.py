@@ -42,11 +42,16 @@ def main(argv=None):
     parser.add_argument("--attempts", type=int, choices=(1, 2, 3), default=2)
     parser.add_argument("--operation", choices=("run", "prepare", "validate", "report", "feedback"), default="run")
     parser.add_argument("--submission-file", type=Path)
+    parser.add_argument("--upload", action="store_true",
+                        help="Batch: upload each saved restricted submission to the configured FBN service "
+                             "(explicit consent for this run; the saved upload mode is not used in batch mode).")
     args = parser.parse_args(argv)
     try:
         from .config import resolve_profile
         from .output_policy import OutputPolicy, atomic_write_json, default_submission_directory
         from .submission import attach_feedback, validate_submission
+        from .input import InputError
+        from .upload import after_feedback, after_save
         profile = resolve_profile(args.harness, args.config, source_harness=args.source_harness)
         save_submission = profile.default_save_submission if args.save_submission is None else args.save_submission is not False
         submission_path = args.save_submission if isinstance(args.save_submission, Path) else None
@@ -59,8 +64,12 @@ def main(argv=None):
                 if args.feedback_json is None:
                     raise ValueError("feedback_required")
                 record = attach_feedback(record, json.loads(args.feedback_json))
+                upload = None
                 if save_submission:
                     atomic_write_json(submission_path or args.submission_file, record, validator=validate_submission)
+                    upload = after_feedback(record)
+                _emit({"status": "complete", "valid": True, "submission": record, "upload": upload})
+                return 0
             _emit({"status": "complete", "valid": True, "submission": record})
             return 0
         sources = list(args.session_file)
@@ -85,6 +94,9 @@ def main(argv=None):
             raise ValueError("explicit_session_and_cutoff_required")
         if args.feedback_stdin and args.feedback_json is not None:
             raise ValueError("ambiguous_feedback")
+        if args.upload and (args.mode != "batch" or not save_submission):
+            # In-session runs ask through the host; an upload always needs a saved file.
+            raise InputError("upload_requires_saved_batch_submission", "failed")
         if args.operation == "prepare":
             # Configuration-only restricted preview; never write outgoing packets.
             _emit({"status": "complete", "operation": "prepare", "selected_count": len(sources),
@@ -109,6 +121,7 @@ def main(argv=None):
 
         callback = prompt if args.mode == "in-session" and (args.feedback_stdin or args.feedback_json is not None) else None
         results = []
+        upload_stopped = None
         for index, source in enumerate(sources, 1):
             def destination(value, name):
                 if value is None or len(sources) == 1:
@@ -124,6 +137,14 @@ def main(argv=None):
             source_input = SessionInput(session_file=source, mode=args.mode, cutoff_at=args.cutoff_at,
                                         resume_archive=args.resume_archive, source_harness=args.source_harness)
             result = run_session_analysis(source_input, profile, policy, feedback_prompt=callback, attempts=args.attempts)
+            if result.status == "complete":
+                if upload_stopped is not None:
+                    result.upload = {"mode": "unset", "status": "not_attempted", "reason": upload_stopped}
+                else:
+                    result.upload = after_save(result.as_dict(), interactive=args.mode == "in-session",
+                                               explicit=args.upload)
+                    if result.upload["status"] in {"unauthorized", "setup_incomplete", "rate_limited"}:
+                        upload_stopped = result.upload["status"]
             data = asdict(result)
             results.append(data)
             _emit(data)
@@ -134,7 +155,8 @@ def main(argv=None):
     except Exception as error:
         code = getattr(error, "code", None) or getattr(error, "error_code", None)
         allowed = {"profile_unavailable", "unsupported_harness", "invalid_config", "unsupported_codex_runtime",
-                   "model_unavailable", "evaluator_source_mismatch", "unsupported_execution_profile"}
+                   "model_unavailable", "evaluator_source_mismatch", "unsupported_execution_profile",
+                   "upload_requires_saved_batch_submission"}
         _emit({"status": "failed", "error_code": code if code in allowed else "invalid_request"})
         return 1
 

@@ -97,7 +97,8 @@ def serve(factory, input_stream=None, output_stream=None, feedback_timeout=600):
             raise ProtocolError("invalid_runner_start")
         invocation = factory(message["payload"], controller)
         if (type(invocation) is not dict or not {"source", "profile", "policy", "context_key"} <= set(invocation)
-                or set(invocation) - {"source", "profile", "policy", "context_key", "executor", "attempts"}
+                or set(invocation) - {"source", "profile", "policy", "context_key", "executor", "attempts",
+                                      "upload_handler"}
                 or not isinstance(invocation["context_key"], str) or not invocation["context_key"]):
             raise ProtocolError("invalid_runner_factory")
         controller.context_key = invocation.pop("context_key")

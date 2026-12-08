@@ -232,6 +232,36 @@ def _deadline_connection(client, seconds):
 
 def ask_feedback(session_id, questions, deadline, *, cancel_event=None, client=None):
     """Wait for an answer or dismissal from the session that started the report."""
+    try:
+        form = _form(questions)
+    except (ValueError, TypeError, KeyError):
+        raise InputError("opencode_feedback_unavailable") from None
+    answer = _ask_form(session_id, form, deadline, cancel_event=cancel_event, client=client)
+    try:
+        return _answers(answer)
+    except ValueError:
+        raise InputError("opencode_feedback_unavailable") from None
+
+
+def ask_choice(session_id, question, deadline, *, cancel_event=None, client=None):
+    """Ask one single-choice question (an upload decision); return its value.
+
+    Dismissal, interruption or expiry raises FeedbackPending: never an answer.
+    """
+    labels = [answer["label"] for answer in question["answers"]]
+    form = {"title": question["question"],
+            "fields": [{"key": question["field"], "type": "string", "title": question["question"],
+                        "description": question["detail"], "custom": False,
+                        "options": [{"value": label, "label": label} for label in labels]}],
+            "metadata": {"kind": "mcp-elicitation", "server": "fbn", "message": question["detail"]}}
+    answer = _ask_form(session_id, form, deadline, cancel_event=cancel_event, client=client)
+    if not isinstance(answer, dict) or set(answer) != {question["field"]} or answer[question["field"]] not in labels:
+        raise InputError("opencode_feedback_unavailable")
+    return next(item["value"] for item in question["answers"] if item["label"] == answer[question["field"]])
+
+
+def _ask_form(session_id, form_body, deadline, *, cancel_event=None, client=None):
+    """Open one native form for the session and return its raw answer object."""
     form_path = None
     expired = None
     try:
@@ -245,7 +275,7 @@ def ask_feedback(session_id, questions, deadline, *, cancel_event=None, client=N
         with _cancel_connection(client, cancel_event), _deadline_connection(client, remaining) as expired, client.response(
                 "GET", event_path, timeout=remaining, accept="text/event-stream") as events:
             path = f"/api/session/{session_id}/form"
-            form = client.request("POST", path, _form(questions))
+            form = client.request("POST", path, form_body)
             form_id = form["id"]
             if form["sessionID"] != session_id or not isinstance(form_id, str) or not re.fullmatch(r"frm_[A-Za-z0-9_-]+", form_id):
                 raise ValueError("OpenCode returned a different feedback form")
@@ -254,7 +284,7 @@ def ask_feedback(session_id, questions, deadline, *, cancel_event=None, client=N
             form_path = None
             if state["status"] != "answered":
                 raise FeedbackPending()
-            return _answers(state["answer"])
+            return state["answer"]
     except TimeoutError:
         raise FeedbackPending() from None
     except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError):

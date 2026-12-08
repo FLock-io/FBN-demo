@@ -17,6 +17,7 @@ from .input import InputError, SessionInput, capture_session
 from .output_policy import OutputPolicy, default_submission_directory
 from .submission import validate_feedback
 from .transports.opencode_go import OpenCodeGoExecutor
+from .upload import after_save
 from .workflow import QUESTIONS, run_session_analysis
 
 
@@ -103,9 +104,10 @@ def _inspect_or_run(args):
     executor = OpenCodeGoExecutor(profile, use_desktop_credentials=True)
     result = run_session_analysis(source, profile, policy, executor=executor,
                                   feedback_prompt=lambda _preview, _questions: feedback)
+    upload = after_save(result.as_dict(), interactive=True) if result.status == "complete" else None
     return {"status": result.status, "error_code": result.error_code, "stages": result.stages,
             "saved_submission": result.saved_submission, "submission": result.submission,
-            "coverage": "completed_turns_before_invocation"}
+            "coverage": "completed_turns_before_invocation", "upload": upload}
 
 
 def main(argv=None):

@@ -29,6 +29,7 @@ description: Capture a selected Codex session, OpenCode Desktop conversation, De
 - Choice prompt: a host-rendered form with selectable answer options. `request_user_input_async`: Codex's tool for presenting choice prompts and receiving explicit answers later.
 - MCP: Model Context Protocol, used by the optional Codex tool-server integration. Hook: a host action run before a tool call.
 - Current-session tool: optional executable host integration that binds the receiving conversation and manages feedback. Runtime binding: host-provided session and invocation identity, independent of model-supplied arguments.
+- Upload service: the FBN service that stores restricted submissions sent with the person's own API key. Upload mode: the person's setting, `ask`, `auto` or `never`, stored outside the checkout. Upload block: the `upload` object in a finished result.
 
 ## One complete invocation
 
@@ -101,7 +102,14 @@ Without a private archive, keep application-managed conversation, narrative, evi
 
 Present only the restricted preview, structured stage/error status and requested save links. Do not quote the narrative or private source details into chat. Unknown outcomes are valid analytical results; failed stages are not successful submissions. Preserve previous successful outputs after partial failures. Default retries resume only within the active invocation; a later invocation rereads and recomputes unless an explicitly saved compatible archive is supplied.
 
-The command prepares a local contract, `fbn-session-submission-1`; it neither uploads data nor establishes acceptance by a network service. No global installation, credential change, upload, push or deployment is implied.
+The command prepares a local contract, `fbn-session-submission-1`. Uploading it is a separate, opt-in step governed by the person's upload mode:
+
+- **ask**: after a saved in-session run, one question asks whether to upload this summary. **auto**: the saved summary is uploaded right away. **never**: nothing is sent. With no mode chosen yet, an in-session run asks which mode to use. Previews are never uploaded.
+- Every completed in-session result carries an `upload` block. Follow "Upload step after a saved run" in [the in-session handoff](references/in-session.md): ask the block's question with a choice prompt, then run `scripts/fbn_upload.py decide` with the selected value.
+- Batch mode never asks and never uses the mode. It uploads only with an explicit `--upload`, which requires saving.
+- The person adds their API key with `python3 -m fbn upload setup` in their own terminal. Keys come from `https://fbn-interface.vercel.app`, the built-in service. Never ask for or handle the key in chat.
+
+Only records that pass `validate_submission` are sent, never a private archive. No global installation, credential change, push or deployment is implied.
 
 ## Compatibility and operation
 

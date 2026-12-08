@@ -187,3 +187,37 @@ test('host abort releases an uncooperative question wait and terminates its chil
   abort.abort();
   await assert.rejects(execution);
 });
+
+const shareQuestion = { field: 'share', question: 'Upload this summary to FBN?', detail: 'Restricted report only.',
+  answers: [{ value: 'upload', label: 'Upload' }, { value: 'decline', label: "Don't upload" }] };
+const awaiting = { mode: 'ask', status: 'awaiting_decision', question: shareQuestion, file: '/fictional/reports/dsh.json' };
+
+test('a saved result asks the upload question natively and applies only the explicit answer', async () => {
+  const { ctx, invocation } = host();
+  invocation.rawInput = '';
+  const asked = [];
+  ctx.userQuestions.ask = async req => { asked.push(req.questions); return { answers: [{ id: 'share', selected: ['Upload'] }] }; };
+  const decided = [];
+  const decide = async (_checkout, file, field, value) => { decided.push([file, field, value]); return { mode: 'ask', status: 'uploaded', receipt_id: 'cmfictional01' }; };
+  const bridge = async () => ({ status: 'complete', submission: {}, saved_submission: awaiting.file, upload: awaiting });
+  const result = await adapter.createHandler(ctx, '/fictional', rootSignal(), bridge, {}, decide)(invocation);
+  assert.equal(result.kind, 'success');
+  assert.deepEqual(asked, [[{ id: 'share', question: shareQuestion.question, detail: shareQuestion.detail,
+    options: [{ label: 'Upload' }, { label: "Don't upload" }] }]]);
+  assert.deepEqual(decided, [[awaiting.file, 'share', 'upload']]);
+  assert.ok(result.text.split('\n').includes('Uploaded to FBN (receipt cmfictional01).'));
+});
+
+test('a dismissed or malformed upload answer sends nothing', async () => {
+  for (const response of [{ answers: [] }, { answers: [{ id: 'share', selected: ['Maybe'] }] }, { answers: [{ id: 'other', selected: ['Upload'] }] }]) {
+    const { ctx, invocation } = host();
+    invocation.rawInput = '';
+    ctx.userQuestions.ask = async () => response;
+    const decided = [];
+    const bridge = async () => ({ status: 'complete', submission: {}, saved_submission: awaiting.file, upload: awaiting });
+    const result = await adapter.createHandler(ctx, '/fictional', rootSignal(), bridge, {}, async (...args) => { decided.push(args); return {}; })(invocation);
+    assert.deepEqual(decided, []);
+    assert.ok(result.text.includes('Not uploaded: the upload question was dismissed.'));
+  }
+  assert.throws(() => adapter.uploadForm({ ...shareQuestion, field: 'will_use' }), /invalid_upload_question/);
+});

@@ -20,6 +20,7 @@ from .invocation import InvocationController
 from .live_input import LiveSessionInput
 from .mcp_peer import McpPeer
 from .output_policy import OutputPolicy
+from .upload import after_save, answer_value, resolve_interactively
 from .workflow import FeedbackPending
 
 
@@ -164,6 +165,22 @@ def _feedback_answers(response):
     return answers
 
 
+def _choice_schema(question):
+    return {"type": "object", "properties": {question["field"]: {
+        "type": "string", "title": question["question"], "description": question["detail"],
+        "enum": [answer["label"] for answer in question["answers"]]}}, "required": [question["field"]]}
+
+
+def _choice_answer(question, response):
+    """Only an accepted form with one listed option is an answer."""
+    if not isinstance(response, dict) or response.get("action") != "accept":
+        return None
+    content = response.get("content")
+    if not isinstance(content, dict) or set(content) != {question["field"]}:
+        return None
+    return answer_value(question, content[question["field"]])
+
+
 class CodexSessionTool:
     """One MCP connection contains only live bindings and active requests."""
 
@@ -231,7 +248,14 @@ class CodexSessionTool:
                 request_id, controller.cancel_event)
             return _feedback_answers(result)
 
-        controller = InvocationController("codex:" + binding.session_id, feedback_handler=feedback)
+        def choose(question):
+            return _choice_answer(question, self.request_client("elicitation/create", {
+                "mode": "form", "message": question["detail"], "requestedSchema": _choice_schema(question)},
+                request_id, controller.cancel_event))
+
+        controller = InvocationController(
+            "codex:" + binding.session_id, feedback_handler=feedback,
+            upload_handler=lambda result: resolve_interactively(after_save(result, interactive=True), choose))
         with self._lock:
             if request_id in self._controllers:
                 raise InputError("invocation_already_running")

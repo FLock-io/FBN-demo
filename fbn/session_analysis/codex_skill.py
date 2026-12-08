@@ -16,6 +16,7 @@ from .invocation import InvocationController, PROTOCOL_VERSION, preflight_output
 from .live_input import LiveSessionInput
 from .output_policy import OutputPolicy, OutputPolicyError
 from .submission import validate_feedback
+from .upload import after_save
 from .workflow import FeedbackPending
 
 
@@ -135,7 +136,8 @@ def main(argv=None, *, input_stream=None, output_stream=None):
             return _read_feedback(incoming, controller.cancel_event)
 
         controller = InvocationController("codex-local:" + context.session_id,
-                                          event_sink=emit, feedback_handler=feedback)
+                                          event_sink=emit, feedback_handler=feedback,
+                                          upload_handler=lambda result: after_save(result, interactive=True))
         result = _run(controller, source, profile, policy)
         return 0 if result.status == "complete" else 130 if result.error_code == "cancelled" else 1
     except KeyboardInterrupt:
