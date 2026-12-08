@@ -19,6 +19,7 @@ description: Summarize the current DeepSeek Harness Desktop conversation with FB
 - Choice form means a host-rendered prompt with selectable answer options, rather than a question list in chat text. `ask_user_question` means DSH's built-in tool for presenting those prompts.
 - Bash means DSH's built-in shell execution tool. JSON means structured text records; `null` means deliberately unanswered feedback.
 - SEQ means the cutoff's event sequence number. SHA256 means the content digest used to verify the selected prefix.
+- Upload block means the `upload` object in a finished result: what happened to the saved report under the user's upload mode (ask, auto or never), or the one upload question to ask next. Upload service means the FBN service that stores restricted reports sent with the user's own API key.
 
 ## Native current-conversation command
 
@@ -53,6 +54,14 @@ python3 -B -m fbn.session_analysis.dsh_skill run --cutoff SEQ --checkpoint SHA25
 ```
 
 Use those example values only as the argument shape. Supply the user's actual answers or explicit skip. If Bash returns a background job ID while the evaluator runs, wait for it with DSH's job output tool. Report the restricted result, save location when available and recorded work-token count, labelled partial when applicable.
+
+Then handle the result's `upload` block. If its status is `awaiting_decision` or `setup_required`, ask `upload.question` with `ask_user_question`: show its `detail` and offer exactly its answer labels, in order. After an explicit selection, run from the same checkout:
+
+```bash
+python3 -B -m fbn upload decide --file UPLOAD_FILE --field QUESTION_FIELD --value ANSWER_VALUE
+```
+
+Use `upload.file`, the question's `field` and the selected answer's `value`. If the printed block carries another question (choosing "Ask me each time" is followed by the question for this summary), ask it the same way. A dismissed or unanswered question is not an answer: do not run the command, and report that nothing was uploaded. Report the final status in one line. For `setup_incomplete` or `unauthorized`, tell the user to run `python3 -m fbn upload setup` in their own terminal. Never ask for, accept or repeat an API key in chat. The native `/fbn-session-analysis` command asks these questions itself.
 
 ## Analyse a selected export
 

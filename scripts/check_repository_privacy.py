@@ -18,6 +18,7 @@ PATTERNS = {
         r"-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----"
         r"|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b"
         r"|\bsk-[A-Za-z0-9_-]{20,}\b|\bAKIA[A-Z0-9]{16}\b"
+        r"|\bflk_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])"
         r"|https?://[^\s<>\"]+[?&](?:token|api_key|access_token|signature)=[^\s&<>\"]+",
         re.I),
 }

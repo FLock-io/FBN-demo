@@ -19,6 +19,7 @@ from fbn.session_analysis.input import InputError, normalize_memory
 from fbn.session_analysis.narrative import SUMMARY_EVIDENCE_SCHEMA, validate_narrative
 from fbn.session_analysis.output_policy import OutputPolicy, OutputPolicyError, save_submission_record
 from fbn.session_analysis.submission import SubmissionError, attach_feedback, build_submission, validate_submission
+from fbn.session_analysis.upload import after_save, apply_decision
 from fbn.session_analysis.workflow import QUESTIONS
 
 SURFACES = ("claude-chat", "claude-cowork", "claude-code")
@@ -101,7 +102,7 @@ def finalize(payload, output_directory=None, no_save=False):
     record = attach_feedback(record, payload["feedback"])
     if no_save:
         return {"status": "complete", "source_mode": "model_visible_context",
-                "submission": record, "saved_submission": None}
+                "submission": record, "saved_submission": None, "upload": _upload(evaluator, None)}
     if output_directory is None:
         if evaluator["harness"] == "claude-cowork":
             raise ChatInputError("cowork_output_directory_required")
@@ -117,7 +118,18 @@ def finalize(payload, output_directory=None, no_save=False):
         policy = OutputPolicy(submission_path=directory / ("session-" + suffix + ".json"))
     saved = save_submission_record(record, policy)
     return {"status": "complete", "source_mode": "model_visible_context",
-            "submission": record, "saved_submission": str(saved)}
+            "submission": record, "saved_submission": str(saved), "upload": _upload(evaluator, saved)}
+
+
+def _upload(evaluator, saved):
+    """Uploads run only in Claude Code, where the person has a terminal for setup.
+
+    Claude chat and Cowork have no terminal for entering the key and may not
+    reach the service, so they never upload.
+    """
+    if evaluator["harness"] != "claude-code":
+        return {"mode": "unset", "status": "unsupported_surface"}
+    return after_save({"status": "complete", "saved_submission": str(saved) if saved else None}, interactive=True)
 
 
 def example_envelope():
@@ -168,8 +180,16 @@ def main(argv=None):
     save = finish.add_mutually_exclusive_group()
     save.add_argument("--output-directory")
     save.add_argument("--no-save", action="store_true")
+    decide = commands.add_parser("upload", help="Claude Code only: apply one explicit answer to the upload question.")
+    decide.add_argument("--file", required=True)
+    decide.add_argument("--field", choices=("share", "upload_mode"), required=True)
+    decide.add_argument("--value", required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == "upload":
+            result = apply_decision(Path(args.file), args.field, args.value)
+            print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+            return 0
         if args.command == "contracts":
             result = {"narrative_evidence": SUMMARY_EVIDENCE_SCHEMA, "assessment": ASSESSMENT_SCHEMA,
                       "example_envelope": example_envelope()}

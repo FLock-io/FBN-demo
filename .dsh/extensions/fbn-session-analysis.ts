@@ -3,6 +3,8 @@
 // Native invocation: the host-owned command and receiving conversation.
 // Runner: the shared Python analysis process. Protocol: its validated JSON message exchange.
 // Restricted result: the permitted report, excluding private source content.
+// Upload block: the runner's statement of what happens to a saved report next. Upload decision:
+// one explicit answer to its question, applied by the shared Python upload command.
 import type { ChildProcessByStdio } from 'node:child_process'
 import type { Readable, Writable } from 'node:stream'
 
@@ -29,6 +31,9 @@ interface HostContext {
     input: {hint: string}; handler: (invocation: NativeInvocation) => Promise<NativeResult>}): () => void }
   effect(factory: () => () => Promise<void>, label: string): void
 }
+type UploadQuestion = { field: string; question: string; detail?: string; answers: { value: string; label: string }[] }
+type Decide = (checkout: string, file: string, field: string, value: string, signal: AbortSignal,
+  config?: Configuration) => Promise<JsonObject>
 type Bridge = (checkout: string, payload: JsonObject,
   ask: (questions: NativeQuestion[], signal: AbortSignal) => Promise<JsonObject>,
   verify: (signal: AbortSignal) => Promise<FrozenSource>, signal: AbortSignal,
@@ -57,6 +62,8 @@ const CHOICES: Record<string, Map<string, boolean | string | number | null>> = {
   worked_score: new Map<string, boolean | string | number | null>([...Array.from({ length: 5 }, (_, index): [string, number] => [String(index + 1), index + 1]), ['Skip', null]]),
 }
 const STAGES = ['capture', 'narrative_evidence', 'assessment', 'submission', 'feedback', 'publication']
+const UPLOAD_QUESTIONS = new Set(['awaiting_decision', 'setup_required'])
+const UPLOAD_FIELDS = new Set(['share', 'upload_mode'])
 
 class AdapterError extends Error {
   code: string
@@ -145,6 +152,96 @@ export function feedbackAnswers(response: JsonObject): JsonObject | null {
   return Object.values(answers).every(value => value === null) ? null : answers
 }
 
+export function uploadForm(question: unknown): NativeQuestion[] {
+  const value = question as UploadQuestion
+  if (!value || typeof value !== 'object' || !UPLOAD_FIELDS.has(value.field) || typeof value.question !== 'string'
+      || !Array.isArray(value.answers) || value.answers.length < 2 || value.answers.length > 4
+      || value.answers.some(answer => !answer || typeof answer.value !== 'string' || typeof answer.label !== 'string')) {
+    throw new AdapterError('invalid_upload_question')
+  }
+  return [{ id: value.field, question: value.question, ...(typeof value.detail === 'string' ? { detail: value.detail } : {}),
+    options: value.answers.map(answer => ({ label: answer.label })) }]
+}
+
+export function uploadAnswer(question: UploadQuestion, response: JsonObject): string | null {
+  // Only one listed option, explicitly selected, is an answer. Anything else sends nothing.
+  if (!exact(response, ['answers']) || !Array.isArray(response.answers) || response.answers.length !== 1) return null
+  const [answer] = response.answers
+  if (!answer || typeof answer !== 'object' || answer.id !== question.field || !Array.isArray(answer.selected)
+      || answer.selected.length !== 1 || answer.custom !== undefined && answer.custom !== '') return null
+  return question.answers.find(option => option.label === answer.selected[0])?.value ?? null
+}
+
+function runtimeDirectory(checkout: string): string {
+  return existsSync(join(checkout, 'fbn', 'session_analysis', 'dsh_adapter.py')) ? checkout
+    : existsSync(join(checkout, 'scripts', 'fbn', 'session_analysis', 'dsh_adapter.py')) ? join(checkout, 'scripts')
+      : checkout
+}
+
+export async function runDecide(checkout: string, file: string, field: string, value: string, signal: AbortSignal, config: Configuration = {}): Promise<JsonObject> {
+  signal.throwIfAborted()
+  const child = spawn(config.python ?? process.env.FBN_PYTHON ?? 'python3',
+    ['-B', '-m', 'fbn.session_analysis.upload_cli', 'decide', '--file', file, '--field', field, '--value', value],
+    { cwd: runtimeDirectory(checkout), stdio: ['ignore', 'pipe', 'ignore'] })
+  const stop = () => { try { child.kill('SIGTERM') } catch { /* Already settled. */ } }
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    let output = Buffer.alloc(0)
+    for await (const chunk of child.stdout) {
+      output = Buffer.concat([output, chunk])
+      if (output.length > MAX_RESPONSE) throw new AdapterError('protocol_message_too_large')
+    }
+    await new Promise(resolve => { if (child.exitCode !== null || child.signalCode !== null) resolve(null); else child.once('close', resolve) })
+    const lines = output.toString('utf8').trim().split('\n')
+    const last = JSON.parse(lines[lines.length - 1] || 'null')
+    return last && typeof last === 'object' && typeof last.status === 'string' ? last : { status: 'upload_command_failed' }
+  } catch (error) {
+    if (signal.aborted) throw error
+    return { status: 'upload_command_failed' }
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
+}
+
+export async function resolveUpload(upload: JsonObject | undefined, checkout: string,
+  ask: (questions: NativeQuestion[], signal: AbortSignal) => Promise<JsonObject>, decide: Decide,
+  signal: AbortSignal, config: Configuration = {}): Promise<JsonObject | undefined> {
+  // At most the mode question, then the share question. Dismissal sends nothing.
+  for (let step = 0; step < 3 && upload && UPLOAD_QUESTIONS.has(upload.status); step++) {
+    if (typeof upload.file !== 'string') return { status: 'invalid_upload_question' }
+    const question = upload.question as UploadQuestion
+    let response: JsonObject
+    try {
+      const form = uploadForm(question)
+      response = await waitForHost(() => ask(form, signal), signal)
+    } catch (error) {
+      if (error instanceof AdapterError) return { status: error.code }
+      return { status: 'no_answer' }
+    }
+    const value = uploadAnswer(question, response)
+    if (value === null) return { status: 'no_answer' }
+    upload = await decide(checkout, upload.file, question.field, value, signal, config)
+  }
+  return upload
+}
+
+export function uploadLine(upload: JsonObject | undefined): string | undefined {
+  if (!upload || typeof upload.status !== 'string') return undefined
+  const code = /^[a-z][a-z0-9_]{0,80}$/.test(upload.status) ? upload.status : 'unknown'
+  switch (code) {
+    case 'uploaded': return `Uploaded to FBN${typeof upload.receipt_id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(upload.receipt_id) ? ` (receipt ${upload.receipt_id})` : ''}.`
+    case 'duplicate': return 'Already uploaded to FBN.'
+    case 'declined': return 'Not uploaded: you chose not to upload this summary.'
+    case 'off': return upload.mode === 'never' ? 'Uploads are off (mode: never).' : undefined
+    case 'not_saved': return undefined
+    case 'no_answer': return 'Not uploaded: the upload question was dismissed.'
+    case 'setup_incomplete':
+    case 'unauthorized':
+      return 'Not uploaded: run `python3 -m fbn upload setup` in your own terminal (never paste the key into a chat).'
+    default: return `Not uploaded (${code}). You can retry later with \`python3 -m fbn upload send FILE\`.`
+  }
+}
+
 async function* receive(child: RunnerChild): AsyncGenerator<JsonObject> {
   let buffer = Buffer.alloc(0)
   for await (const chunk of child.stdout) {
@@ -192,9 +289,7 @@ function waitForHost<T>(action: () => Promise<T>, signal: AbortSignal): Promise<
 
 export async function runBridge(checkout: string, payload: JsonObject, ask: Parameters<Bridge>[2], verify: Parameters<Bridge>[3], signal: AbortSignal, config: Configuration = {}): Promise<JsonObject> {
   signal.throwIfAborted()
-  const runtime = existsSync(join(checkout, 'fbn', 'session_analysis', 'dsh_adapter.py')) ? checkout
-    : existsSync(join(checkout, 'scripts', 'fbn', 'session_analysis', 'dsh_adapter.py')) ? join(checkout, 'scripts')
-      : checkout
+  const runtime = runtimeDirectory(checkout)
   const child = spawn(config.python ?? process.env.FBN_PYTHON ?? 'python3', ['-B', '-m', 'fbn.session_analysis.dsh_adapter'], {
     cwd: runtime, stdio: ['pipe', 'pipe', 'ignore'], detached: process.platform !== 'win32',
   })
@@ -304,10 +399,11 @@ function present(result: JsonObject): NativeResult {
     `Work turns: ${submission.timing?.work_turns ?? 'unknown'}. Work tokens: ${tokens}.`,
     `Assessed outcome: ${submission.analytics?.outcomes?.task_success?.label ?? 'unknown'}.`,
     result.saved_submission ? `Saved restricted report: ${result.saved_submission}` : 'Preview only; nothing was saved.',
+    ...[uploadLine(result.upload)].filter((line): line is string => typeof line === 'string'),
   ].join('\n') }
 }
 
-export function createHandler(ctx: HostContext, checkout: string, lifecycle: AbortSignal, bridge: Bridge = runBridge, config: Configuration = {}): (invocation: NativeInvocation) => Promise<NativeResult> {
+export function createHandler(ctx: HostContext, checkout: string, lifecycle: AbortSignal, bridge: Bridge = runBridge, config: Configuration = {}, decide: Decide = runDecide): (invocation: NativeInvocation) => Promise<NativeResult> {
   const active = new Set<string>()
   return async invocation => {
     const session = invocation.agent?.session?.id
@@ -327,6 +423,11 @@ export function createHandler(ctx: HostContext, checkout: string, lifecycle: Abo
           }
           return current
         }, signal, config)
+      if (result.status === 'complete' && result.upload) {
+        result.upload = await resolveUpload(result.upload, checkout,
+          (questions, questionSignal) => ctx.userQuestions.ask({ questions, agent: invocation.agent, signal: questionSignal }),
+          decide, signal, config)
+      }
       return present(result)
     } catch (error) {
       return { kind: 'error', text: signal.aborted ? 'FBN analysis deferred (cancelled).'

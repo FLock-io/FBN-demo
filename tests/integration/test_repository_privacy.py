@@ -42,7 +42,7 @@ class RepositoryPrivacyTests(unittest.TestCase):
                 self.assertEqual(privacy.findings(name, b"{}"), [(name, "private configuration file")])
 
     def test_credential_and_host_identifiers(self):
-        values = ["ghp" + "_" + "x"*30, "prj" + "_" + "x"*20,
+        values = ["ghp" + "_" + "x"*30, "prj" + "_" + "x"*20, "flk" + "_" + "x"*43,
                   "https://example.invalid/?" + "token=" + "fictional-secret"]
         for value in values:
             with self.subTest(value=value):

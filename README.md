@@ -3,7 +3,7 @@
 **FBN-demo** (FLock Benchmark Network) is a local-first Python and browser application for capturing completed work from AI coding/agent conversations, evaluating session outcomes with a configured evaluation model, recording human review feedback, and comparing model/reasoning configurations.
 
 - **Zero external Python dependencies:** runs on Python 3.9+ standard library and vanilla HTML/CSS/JavaScript.
-- **Privacy by default:** detailed transcripts, narratives, and evidence stay in memory; only an allowlisted, restricted JSON report (`fbn-session-submission-1`) is saved locally unless you explicitly opt into a private archive. No data is uploaded automatically.
+- **Privacy by default:** detailed transcripts, narratives, and evidence stay in memory; only an allowlisted, restricted JSON report (`fbn-session-submission-1`) is saved locally unless you explicitly opt into a private archive. Nothing is uploaded unless you set up uploads and choose to send reports (see [Uploading Summaries](#uploading-summaries-optional)).
 - **Multi-harness support:** works with **Codex**, **OpenCode Desktop**, **DeepSeek Harness Desktop (DSH)**, **Pi**, and **Claude** (Claude chat, Cowork, and Claude Code).
 
 ```text
@@ -31,6 +31,7 @@ Agent conversations (Codex / OpenCode / DSH / Pi / Claude) or saved exports
   - [Claude (Chat, Cowork, and Claude Code)](#claude-chat-cowork-and-claude-code)
 - [Command-Line Usage (Batch & Maintenance)](#command-line-usage-batch--maintenance)
 - [What Gets Captured, Analysed & Saved](#what-gets-captured-analysed--saved)
+- [Uploading Summaries (Optional)](#uploading-summaries-optional)
 - [Environment Variables](#environment-variables)
 - [Portable Bundles, Verification & Hosted Demo](#portable-bundles-verification--hosted-demo)
 - [Repository Layout & Further Documentation](#repository-layout--further-documentation)
@@ -299,6 +300,7 @@ Batch mode never prompts interactively; missing human feedback stays `null` and 
 | `--session-name LABEL` | Set a descriptive filename slug instead of deriving one from the source filename. |
 | `--save-private-archive FILE` | Explicitly save an owner-only detailed archive (`fbn-private-session-archive-1`) containing conversation, narrative, and evidence. |
 | `--resume-archive FILE` | Reuse validated stages from an explicitly saved archive when source, profile, prompts, and code still match. |
+| `--upload` | Batch only: upload each saved restricted submission to your configured FBN upload service for this run. Requires saving; see [Uploading Summaries](#uploading-summaries-optional). |
 | `--operation prepare\|validate\|report\|feedback` | Inspect resolved config without model calls (`prepare`), validate a saved submission (`validate`), render (`report`), or attach feedback (`feedback --submission-file FILE --feedback-json JSON`). |
 
 ### Legacy Maintenance Commands
@@ -335,6 +337,43 @@ Existing detailed-capture commands remain available for maintaining older privat
 
 ---
 
+## Uploading Summaries (Optional)
+
+You can send saved restricted submissions to the FBN upload service, where they are linked to the Google account that owns your API key. Only records that pass `validate_submission` are sent: never conversation text, narratives, quotes, file paths, session identifiers or a private archive. Previews are never uploaded.
+
+1. **Get a key** by signing in with Google at [fbn-interface.vercel.app](https://fbn-interface.vercel.app).
+2. **Set up in your own terminal** (never paste the key into an agent chat):
+
+   ```bash
+   python3 -m fbn upload setup
+   ```
+
+   It shows the service address (`https://fbn-interface.vercel.app` by default), asks for the key (hidden input), checks the key with the service, stores it owner-only in your user config folder (`~/.config/fbn/credentials.json`), and asks for an upload mode. `FBN_API_KEY` can be used instead of a stored key. To use another service, for example a local test copy, pass `--base-url` or set `FBN_BASE_URL`.
+
+3. **Choose a mode** (change it any time with `python3 -m fbn upload mode ask|auto|never`):
+
+| Mode | After a saved in-session run |
+|---|---|
+| `ask` | One question: upload this summary, or don't. |
+| `auto` | The summary is uploaded right away. |
+| `never` | Nothing is sent. |
+| *(not chosen yet)* | The next in-session run asks which mode to use. |
+
+Every harness asks in its own native choice form (Codex choice prompt or MCP form, OpenCode form, DSH question form, Pi menu, Claude Code question tool). Dismissing a question sends nothing. Claude chat and Cowork never upload. Batch runs never ask and upload only with `--upload`.
+
+Other commands:
+
+```bash
+python3 -m fbn upload status            # mode, service host and key source (never the key)
+python3 -m fbn upload send FILE...      # upload saved submissions, e.g. after a failed attempt
+python3 -m fbn upload pending           # saved submissions whose latest revision isn't uploaded
+python3 -m fbn upload remove-key        # delete the stored key
+```
+
+Sending the same revision again is safe: the service answers `duplicate`. When you add feedback later (`--operation feedback`), a new revision of an uploaded record is sent automatically in `auto` mode; otherwise send it with `upload send`. The web reviewer does not upload. The service has no deletion path yet. The service's API is documented in the fbn-ui repository (`docs/upload-api.md`).
+
+---
+
 ## Environment Variables
 
 | Variable | Used By | Purpose |
@@ -342,6 +381,9 @@ Existing detailed-capture commands remain available for maintaining older privat
 | `FBN_OPENCODE_GO_API_KEY` | OpenCode & DSH evaluators | API key for OpenCode Go (`deepseek-v4.1-flash`). Optional in OpenCode/DSH desktop flows if OpenCode Desktop already stores a key. |
 | `FBN_CODEX_EXECUTABLE` | Codex & Pi evaluators | Explicit path to the `codex` binary (otherwise checks bundled macOS app paths and `PATH`). |
 | `FBN_PYTHON` | `.codex`, `.dsh`, `.pi` TS entries | Explicit Python 3.9+ executable path when the host does not inherit your shell `PATH`. |
+| `FBN_API_KEY` | Uploads | FBN upload API key, used instead of the stored one and never stored. |
+| `FBN_BASE_URL` | Uploads, tests | Another FBN upload service address (`https://…`), used instead of the built-in `https://fbn-interface.vercel.app` or a `--base-url` override. Tests point it at a closed loopback port. |
+| `FBN_CONFIG_DIR` | Uploads, tests | Folder for upload settings, key and ledger (default `~/.config/fbn`). Tests point it at a temporary folder with uploads off. |
 | `FBN_SESSION_ANALYSIS_LAUNCHER` | `.pi/extensions/fbn-session-analysis.ts` | Path to an extracted portable bundle's `scripts/fbn_session_analysis.py` when using Pi outside this checkout. |
 
 ---
@@ -363,7 +405,7 @@ python3 claude/build_skill.py          # → output/build/fbn-session-analysis-c
 python3 scripts/check.py
 ```
 
-Runs all Python unit/integration tests, Node.js browser & TypeScript tests, temporary portable & Claude bundle checks, maintained-source privacy scanning, and JS/TS syntax checks. *(Local HTTP server tests need permission to bind temporary loopback ports; no model calls or deployments are performed.)*
+Runs all Python unit/integration tests, Node.js browser & TypeScript tests, temporary portable & Claude bundle checks, maintained-source privacy scanning, and JS/TS syntax checks. *(Local HTTP server tests need permission to bind temporary loopback ports. No model calls, uploads or deployments are performed: checks use a temporary upload settings folder with uploads off, and upload tests use a fictional loopback service.)*
 
 ### Fictional Hosted Demo & Read-Only Snapshots
 
@@ -431,3 +473,4 @@ FBN-demo/
 - **Session / Task / Work turn:** One conversation (potentially multiple tasks) / one user objective / one cycle of agent work.
 - **Skill:** Reusable agent instructions (`SKILL.md`) paired with helper scripts.
 - **Snapshot:** A static, fixed export of explicitly selected local data for read-only sharing.
+- **Upload service / Upload mode:** The FBN service storing restricted submissions sent with your API key / your setting (`ask`, `auto` or `never`) for sending saved reports to it.

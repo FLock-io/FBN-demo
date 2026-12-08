@@ -3,10 +3,13 @@
 // Session file: pi's saved record of this conversation. Cutoff: the instant this command starts;
 // later activity is excluded. Restricted submission: the validated FBN record without
 // conversation text, quotes, identities or exact timestamps. Evaluator: the pinned Codex model
-// that FBN runs separately; pi's own model is never used for the analysis.
+// that FBN runs separately; pi's own model is never used for the analysis. Upload mode: the
+// person's choice (ask, auto or never) about sending saved restricted submissions to the FBN
+// upload service; it is set with `python3 -m fbn upload`, never by this extension's arguments.
 //
 // Adds `/fbn-session-analysis` to pi. The command summarises the completed turns of the current
 // conversation, asks the three feedback questions in pi, and saves the restricted submission.
+// When the upload mode asks for it, it then asks one upload question in pi.
 // Usage: `/fbn-session-analysis` (default save), `/fbn-session-analysis no-save` (preview only),
 // or `/fbn-session-analysis /absolute/directory` (save in that directory).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -23,10 +26,38 @@ const LAUNCHER =
   process.env.FBN_SESSION_ANALYSIS_LAUNCHER ||
   join(CHECKOUT, "fbn", "session_analysis", "skill", "scripts", "fbn_session_analysis.py");
 const PYTHON = process.env.FBN_PYTHON || "python3";
+const UPLOADER = join(dirname(LAUNCHER), "fbn_upload.py");
 const STATUS_KEY = "fbn-session-analysis";
+const UPLOAD_QUESTIONS = new Set(["awaiting_decision", "setup_required"]);
 
 type Question = { field: string; question: string; answers: unknown[]; scale?: string };
 type Result = Record<string, any>;
+type UploadQuestion = { field: string; question: string; detail?: string; answers: { value: string; label: string }[] };
+
+function validUploadQuestion(question: unknown): question is UploadQuestion {
+  const value = question as UploadQuestion;
+  return !!value && typeof value.field === "string" && typeof value.question === "string"
+    && Array.isArray(value.answers) && value.answers.length > 1
+    && value.answers.every((answer) => typeof answer?.value === "string" && typeof answer?.label === "string");
+}
+
+export function uploadLine(upload: Result | undefined, savedFile?: string): string | undefined {
+  if (!upload || typeof upload.status !== "string") return undefined;
+  const retry = savedFile ? ` Retry later with \`python3 -m fbn upload send ${savedFile}\`.` : "";
+  switch (upload.status) {
+    case "uploaded": return `Uploaded to FBN (receipt ${upload.receipt_id ?? "recorded"}).`;
+    case "duplicate": return "Already uploaded to FBN.";
+    case "declined": return "Not uploaded: you chose not to upload this summary.";
+    case "off": return upload.mode === "never" ? "Uploads are off (mode: never)." : undefined;
+    case "not_saved": return undefined;
+    case "no_answer": return "Not uploaded: the upload question was dismissed.";
+    case "setup_incomplete":
+    case "unauthorized":
+      return "Not uploaded: run `python3 -m fbn upload setup` in your own terminal (never paste the key into a chat).";
+    case "rejected": return `Not uploaded: the service rejected the summary (${upload.rejection_code ?? "invalid"}).`;
+    default: return `Not uploaded (${upload.status}).${retry}`;
+  }
+}
 
 function answerLabel(value: unknown, question: Question): string {
   if (value === null) return "Skip this question";
@@ -58,6 +89,32 @@ function previewLines(submission: Result | undefined): string[] {
 
 export default function (pi: ExtensionAPI) {
   let running: ChildProcess | undefined;
+
+  // Applies one explicit answer through the shared Python state machine and returns the next block.
+  async function decideUpload(file: string, field: string, value: string): Promise<Result> {
+    if (!existsSync(UPLOADER)) return { status: "upload_launcher_missing" };
+    const child = spawn(PYTHON, ["-B", UPLOADER, "decide", "--file", file, "--field", field, "--value", value],
+      { cwd: dirname(UPLOADER), stdio: ["ignore", "pipe", "ignore"], env: process.env });
+    running = child;
+    let last: Result = { status: "upload_command_failed" };
+    try {
+      const lines = createInterface({ input: child.stdout! });
+      for await (const line of lines) {
+        try {
+          last = JSON.parse(line);
+        } catch {
+          continue;
+        }
+      }
+      await new Promise<void>((done) => {
+        if (child.exitCode !== null || child.signalCode !== null) done();
+        else child.once("close", () => done());
+      });
+    } finally {
+      running = undefined;
+    }
+    return last;
+  }
 
   pi.on("session_shutdown", async () => {
     running?.kill();
@@ -176,7 +233,29 @@ export default function (pi: ExtensionAPI) {
         return;
       }
       const saved = final.saved_submission ? `Saved: ${final.saved_submission}` : "Preview only; nothing was saved.";
-      ctx.ui.notify(["FBN analysis complete.", ...previewLines(final.submission), saved].join("\n"), "info");
+      let upload: Result | undefined = final.upload;
+      // Ask at most the mode question and then the share question; dismissal sends nothing.
+      for (let step = 0; step < 3 && upload && UPLOAD_QUESTIONS.has(upload.status); step++) {
+        const question = upload.question;
+        if (!validUploadQuestion(question) || typeof upload.file !== "string") {
+          upload = { status: "invalid_upload_question" };
+          break;
+        }
+        const labels = question.answers.map((answer) => answer.label);
+        if (question.detail) ctx.ui.setWidget(STATUS_KEY, [question.detail]);
+        const choice = await ctx.ui.select(question.question, labels);
+        ctx.ui.setWidget(STATUS_KEY, undefined);
+        if (choice === undefined) {
+          upload = { status: "no_answer" };
+          break;
+        }
+        ctx.ui.setStatus(STATUS_KEY, "FBN: applying your upload choice…");
+        upload = await decideUpload(upload.file, question.field, question.answers[labels.indexOf(choice)].value);
+        ctx.ui.setStatus(STATUS_KEY, undefined);
+      }
+      const uploaded = uploadLine(upload, final.saved_submission);
+      ctx.ui.notify(["FBN analysis complete.", ...previewLines(final.submission), saved,
+        ...(uploaded ? [uploaded] : [])].join("\n"), "info");
     },
   });
 }

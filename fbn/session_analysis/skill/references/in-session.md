@@ -12,6 +12,8 @@
 - `exec_command` / `write_stdin`: Codex shell tools for starting a process and sending it input. `tty: true` opens a persistent terminal with its input stream kept open.
 - `functions.exec`: a tool wrapper that can call the shell tool from JavaScript in some Codex clients.
 - Choice prompt: a host-rendered form with selectable answer options. `request_user_input_async`: Codex's built-in tool for dispatching such prompts and receiving explicit answers later.
+- Upload service: the FBN service that stores restricted submissions sent with the person's API key. Upload mode: the person's own setting, `ask`, `auto` or `never`, kept outside the checkout.
+- Upload block: the `upload` object in a finished result, stating what happened to the saved submission or which single question to ask next.
 
 ## Current Codex conversation: local launcher
 
@@ -74,3 +76,29 @@ Send a single JSON line to the existing process's standard input. Example of sup
 Map Yes/No to true/false, satisfaction labels to lowercase values and scores to integers. Use `null` only for an explicit Skip selection; all three Skip selections map to the JSON line `null`. End-of-input or process loss is not consent to skip and must leave requested submission publication unfinished. The explicit-file `fbn_session_analysis.py` compatibility helper also accepts `--feedback-json` for answers already supplied or controlled test doubles; the current-chat launcher uses standard input only. Never fabricate human ratings.
 
 Do not end and restart the workflow merely to carry feedback through a file. The active process retains private evidence in memory; restarting requires recomputation unless the user separately requested a compatible private archive. The cutoff excludes the workflow questions, answers and worker activity from work counts and automatic evidence.
+
+## Upload step after a saved run
+
+A completed result carries an `upload` block. For the Codex local launcher it is in the final `completed` event's payload; for the explicit-file helper it is in the emitted result line. The optional native Codex tool, the OpenCode helper, the native DSH command and the pi command ask any upload question in their own native form; for those, only report the returned block.
+
+When `upload.status` is `awaiting_decision` or `setup_required`, ask `upload.question` through the same kind of choice prompt as the feedback questions. Show `upload.question.detail`, and offer exactly the labels in `upload.question.answers`, in order. In Codex:
+
+```json
+{"questions":[{"title":"Upload this summary to FBN?","options":["Upload","Don't upload"]}]}
+```
+
+After an explicit selection, run the shared command with the selected answer's `value`, in the invoking conversation's shell:
+
+```bash
+python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" decide --file "UPLOAD_FILE" --field QUESTION_FIELD --value ANSWER_VALUE
+```
+
+`UPLOAD_FILE` is `upload.file`. The command prints the next upload block. If that block carries a question again (choosing "Ask me each time" is followed by the share question for this summary), ask it the same way. There are at most two questions. A dismissed, invisible or unanswered prompt is not an answer: do not run `decide`, and report that nothing was uploaded.
+
+Report the final block in one line:
+
+- `uploaded`: uploaded, with `receipt_id`. `duplicate`: already uploaded. `declined`: not uploaded, by choice. `off`: uploads are switched off. `not_saved`: a preview is never uploaded.
+- `setup_incomplete` or `unauthorized`: tell the person to run `python3 -m fbn upload setup` in their own terminal, outside this conversation. Never ask for the API key in chat, never accept one, and never pass one to a command. If someone pastes a key, do not repeat it; suggest creating a new key on the FBN site.
+- Any other status: not uploaded, with the status code. Where the block includes `retry`, the person can send the file later with `python3 -m fbn upload send FILE`.
+
+Never run `decide` or `send` without the person's explicit selection in this conversation. The key and any service address override come only from the person's own settings or environment; `decide` and `send` accept neither as an argument. Do not change the upload mode on the person's behalf.

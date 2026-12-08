@@ -42,11 +42,14 @@ class WorkflowResult:
     saved_private_archive: str = None
     error_code: str = None
     reused_stages: list = field(default_factory=list)
+    # Set by the application layer after publication; the workflow never uploads.
+    upload: dict = None
 
     def as_dict(self):
         return {"status": self.status, "stages": dict(self.stages), "submission": self.submission,
                 "saved_submission": self.saved_submission, "saved_private_archive": self.saved_private_archive,
-                "error_code": self.error_code, "reused_stages": list(self.reused_stages)}
+                "error_code": self.error_code, "reused_stages": list(self.reused_stages),
+                "upload": deepcopy(self.upload)}
 
     to_dict = as_dict
 

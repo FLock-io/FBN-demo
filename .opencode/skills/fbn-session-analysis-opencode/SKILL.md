@@ -19,6 +19,7 @@ description: Summarise the current OpenCode Desktop conversation through FBN and
 - Work tokens are the model usage recorded for the original conversation.
 - An OpenCode variant is a named model setting. Reasoning effort is the configured level of reasoning.
 - Invocation controller means the shared executable code that owns the current run, feedback and publication.
+- Upload block means the `upload` object in the helper's result: what happened to the saved report under the user's upload mode (ask, auto or never). Upload service means the FBN service that stores restricted reports sent with the user's own API key.
 
 ## Summarise this conversation
 
@@ -53,6 +54,8 @@ The helper re-exports the same session before saving and verifies the selected w
 Use this single helper for the whole run. Never delegate the call to a subagent, pass a session ID as an argument, export through a separate CLI command, list sessions, or use an ID found in messages, examples or tool output. An earlier reference to another conversation is evidence within this conversation, never a source selection.
 
 If `OPENCODE_SESSION_ID` or the local service is unavailable, the session cannot be verified, or no previous turn has closed, stop and report that condition. For a summary of a different conversation, ask the user to invoke `@fbn-session-analysis-opencode` there. Present the restricted submission and its save location if available.
+
+After saving, the helper itself applies the user's upload mode: it may open one more native form asking whether to upload this summary, or, the first time, which upload mode to use. Do not ask these questions yourself and do not run upload commands. Report the result's `upload` block in one line: `uploaded` with its `receipt_id`, `duplicate`, `declined`, `off`, `no_answer` (the form was dismissed, so nothing was sent), or another status code. For `setup_incomplete` or `unauthorized`, tell the user to run `python3 -m fbn upload setup` in their own terminal. Never ask for, accept or repeat an API key in chat.
 
 Report the recorded work-token total from `work_usage.total_tokens`. Label it partial when `work_usage.partial` is true and a total is available. If the total is null, report it as unavailable.
 

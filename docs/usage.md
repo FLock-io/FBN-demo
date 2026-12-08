@@ -20,6 +20,8 @@
 - Choice prompt: a host-rendered form with selectable answer options. `request_user_input_async`: Codex's built-in choice-prompt tool.
 - pi: a coding-agent harness that saves each conversation as a JSONL session file. Its branches form a tree; the last entry is the current position.
 - pi extension: a TypeScript plug-in that adds a command to pi. Thinking level: pi's name for reasoning effort.
+- Upload service: the FBN service that stores restricted submissions sent with a personal FBN API key. Upload mode: `ask`, `auto` or `never`, the setting deciding what happens to a saved submission.
+- Upload ledger: a local list of which record revisions the service has confirmed, kept beside the upload settings rather than in summary folders.
 
 
 ## Unified session analysis
@@ -28,7 +30,7 @@
 
 The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the pinned profile for both requests. Codex sources use `gpt-6-luna` with medium reasoning via Codex. OpenCode and DSH sources use `deepseek-v4.1-flash` with high reasoning via OpenCode Go. pi sources use the Codex profile. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content. The Codex evaluator launches directly with ephemeral sessions and disabled history. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
-A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. This is a locally validated format; network ingestion compatibility has not been established. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
+A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. It is the only record the optional upload step can send (see [Uploading saved submissions](#uploading-saved-submissions)). Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 
 ```bash
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE
@@ -159,6 +161,38 @@ ln -s /absolute/path/to/FBN-demo/.dsh/skills/fbn-session-analysis-dsh ~/.dsh/ski
 Select the skill or ask DSH to use `fbn-session-analysis-dsh` in the conversation you want to analyse. DSH passes that conversation's ID to Bash. The skill opens the matching local log, freezes turns that ended before the invocation and presents three feedback questions in the same chat. Answer or explicitly skip to continue. Dismissing the questions defers the run. Ask for preview only or specify an absolute output folder. In Workspace Write mode, a save outside the chat's workspace requires DSH to allow that directory. The helper checks write access before asking for feedback or running the evaluator. If it reports `output_permission_denied`, use a writable folder, authorise the requested directory through DSH, or request a preview.
 
 The compatibility helper reads DSH's version 4 log from its local sessions directory. It uses `zstd` for compressed logs. Make `zstd` available on the Bash search path if needed. The evaluator uses `FBN_OPENCODE_GO_API_KEY` when set and otherwise checks the existing local OpenCode Go credential from OpenCode Desktop. Replace obsolete plugin registration only with the maintained native module above; do not load both an old and new FBN command implementation into the same profile.
+
+
+## Uploading saved submissions
+
+Uploading is optional and off until set up. It sends only saved `fbn-session-submission-1` records that pass local validation; previews, private archives, legacy records and review sidecars are never sent. The service checks the record again and stores it against the Google account that owns the key.
+
+Set up in your own terminal, never in an agent chat. The command reads the key with hidden input, checks it with the service before storing it and then asks for a mode:
+
+```bash
+python3 -m fbn upload setup [--mode ask|auto|never]
+python3 -m fbn upload mode ask|auto|never
+python3 -m fbn upload status
+```
+
+Keys are created by signing in with Google at `https://fbn-interface.vercel.app`, which is also the built-in service address. `setup --base-url ADDRESS` stores another address, for example a local test copy, and giving the default address again removes that override. `FBN_BASE_URL` overrides both for one shell without being saved. An address must use `https://`; plain `http://` is accepted only for a loopback address used in local testing.
+
+Settings live in `~/.config/fbn/` (or `FBN_CONFIG_DIR`): `upload.json` holds the mode and any address override, `credentials.json` holds the key with owner-only permissions and `uploads.json` is the upload ledger. `FBN_API_KEY` overrides the stored key without being saved. `setup` refuses to run without a terminal and reports `terminal_required`; `status` never prints the key or any part of it.
+
+After a saved current-conversation run, the mode decides the next step. `ask` presents one choice (upload or don't). `auto` sends at once. `never` does nothing. If no mode has been chosen, the run asks for one first. Each host asks in its own form: Codex's choice prompt or MCP form, the OpenCode session form, the DSH question form, the pi menu and Claude Code's question tool. Dismissing the question sends nothing and the result reports `no_answer`. Claude chat and Cowork report `unsupported_surface`. The upload step runs after the submission is saved, so an upload failure never removes or changes the saved file.
+
+Batch runs never ask. They upload only when `--upload` is given, which requires saving; `--upload` with `--mode in-session` or `--no-save-submission` fails with `upload_requires_saved_batch_submission`. A rejected key, missing setup or rate limit stops uploads for the remaining sources, which report `not_attempted`.
+
+```bash
+python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE --upload
+python3 -m fbn upload pending [--root FOLDER]   # saved submissions whose latest revision is not confirmed
+python3 -m fbn upload send FILE...              # send or resend saved submissions
+python3 -m fbn upload remove-key
+```
+
+Sending a revision again is safe: the service answers `duplicate` and the ledger records it as confirmed. Adding feedback with `--operation feedback` creates a new revision. In `auto` mode it is sent only if an earlier revision of the record was confirmed; otherwise the result reports `revision_not_uploaded` and `upload send` sends it. The service rejects a revision older than the one it holds (`stale_revision`) and a different record under an existing revision (`revision_conflict`). Network failures, server errors and rate limits are retried a bounded number of times. Every command prints one JSON line with a `status` field, an optional `hint` and, for uploads, the service receipt identifier.
+
+The web reviewer and the hosted demonstration never upload. The service has no deletion path yet. Its interface is documented in the fbn-ui repository (`docs/upload-api.md`).
 
 
 ## Start the application

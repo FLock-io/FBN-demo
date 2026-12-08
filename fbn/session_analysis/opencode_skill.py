@@ -17,16 +17,19 @@ from .invocation import InvocationController, preflight_output
 from .live_input import LiveSessionInput
 from .opencode_forms import (
     _SessionForms as OpenCodeService, _cancel_connection, _deadline_connection,
-    ask_feedback, watch_session_interrupt,
+    ask_choice, ask_feedback, watch_session_interrupt,
 )
 from .output_policy import OutputPolicy, OutputPolicyError
 from .transports.opencode_go import OpenCodeGoExecutor
+from .upload import after_save, resolve_interactively
+from .workflow import FeedbackPending
 
 
 SESSION_ENV = "OPENCODE_SESSION_ID"
 SESSION_ID = re.compile(r"ses_[A-Za-z0-9_-]{1,128}")
 ADAPTER_VERSION = "opencode-local-skill-1"
 FEEDBACK_TIMEOUT = 600
+UPLOAD_QUESTION_TIMEOUT = 300
 
 
 class _Parser(argparse.ArgumentParser):
@@ -131,8 +134,17 @@ def summarize(*, no_save=False, output_directory=None, session_name=None,
         finally:
             feedback_done.set()
 
-    controller = InvocationController("opencode:" + session_id, event_sink=event_sink,
-                                      feedback_handler=feedback, feedback_timeout=FEEDBACK_TIMEOUT)
+    def choose(question):
+        # The upload question uses the same native, session-owned form as feedback.
+        try:
+            return ask_choice(session_id, question, time.monotonic() + UPLOAD_QUESTION_TIMEOUT, client=service)
+        except FeedbackPending:
+            return None
+
+    controller = InvocationController(
+        "opencode:" + session_id, event_sink=event_sink, feedback_handler=feedback,
+        feedback_timeout=FEEDBACK_TIMEOUT,
+        upload_handler=lambda result: resolve_interactively(after_save(result, interactive=True), choose))
     if own_controller is not None:
         own_controller(controller)
 
@@ -156,7 +168,8 @@ def summarize(*, no_save=False, output_directory=None, session_name=None,
             # Let the daemon feedback thread finish its DELETE cleanup before process exit.
             feedback_done.wait(timeout=3)
     return {"status": result.status, "error_code": result.error_code, "submission": result.submission,
-            "saved_submission": result.saved_submission, "coverage": "completed_turns_before_invocation"}
+            "saved_submission": result.saved_submission, "coverage": "completed_turns_before_invocation",
+            "upload": result.upload}
 
 
 def inspect_current_session(*, environ=None):

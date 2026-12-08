@@ -17,6 +17,7 @@ from .live_input import LiveSessionInput
 from .invocation import preflight_output
 from .output_policy import OutputPolicy
 from .transports.opencode_go import OpenCodeGoExecutor
+from .upload import after_save
 
 
 ADAPTER_VERSION = "dsh-native-1"
@@ -90,9 +91,11 @@ def factory(payload, controller):
     source = LiveSessionInput(source_harness="dsh", reader=reader,
                               adapter_identity=fingerprint({"adapter": original["adapter_identity"],
                                                             "bridge": ADAPTER_VERSION}))
+    # The native command asks any upload question itself, after this runner ends.
     return {"source": source, "profile": profile, "policy": policy,
             "executor": OpenCodeGoExecutor(profile, use_desktop_credentials=True),
-            "context_key": "dsh:" + original["session_id"]}
+            "context_key": "dsh:" + original["session_id"],
+            "upload_handler": lambda result: after_save(result, interactive=True)}
 
 
 def main():
