@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ from tempfile import TemporaryDirectory
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from fbn.session_analysis.config import ModelProfile
 from fbn.session_analysis.transports.memory_codex import CodexMemoryExecutor, ModelError
@@ -28,6 +30,114 @@ class ControlledTransportTests(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), str(len("FICTIONAL_PRIVATE_TRANSPORT_MARKER")))
         self.assertEqual(result.stderr, "")
         self.assertEqual(list(self.root.iterdir()), [])
+        self.assertIsNone(worker._process)
+
+    @unittest.skipUnless(os.name == "posix", "nonblocking pipe input is a Unix contract")
+    def test_delayed_reader_receives_large_unicode_input_while_outputs_are_drained(self):
+        prompt = "FICTIONAL é中🙂\n" * 16384
+        child = (
+            "import hashlib,sys,time\n"
+            "time.sleep(.35)\n"
+            "sys.stdout.write('o'*131072);sys.stdout.flush()\n"
+            "sys.stderr.write('e'*131072);sys.stderr.flush()\n"
+            "data=sys.stdin.buffer.read()\n"
+            "print('\\n'+hashlib.sha256(data).hexdigest())\n"
+        )
+        worker = CodexMemoryExecutor(ModelProfile(), timeout=10)
+        worker.set_cancellation(threading.Event())
+        result = worker._execute([sys.executable, "-c", child], prompt)
+        expected = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "o" * 131072 + "\n" + expected + "\n")
+        self.assertEqual(result.stderr, "e" * 131072)
+        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertIsNone(worker._process)
+
+    @unittest.skipUnless(os.name == "posix", "nonblocking pipe input is a Unix contract")
+    def test_child_can_exit_before_reading_large_input(self):
+        worker = CodexMemoryExecutor(ModelProfile(), timeout=2)
+        worker.set_cancellation(threading.Event())
+        result = worker._execute([sys.executable, "-c", "print('closed')"], "FICTIONAL" * 65536)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "closed\n", ""))
+        self.assertIsNone(worker._process)
+
+    @unittest.skipUnless(os.name == "posix", "nonblocking pipe input is a Unix contract")
+    def test_stdin_setup_failure_still_closes_pipes_and_reaps_child(self):
+        worker = CodexMemoryExecutor(ModelProfile(), timeout=2)
+        worker.set_cancellation(threading.Event())
+        started = []
+        original_popen = subprocess.Popen
+
+        def launch(*args, **kwargs):
+            process = original_popen(*args, **kwargs)
+            started.append((process, process.stdin))
+            return process
+
+        with patch("subprocess.Popen", side_effect=launch), patch("os.set_blocking", side_effect=OSError("fictional setup failure")):
+            with self.assertRaises(OSError):
+                worker._execute([sys.executable, "-c", "import sys; sys.stdin.read()"], "FICTIONAL")
+        self.assertEqual(len(started), 1)
+        process, stdin_stream = started[0]
+        self.assertIsNotNone(process.returncode)
+        self.assertTrue(all(stream.closed for stream in (stdin_stream, process.stdout, process.stderr)))
+        self.assertIsNone(worker._process)
+
+    @unittest.skipUnless(os.name == "posix", "nonblocking pipe input is a Unix contract")
+    def test_timeout_reaps_child_while_large_input_is_blocked(self):
+        ready = self.root / "public-blocked-process-id"
+        child = (
+            "import os,sys,time\n"
+            "from pathlib import Path\n"
+            "Path(sys.argv[1]).write_text(str(os.getpid()))\n"
+            "time.sleep(30)\n"
+        )
+        worker = CodexMemoryExecutor(ModelProfile(), timeout=.5)
+        worker.set_cancellation(threading.Event())
+        with self.assertRaises(subprocess.TimeoutExpired):
+            worker._execute([sys.executable, "-c", child, str(ready)], "FICTIONAL" * 65536)
+        self.assertTrue(ready.exists())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(ready.read_text()), 0)
+        self.assertIsNone(worker._process)
+
+    @unittest.skipUnless(os.name == "posix", "process-group cancellation is a Unix contract")
+    def test_cancellation_kills_ignoring_child_while_large_input_is_blocked(self):
+        ready = self.root / "public-blocked-process-id"
+        child = (
+            "import os,signal,sys,time\n"
+            "from pathlib import Path\n"
+            "signal.signal(signal.SIGTERM,signal.SIG_IGN)\n"
+            "Path(sys.argv[1]).write_text(str(os.getpid()))\n"
+            "time.sleep(30)\n"
+        )
+        cancellation = threading.Event()
+        worker = CodexMemoryExecutor(ModelProfile(), timeout=5)
+        worker.set_cancellation(cancellation)
+        outcomes = []
+
+        def execute():
+            try:
+                worker._execute([sys.executable, "-c", child, str(ready)], "FICTIONAL" * 65536)
+            except Exception as error:
+                outcomes.append(error)
+
+        thread = threading.Thread(target=execute)
+        self.addCleanup(lambda: (cancellation.set(), worker.cancel(), thread.join(3)))
+        thread.start()
+        deadline = time.monotonic() + 2
+        while not ready.exists() and thread.is_alive() and time.monotonic() < deadline:
+            threading.Event().wait(.01)
+        self.assertTrue(ready.exists(), "fictional process did not reach its blocked-input point")
+        cancellation.set()
+        worker.cancel()
+        thread.join(3)
+        self.assertFalse(thread.is_alive(), "blocked-input cancellation exceeded its cleanup budget")
+        self.assertEqual(len(outcomes), 1)
+        self.assertIsInstance(outcomes[0], ModelError)
+        self.assertEqual(outcomes[0].code, "cancelled")
+        self.assertNotIn("FICTIONAL", str(outcomes[0]))
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(ready.read_text()), 0)
         self.assertIsNone(worker._process)
 
     def test_pre_cancelled_execution_does_not_start_a_child(self):

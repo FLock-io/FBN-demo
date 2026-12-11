@@ -139,18 +139,49 @@ class CodexMemoryExecutor:
         with self._process_lock:
             self._process = process
         supplied = False
+        stdin_stream = None
+        manual_stdin = os.name == "posix"
         try:
+            if manual_stdin:
+                # Retried communicate(input=None) does not resume partially sent
+                # input on supported Python versions. Own stdin independently;
+                # communicate keeps exclusive ownership of output and reaping.
+                stdin_stream = process.stdin
+                process.stdin = None
+                pending_input = memoryview(prompt.encode(stdin_stream.encoding, stdin_stream.errors))
+                input_offset = 0
+                os.set_blocking(stdin_stream.fileno(), False)
             while True:
                 if self._cancellation.is_set():
                     raise ModelError("cancelled")
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise subprocess.TimeoutExpired(arguments, self.timeout)
+                if stdin_stream is not None:
+                    # Bound writes so output draining, cancellation and the
+                    # deadline remain responsive even for a fast reader.
+                    for _ in range(16):
+                        if input_offset == len(pending_input):
+                            break
+                        try:
+                            input_offset += os.write(stdin_stream.fileno(),
+                                                     pending_input[input_offset:input_offset + 4096])
+                        except BlockingIOError:
+                            break
+                        except BrokenPipeError:
+                            input_offset = len(pending_input)
+                            break
+                    if input_offset == len(pending_input):
+                        try:
+                            stdin_stream.close()
+                        except OSError:
+                            pass
+                        stdin_stream = None
                 try:
                     # Serialize reaping with cancel(), so cancellation cannot
                     # signal a group ID after a completed process was reaped.
                     with self._process_lock:
-                        stdout, stderr = process.communicate(input=prompt if not supplied else None,
+                        stdout, stderr = process.communicate(input=prompt if not manual_stdin and not supplied else None,
                                                              timeout=min(0.2, remaining))
                     return subprocess.CompletedProcess(arguments, process.returncode, stdout, stderr)
                 except subprocess.TimeoutExpired:
@@ -158,6 +189,11 @@ class CodexMemoryExecutor:
         finally:
             with self._process_lock:
                 try:
+                    if stdin_stream is not None:
+                        try:
+                            stdin_stream.close()
+                        except OSError:
+                            pass
                     if process.returncode is None:
                         self._signal_process(process)
                         try:
