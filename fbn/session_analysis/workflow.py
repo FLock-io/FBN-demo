@@ -9,7 +9,7 @@ import uuid
 from fbn.session_analysis.analysis.contracts import ASSESSMENT_SCHEMA, ContractError, validate
 from fbn.session_analysis.analysis.reduce import reduce_assessment, validate_extraction
 from fbn.session_analysis.analysis.storage import fingerprint
-from fbn.session_analysis.config import GO_HARNESS, SOURCE_EVALUATORS, ModelProfile
+from fbn.session_analysis.config import ANTIGRAVITY_HARNESS, GO_HARNESS, SOURCE_EVALUATORS, ModelProfile
 from fbn.session_analysis.input import InputError, SessionInput, capture_session, eligible_fingerprint, matched_review, normalize_memory, stable_read
 from fbn.session_analysis.narrative import SUMMARY_EVIDENCE_SCHEMA, validate_narrative
 from fbn.session_analysis.output_policy import (
@@ -251,7 +251,7 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
         normalized = capture_session(source, max_chars=max_chars)
         configuration = normalized["summary"].get("configuration", {})
         recorded_harness = configuration.get("harness", {}).get("name")
-        source_harness = recorded_harness if recorded_harness in {"opencode", "dsh"} else source.source_harness
+        source_harness = recorded_harness if recorded_harness in {"opencode", "dsh", "antigravity"} else source.source_harness
         if profile.harness != SOURCE_EVALUATORS[source_harness]:
             raise InputError("evaluator_source_mismatch", "failed")
         physicals = [normalized["file_sha256"]]
@@ -267,7 +267,7 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
                 normalized = normalize_memory(deepcopy(previous["summary"]), prior["physical_fingerprints"][0], current_path, max_chars)
                 normalized["eligible_fingerprint"] = eligible
                 physicals = list(dict.fromkeys(prior["physical_fingerprints"] + [current_physical]))
-            elif (normalized.get("source_kind") in {"rollout", "opencode", "pi", "dsh"}
+            elif (normalized.get("source_kind") in {"rollout", "opencode", "pi", "dsh", "antigravity"}
                   and previous["summary"]["summary_id"] == normalized["summary"]["summary_id"]):
                 normalized["summary"]["revision"] = previous["summary"]["revision"] + 1
                 if "created_at" in previous["summary"]:
@@ -283,6 +283,9 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
             if profile.harness == GO_HARNESS:
                 from fbn.session_analysis.transports.opencode_go import OpenCodeGoExecutor
                 executor = OpenCodeGoExecutor(profile)
+            elif profile.harness == ANTIGRAVITY_HARNESS:
+                from fbn.session_analysis.transports.gemini import GeminiExecutor
+                executor = GeminiExecutor(profile)
             else:
                 from fbn.session_analysis.transports.memory_codex import CodexMemoryExecutor
                 executor = CodexMemoryExecutor(profile)
@@ -356,8 +359,11 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
             feedback = deepcopy(previous["human_feedback"])
         preview = build_submission(normalized["summary"], analysis, profile, calls, feedback=feedback)
         validate_submission(preview)
-        # DSH's default export filename embeds its session ID.
-        filename_source = None if source_harness == "dsh" else source.session_file
+        # These hosts name source files with private conversation identifiers.
+        filename_source = None if source_harness in {"dsh", "antigravity"} else source.session_file
+        if source_harness == "antigravity" and output_policy.session_name is None:
+            from dataclasses import replace
+            output_policy = replace(output_policy, session_name="antigravity")
         output_policy = output_policy.resolve_submission(preview, session_file=filename_source)
         _protect_source_destinations(source, output_policy)
         result.stages[active] = "complete"

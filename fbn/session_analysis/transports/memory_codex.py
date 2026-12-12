@@ -87,19 +87,18 @@ def _reported_models(metadata):
     return models
 
 
-class CodexMemoryExecutor:
-    def __init__(self, profile, timeout=240, executable=None):
+class ProcessExecutor:
+    """Run one model command with cancellable pipes and an owned process group."""
+
+    def __init__(self, profile, timeout, executable):
         if not isinstance(profile, ModelProfile):
             raise ModelError("invalid_execution_profile")
         self.profile = profile
         self.timeout = timeout
-        self.executable = executable or codex_executable()
+        self.executable = executable
         self._cancellation = None
         self._process = None
         self._process_lock = threading.Lock()
-        self.identity = dict(profile.identity, adapter_version=ADAPTER_VERSION,
-                             actual_model_status="unverified", tools="disabled", ephemeral=True,
-                             logging_policy="application_no_save")
 
     def set_cancellation(self, event):
         self._cancellation = event
@@ -124,17 +123,18 @@ class CodexMemoryExecutor:
         except OSError:
             pass
 
-    def _execute(self, arguments, prompt):
+    def _execute(self, arguments, prompt, *, environment=None, directory=None):
+        env = _environment() if environment is None else environment
         # Preserve the existing execution path unless an invocation explicitly
         # opts into lifecycle control. No legacy caller needs a new protocol.
         if self._cancellation is None:
             return subprocess.run(arguments, input=prompt, capture_output=True,
-                                  text=True, timeout=self.timeout, env=_environment())
+                                  text=True, timeout=self.timeout, env=env, cwd=directory)
         if self._cancellation.is_set():
             raise ModelError("cancelled")
         deadline = time.monotonic() + self.timeout
         process = subprocess.Popen(arguments, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, env=_environment(),
+                                   stderr=subprocess.PIPE, text=True, env=env, cwd=directory,
                                    start_new_session=os.name == "posix")
         with self._process_lock:
             self._process = process
@@ -211,6 +211,14 @@ class CodexMemoryExecutor:
                                 process.wait(timeout=1)
                 finally:
                     self._process = None
+
+
+class CodexMemoryExecutor(ProcessExecutor):
+    def __init__(self, profile, timeout=240, executable=None):
+        super().__init__(profile, timeout, executable or codex_executable())
+        self.identity = dict(profile.identity, adapter_version=ADAPTER_VERSION,
+                             actual_model_status="unverified", tools="disabled", ephemeral=True,
+                             logging_policy="application_no_save")
 
     def verify_runtime(self):
         """Check required executable flags using public help, without a model call."""

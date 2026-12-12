@@ -22,10 +22,10 @@ def main(argv=None):
     parser.add_argument("--session-file", type=Path, action="append", default=[])
     parser.add_argument("--sessions-dir", type=Path)
     parser.add_argument("--session-list", type=Path, help="JSON array of explicitly selected saved session paths")
-    parser.add_argument("--source-harness", choices=("codex", "opencode", "pi", "dsh"), default="codex",
-                        help="Format of the selected source. OpenCode JSON and DeepSeek Harness ZIP exports require batch mode; "
+    parser.add_argument("--source-harness", choices=("codex", "opencode", "pi", "dsh", "antigravity"), default="codex",
+                        help="Format of the selected source. Antigravity, OpenCode and DeepSeek Harness files require batch mode. "
                              "pi session files support batch and in-session modes.")
-    parser.add_argument("--harness", help="Assert the evaluator selected for the source (codex or opencode-go).")
+    parser.add_argument("--harness", help="Assert the evaluator selected for the source (codex, antigravity or opencode-go).")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--cutoff-at", help="Explicit current-session cutoff captured before invoking the skill")
     saves = parser.add_mutually_exclusive_group()
@@ -76,6 +76,8 @@ def main(argv=None):
         if args.sessions_dir:
             if args.source_harness == "dsh":
                 sources.extend(sorted(args.sessions_dir.rglob("*.zip")))
+            elif args.source_harness == "antigravity":
+                sources.extend(sorted(args.sessions_dir.rglob("transcript.jsonl")))
             else:
                 sources.extend(sorted(args.sessions_dir.rglob("*.jsonl")))
                 sources.extend(sorted(args.sessions_dir.rglob("*.json")))
@@ -87,7 +89,7 @@ def main(argv=None):
         sources = list(dict.fromkeys(path.resolve() for path in sources))
         if not sources:
             raise ValueError("source_required")
-        if args.source_harness in {"opencode", "dsh"} and (args.mode != "batch" or args.cutoff_at is not None):
+        if args.source_harness in {"opencode", "dsh", "antigravity"} and (args.mode != "batch" or args.cutoff_at is not None):
             _emit({"status": "failed", "error_code": args.source_harness + "_export_requires_batch"})
             return 1
         if args.mode == "in-session" and (len(sources) != 1 or not args.cutoff_at):

@@ -176,3 +176,30 @@ test('preferred restricted folder opens with its saved classification, feedback,
  assert.equal(element('status').textContent,'Feedback saved in this submission.');
  assert.equal(calls.some(({path})=>path.includes('/availability')||path.includes('/session-analysis/')),false);
 });
+
+ test('Antigravity and Gemini CLI remain distinct in overall setup and model segments',()=>{
+ const records=api();
+ for(const harness of ['antigravity','gemini-cli']){
+  const record=fixture();record.work_setup[0].harness=harness;
+  record.work_setup[0].model='gemini-3-pro';
+  record.setup_segments=[{segment:1,setup:structuredClone(record.work_setup[0]),work_turns:1,usage:structuredClone(record.work_usage),status_counts:{completed:1,interrupted:0,incomplete:0,unknown:0}}];
+  records.validate(record);
+  assert.equal(record.work_setup[0].harness,harness);
+  assert.equal(record.setup_segments[0].setup.harness,harness);
+ }
+});
+
+
+test('Antigravity CLI evaluator provenance matches Python projection and retains restricted fields',()=>{
+ const records=api();
+ const record=JSON.parse(execFileSync('python3',['-c',`import json
+from fbn.session_analysis.submission import build_submission
+profile={'harness':'antigravity','transport':'antigravity-cli','model':'gemini-4-hydrogen','reasoning_effort':'medium'}
+print(json.dumps(build_submission({}, {'schema':'fbn-session-analytics-1','quality':{'processing_status':'complete'}},profile,[{'reported_model':'gemini-4-hydrogen'}])))`],{encoding:'utf8'}));
+ records.validate(record);
+ assert.deepEqual(record.provenance.evaluator,{harness:'antigravity',transport:'antigravity-cli',model:'gemini-4-hydrogen',reasoning_effort:'medium',model_identity:'reported_match',reasoning_effort_source:'requested'});
+ for(const [field,value] of [['model','gemini-future-private-model'],['transport','private-model-endpoint'],['harness','unrecognized-provider'],['reasoning_effort_source','inferred']]){
+  const invalid=structuredClone(record);invalid.provenance.evaluator[field]=value;
+  assert.throws(()=>records.validate(invalid));
+ }
+});

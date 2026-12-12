@@ -47,6 +47,10 @@ def archive_files():
     # from an extracted bundle, without a second maintained implementation.
     for name in HOST_RESOURCES:
         files[name] = (ROOT / name).read_bytes()
+    # Ship the host alias as a template, retaining one canonical SKILL.md.
+    files["references/antigravity.md"] = (
+        ROOT / "integrations/antigravity/skills/fbn-session-analysis-antigravity/SKILL.md"
+    ).read_bytes()
     manifest = {"source": "fbn/session_analysis", "sha256": {
         name: hashlib.sha256(content).hexdigest() for name, content in sorted(files.items())}}
     files["bundle-manifest.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()

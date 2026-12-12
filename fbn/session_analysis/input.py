@@ -356,14 +356,14 @@ def capture_session(source, max_chars=120000):
         return source.capture_normalized(max_chars)
     if not isinstance(source, SessionInput) or source.mode not in {"batch", "in-session"}:
         raise InputError("invalid_invocation_mode", "failed")
-    if source.source_harness not in ("codex", "opencode", "pi", "dsh"):
+    if source.source_harness not in ("codex", "opencode", "pi", "dsh", "antigravity"):
         raise InputError("unsupported_source_harness", "failed")
     if source.source_harness == "dsh":
         return _capture_dsh(source, max_chars)
     if source.dsh_snapshot is not None or source.dsh_completed_before is not None:
         raise InputError("ambiguous_source", "failed")
-    if source.source_harness == "opencode" and (source.mode != "batch" or source.cutoff_at is not None):
-        raise InputError("opencode_export_requires_batch", "failed")
+    if source.source_harness in {"opencode", "antigravity"} and (source.mode != "batch" or source.cutoff_at is not None):
+        raise InputError(source.source_harness + "_export_requires_batch", "failed")
     if source.opencode_export is not None:
         if source.source_harness != "opencode" or source.session_file is not None or source.summary is not None:
             raise InputError("ambiguous_source", "failed")
@@ -402,8 +402,8 @@ def capture_session(source, max_chars=120000):
             raw = stable_read(path)
         physical = sha256(raw).hexdigest()
         try:
-            # pi session files are JSON lines, read by their own reader below.
-            data = json.loads(raw) if source.source_harness != "pi" else None
+            # pi and Antigravity session files are JSON lines, read by their own reader below.
+            data = json.loads(raw) if source.source_harness not in {"pi", "antigravity"} else None
         except (ValueError, UnicodeError):
             data = None
         if source.source_harness == "pi":
@@ -414,6 +414,13 @@ def capture_session(source, max_chars=120000):
                 raise InputError(error.code, error.status) from None
             data["capture"]["cutoff_at"] = source.cutoff_at
             source_kind = "pi"
+        elif source.source_harness == "antigravity":
+            from .capture.antigravity import AntigravitySessionError, read_session
+            try:
+                data = read_session(raw, physical, source_key=path)
+            except AntigravitySessionError as error:
+                raise InputError(error.code, error.status) from None
+            source_kind = "antigravity"
         elif source.source_harness == "opencode":
             from .capture.opencode import OpenCodeExportError, read_export
             try:

@@ -3,11 +3,11 @@
 **FBN-demo** (FLock Benchmark Network) is a local-first Python and browser application for capturing completed work from AI coding/agent conversations, evaluating session outcomes with a configured evaluation model, recording human review feedback, and comparing model/reasoning configurations.
 
 - **Zero external Python dependencies:** runs on Python 3.9+ standard library and vanilla HTML/CSS/JavaScript.
-- **Privacy by default:** detailed transcripts, narratives, and evidence stay in memory; only an allowlisted, restricted JSON report (`fbn-session-submission-1`) is saved locally unless you explicitly opt into a private archive. Nothing is uploaded unless you set up uploads and choose to send reports (see [Uploading Summaries](#uploading-summaries-optional)).
-- **Multi-harness support:** works with **Codex**, **OpenCode Desktop**, **DeepSeek Harness Desktop (DSH)**, **Pi**, and **Claude** (Claude chat, Cowork, and Claude Code).
+- **Privacy by default:** FBN holds detailed transcripts, narratives, and evidence in memory; the Antigravity CLI may retain its own history; only an allowlisted, restricted JSON report (`fbn-session-submission-1`) is saved locally unless you explicitly opt into a private archive. Nothing is uploaded unless you set up uploads and choose to send reports (see [Uploading Summaries](#uploading-summaries-optional)).
+- **Multi-harness support:** works with **Codex**, **OpenCode Desktop**, **DeepSeek Harness Desktop (DSH)**, **Antigravity App**, **Pi**, and **Claude** (Claude chat, Cowork, and Claude Code).
 
 ```text
-Agent conversations (Codex / OpenCode / DSH / Pi / Claude) or saved exports
+Agent conversations (Codex / OpenCode / DSH / Antigravity / Pi / Claude) or saved exports
                               ↓
        01 Task Summary   — capture, inspect, add human review feedback
                               ↓
@@ -15,6 +15,38 @@ Agent conversations (Codex / OpenCode / DSH / Pi / Claude) or saved exports
                               ↓
        03 Dashboard      — aggregate & compare configurations (model × reasoning)
 ```
+
+---
+
+## Glossary
+
+- **AI / Harness:** Artificial intelligence / the application hosting an agent conversation.
+- **API / HTTP:** Application programming interface / Hypertext Transfer Protocol, used for local browser and tool requests.
+- **CLI / SDK / UI / UX:** Command-line interface / software development kit / user interface / user experience.
+- **Codex / Claude:** Agent environments whose conversations FBN can analyse; Claude also provides in-conversation evaluation.
+- **HTML / CSS / JavaScript:** The browser's markup, styling, and programming languages.
+- **JSON / JSONL / CSV / SQLite / ZIP:** Structured text records / one JSON record per line / a text table / the local database format / a compressed archive.
+- **Node.js / TypeScript:** The runtime executing JavaScript / typed JavaScript used for native host entry points.
+- **Configuration:** Reported `(model, reasoning_effort)` pair used for the work.
+- **DSH:** DeepSeek Harness Desktop, an agent app supporting session-log ZIP exports and native TypeScript extensions.
+- **Evaluator:** The configured model/service that generates session narrative, evidence, and outcome assessments (defaults to `gpt-6-luna` medium via Codex for Codex/Pi, `deepseek-v4.1-flash` high via OpenCode Go for OpenCode/DSH, or `gemini-4-hydrogen` medium via signed-in Antigravity CLI for Antigravity; Claude self-evaluates in the `claude/` skill).
+- **FBN:** FLock Benchmark Network.
+- **Fixture:** Fictional data used for tests, examples, and the hosted demo.
+- **Hook:** A host-triggered action (e.g., Codex `PreToolUse`) run before a tool call to bind the receiving conversation.
+- **MCP:** Model Context Protocol, used by the optional Codex tool integration.
+- **OpenCode Desktop / OpenCode Go:** The agent desktop app and the model service used to evaluate OpenCode and DSH sessions.
+- **Antigravity CLI / agy:** Google’s command-line client, used to run independent Antigravity evaluations with the signed-in Google AI plan. Both stages pin `gemini-4-hydrogen-medium`.
+- **Pi:** A coding-agent harness saving JSONL session trees, extended via `.pi/extensions/fbn-session-analysis.ts`.
+- **Portable bundle:** A self-contained ZIP archive (`output/build/*.zip`) that runs outside this checkout.
+- **Private archive:** An explicitly requested local JSON file (`fbn-private-session-archive-1`) containing detailed conversation, narrative, and evidence.
+- **Restricted submission:** The default saved JSON report (`fbn-session-submission-1`) containing only allowlisted labels, counts, dates, outcomes, and optional human feedback.
+- **Reviewed feedback:** Explicit answers supplied by a human, always stored separately from automatic model assessments.
+- **Session / Task / Work turn:** One conversation (potentially multiple tasks) / one user objective / one cycle of agent work.
+- **Skill:** Reusable agent instructions (`SKILL.md`) paired with helper scripts.
+- **Snapshot:** A static, fixed export of explicitly selected local data for read-only sharing.
+- **Upload service / Upload mode:** The FBN service storing restricted submissions sent with your API key / your setting (`ask`, `auto` or `never`) for sending saved reports to it.
+- **Antigravity App** is Google’s desktop conversation host. The **parent conversation** is the chat in which the user invokes the skill.
+- **Checkpoint** means a short-lived reference that binds the earlier work, current invocation and output choice.
 
 ---
 
@@ -27,6 +59,7 @@ Agent conversations (Codex / OpenCode / DSH / Pi / Claude) or saved exports
   - [Codex (Default Local Skill & Optional MCP Tool)](#codex)
   - [OpenCode Desktop](#opencode-desktop)
   - [DeepSeek Harness Desktop (DSH)](#deepseek-harness-desktop-dsh)
+  - [Google Antigravity App](#google-antigravity-app)
   - [Pi](#pi)
   - [Claude (Chat, Cowork, and Claude Code)](#claude-chat-cowork-and-claude-code)
 - [Command-Line Usage (Batch & Maintenance)](#command-line-usage-batch--maintenance)
@@ -45,7 +78,7 @@ Agent conversations (Codex / OpenCode / DSH / Pi / Claude) or saved exports
 |---|---|---|
 | **Python 3.9+** | Everything (web app, CLI, all skills) | Standard library only — no `pip install` needed. |
 | **Node.js 22.23+** | Optional TypeScript host entry points (`.codex`, `.dsh`, `.pi`) and dev test suite | Uses built-in `--experimental-strip-types` (no build step). |
-| **Evaluation model access** | Session summary and analysis | You need to provide access to the evaluation model used for session summary and analysis (e.g., signed-in Codex CLI, or OpenCode Go via `FBN_OPENCODE_GO_API_KEY` / OpenCode Desktop). By default, FBN uses `gpt-6-luna` (medium reasoning) for Codex and Pi, and `deepseek-v4.1-flash` (high reasoning) for OpenCode and DSH, but it is up to you to choose whichever model you deem appropriate. |
+| **Evaluation model access** | Session summary and analysis | You need to provide access to the evaluation model used for session summary and analysis (e.g., signed-in Codex CLI, or OpenCode Go via `FBN_OPENCODE_GO_API_KEY` / OpenCode Desktop). By default, FBN uses `gpt-6-luna` (medium reasoning) for Codex and Pi, `deepseek-v4.1-flash` (high reasoning) for OpenCode and DSH, and `gemini-4-hydrogen` (medium reasoning) through the signed-in Antigravity CLI using the Google AI plan for Antigravity. |
 | **`zstd` CLI** *(optional)* | DSH compatibility skill reading compressed local logs | Only needed if using `.dsh/skills/fbn-session-analysis-dsh`. |
 | **CodexBar** *(optional)* | Local companion usage capture on macOS | Optional; the app works without it. |
 
@@ -98,6 +131,7 @@ In-conversation skills and native extensions run **independently** of the browse
 | **OpenCode Desktop** | Local skill *(no MCP server or plugin needed)* | `@fbn-session-analysis-opencode` or point OpenCode at `SKILL.md` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native OpenCode grouped form |
 | **DSH** | Native TS extension *(SDK/developer profile)* | `/fbn-session-analysis` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native DSH grouped form |
 | **DSH** *(Desktop compat)* | Local Bash skill | Select `fbn-session-analysis-dsh` | OpenCode Go (`deepseek-v4.1-flash`, high) | DSH `ask_user_question` choice form |
+| **Google Antigravity App** | Local Python skill | `/fbn-session-analysis-antigravity` | Antigravity CLI (`gemini-4-hydrogen-medium`) | One native three-page questionnaire |
 | **Pi** | Native TS extension | `/fbn-session-analysis` | Codex (`gpt-6-luna`, medium) | Sequential Pi menus *(shows preview above editor)* |
 | **Claude** *(Chat / Cowork / Code)* | Uploadable or checkout skill | *"Use FBN to analyse this conversation."* | Claude (in-context self-evaluation) | Question tool or single chat prompt |
 
@@ -106,7 +140,7 @@ In-conversation skills and native extensions run **independently** of the browse
 > 2. **Was I happy with the work?** — `Positive` / `Neutral` / `Negative` / `Skip`
 > 3. **Did the result actually work?** — `1` (did not work) to `5` (fully worked) / `Skip`
 >
-> **Explicit Skip** saves the report with unanswered fields set to `null`. **Dismissing or cancelling** defers the run and saves nothing. In Codex, OpenCode, and DSH, automatic outcome verdicts are withheld until you submit or explicitly skip feedback.
+> **Explicit Skip** saves the report with unanswered fields set to `null`. **Dismissing or cancelling** defers the run and saves nothing. In Antigravity, Codex, OpenCode, and DSH, automatic outcome verdicts are withheld until you submit or explicitly skip feedback.
 
 ---
 
@@ -229,6 +263,24 @@ DSH currently offers two routes depending on how you run it:
 
 ---
 
+### Google Antigravity App
+
+For a local conversation in the macOS app, install the skill for one existing workspace. Run from this checkout and replace the workspace path.
+
+```bash
+python3 fbn/session_analysis/skill/scripts/install_antigravity.py --workspace /absolute/path/to/project
+```
+
+Install and sign in to [Google’s Antigravity CLI](https://antigravity.google/docs/install/?tab=cli) first. If `agy` is absent, Google provides `curl -fsSL https://antigravity.google/cli/install.sh | bash`. The evaluator uses its [headless mode](https://antigravity.google/docs/cli/headless/) and the Google AI plan.
+
+Use `--global` instead of `--workspace …` to make it available across projects. In an extracted portable bundle the installer is `scripts/install_antigravity.py`. Keep the checkout or bundle in place. No server or hook registration is needed.
+
+In the original conversation, select **/fbn-session-analysis-antigravity** from the slash menu. For a preview append `--no-save-submission`. For a different destination append `--output-directory /absolute/path/to/reports`. Both stages pin `--model gemini-4-hydrogen-medium` for Gemini 4 Hydrogen with medium reasoning through the signed-in Antigravity CLI. Earlier eligible dialogue goes through the signed-in client even for a preview. The CLI can create its own history even for previews. FBN attempts to clean up only its newly created evaluator sessions through `agy conversations clean`. In testing, the CLI retained local transcripts after cleanup. The signed-in Google AI plan supplies access through `agy`, which FBN finds on `PATH` or at `~/.local/bin/agy`. There is no model fallback. Reinstall an alias generated before this evaluator change by removing only its installer-created skill directory and running the installer again.
+
+Select an answer on each page, using the **Skip radio option** for any rating you wish to leave unanswered, then press **Submit**. Cancellation leaves the run unsaved. A successful save returns the validated report and its location. See the [usage guide](docs/usage.md) for recovery and the [verification report](docs/history/2026-12-12-antigravity-verification.md) for tested versions and limits.
+
+---
+
 ### Pi
 
 Requires an authenticated Codex CLI (Pi sessions are evaluated by Codex `gpt-6-luna` so scores stay comparable with Codex sessions; Pi's own model is never used).
@@ -282,6 +334,9 @@ python3 -m fbn session-analysis --mode batch --source-harness opencode --session
 
 # DSH v4 session-log ZIP export (requires FBN_OPENCODE_GO_API_KEY)
 python3 -m fbn session-analysis --mode batch --source-harness dsh --session-file /path/to/export.zip
+
+# Antigravity App native transcript (requires signed-in agy)
+python3 -m fbn session-analysis --mode batch --source-harness antigravity --session-file /path/to/transcript.jsonl
 
 # Pi JSONL session file (use --session-name because Pi filenames embed session IDs)
 python3 -m fbn session-analysis --mode batch --source-harness pi --session-file /path/to/session.jsonl --session-name my-task
@@ -359,7 +414,7 @@ You can send saved restricted submissions to the FBN upload service, where they 
 | `never` | Nothing is sent. |
 | *(not chosen yet)* | The next in-session run asks which mode to use. |
 
-Every harness asks in its own native choice form (Codex choice prompt or MCP form, OpenCode form, DSH question form, Pi menu, Claude Code question tool). Dismissing a question sends nothing. Claude chat and Cowork never upload. Batch runs never ask and upload only with `--upload`.
+Every harness asks in its own native choice form (Codex choice prompt or MCP form, OpenCode form, DSH question form, Antigravity questionnaire, Pi menu, Claude Code question tool). Dismissing a question sends nothing. Claude chat and Cowork never upload. Batch runs never ask and upload only with `--upload`.
 
 Other commands:
 
@@ -379,6 +434,7 @@ Sending the same revision again is safe: the service answers `duplicate`. When y
 | Variable | Used By | Purpose |
 |---|---|---|
 | `FBN_OPENCODE_GO_API_KEY` | OpenCode & DSH evaluators | API key for OpenCode Go (`deepseek-v4.1-flash`). Optional in OpenCode/DSH desktop flows if OpenCode Desktop already stores a key. |
+| `FBN_AGY_EXECUTABLE` | Antigravity evaluator | Optional absolute path to Google’s signed-in `agy` executable. Defaults to `PATH` or `~/.local/bin/agy`. |
 | `FBN_CODEX_EXECUTABLE` | Codex & Pi evaluators | Explicit path to the `codex` binary (otherwise checks bundled macOS app paths and `PATH`). |
 | `FBN_PYTHON` | `.codex`, `.dsh`, `.pi` TS entries | Explicit Python 3.9+ executable path when the host does not inherit your shell `PATH`. |
 | `FBN_API_KEY` | Uploads | FBN upload API key, used instead of the stored one and never stored. |
@@ -395,7 +451,7 @@ Sending the same revision again is safe: the service answers `duplicate`. When y
 Both bundles write to ignored `output/build/` and run outside this repository checkout:
 
 ```bash
-python3 scripts/build_skill.py         # → output/build/fbn-session-analysis.zip (Codex, OpenCode, DSH, Pi)
+python3 scripts/build_skill.py         # → output/build/fbn-session-analysis.zip (Codex, OpenCode, DSH, Antigravity, Pi)
 python3 claude/build_skill.py          # → output/build/fbn-session-analysis-chat.zip (Claude chat / Cowork / Code)
 ```
 
@@ -429,6 +485,7 @@ FBN-demo/
 ├── .dsh/                  # DSH native TS entry point & compatibility skill
 ├── .pi/                   # Pi native TS extension
 ├── claude/                # Self-evaluating Claude chat / Cowork / Claude Code skill & builder
+├── integrations/antigravity/ # Antigravity skill template for the installer
 ├── integrations/codex/    # Controlled Codex smoke, metadata probe & hook-review helpers
 ├── scripts/               # Verification (check.py), bundle/hosted/snapshot builders & harness TS launcher
 ├── api/                   # Thin serverless entry point for fictional hosted demo
@@ -447,30 +504,3 @@ FBN-demo/
 - **[Historical Reference (`docs/history/README.md`)](docs/history/README.md)** — Dated designs, verification checkpoints, and archived evidence.
 
 ---
-
-## Glossary
-
-- **AI / Harness:** Artificial intelligence / the application hosting an agent conversation.
-- **API / HTTP:** Application programming interface / Hypertext Transfer Protocol, used for local browser and tool requests.
-- **CLI / SDK / UI / UX:** Command-line interface / software development kit / user interface / user experience.
-- **Codex / Claude:** Agent environments whose conversations FBN can analyse; Claude also provides in-conversation evaluation.
-- **HTML / CSS / JavaScript:** The browser's markup, styling, and programming languages.
-- **JSON / JSONL / CSV / SQLite / ZIP:** Structured text records / one JSON record per line / a text table / the local database format / a compressed archive.
-- **Node.js / TypeScript:** The runtime executing JavaScript / typed JavaScript used for native host entry points.
-- **Configuration:** Reported `(model, reasoning_effort)` pair used for the work.
-- **DSH:** DeepSeek Harness Desktop, an agent app supporting session-log ZIP exports and native TypeScript extensions.
-- **Evaluator:** The configured model/service that generates session narrative, evidence, and outcome assessments (defaults to `gpt-6-luna` medium via Codex for Codex/Pi, or `deepseek-v4.1-flash` high via OpenCode Go for OpenCode/DSH; Claude self-evaluates in the `claude/` skill).
-- **FBN:** FLock Benchmark Network.
-- **Fixture:** Fictional data used for tests, examples, and the hosted demo.
-- **Hook:** A host-triggered action (e.g., Codex `PreToolUse`) run before a tool call to bind the receiving conversation.
-- **MCP:** Model Context Protocol, used by the optional Codex tool integration.
-- **OpenCode Desktop / OpenCode Go:** The agent desktop app and the model service used to evaluate OpenCode and DSH sessions.
-- **Pi:** A coding-agent harness saving JSONL session trees, extended via `.pi/extensions/fbn-session-analysis.ts`.
-- **Portable bundle:** A self-contained ZIP archive (`output/build/*.zip`) that runs outside this checkout.
-- **Private archive:** An explicitly requested local JSON file (`fbn-private-session-archive-1`) containing detailed conversation, narrative, and evidence.
-- **Restricted submission:** The default saved JSON report (`fbn-session-submission-1`) containing only allowlisted labels, counts, dates, outcomes, and optional human feedback.
-- **Reviewed feedback:** Explicit answers supplied by a human, always stored separately from automatic model assessments.
-- **Session / Task / Work turn:** One conversation (potentially multiple tasks) / one user objective / one cycle of agent work.
-- **Skill:** Reusable agent instructions (`SKILL.md`) paired with helper scripts.
-- **Snapshot:** A static, fixed export of explicitly selected local data for read-only sharing.
-- **Upload service / Upload mode:** The FBN service storing restricted submissions sent with your API key / your setting (`ask`, `auto` or `never`) for sending saved reports to it.

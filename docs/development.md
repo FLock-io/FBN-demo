@@ -19,13 +19,15 @@
 - SDK: software development kit, providing programmatic host interfaces. App-server: the Codex interface used by its clients.
 - TypeScript: typed JavaScript used for `.ts` host entry points. Type stripping: Node.js removes type annotations to execute those files; it does not type-check them. Compiler: a separate tool checking TypeScript types.
 - Upload service: the FBN service storing restricted submissions sent with a personal API key. Fake service: a loopback test server that scripts that service's answers. Upload settings: mode, service address, key and ledger in the user configuration folder.
+- Antigravity CLI is Google’s command-line client, named `agy`. It runs independent evaluations through the signed-in Google AI plan and pins `gemini-4-hydrogen-medium`.
+- Antigravity App is Google's desktop agent application. Its checkpoint is an opaque reference binding inspected work, its invocation and the requested destination.
 
 
 ## Unified session analysis
 
 `fbn/session_analysis/` owns the canonical workflow. `capture/` reads source records; `summary/` preserves legacy capture/checkpoint behaviour; `analysis/` validates evidence and reduces outcomes; `transports/` executes model stages. `library.py`, `review.py`, `service.py`, `run_state.py` and `results.py` retain existing private storage responsibilities. The old forwarding packages have been removed; all callers import these maintained modules directly. The detailed legacy workflow below remains available for maintenance.
 
-The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the same pinned evaluator for both requests. Codex uses `gpt-6-luna` with medium reasoning. OpenCode Desktop exports use OpenCode Go with `deepseek-v4.1-flash` and high reasoning. pi session files use the Codex evaluator. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
+The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the same pinned evaluator for both requests. Codex uses `gpt-6-luna` with medium reasoning. OpenCode Desktop exports use OpenCode Go with `deepseek-v4.1-flash` and high reasoning. Antigravity pins `--model gemini-4-hydrogen-medium` for both stages through the signed-in Antigravity CLI. pi session files use the Codex evaluator. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
 A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. It is also the only record the optional upload client sends; checks exercise that client against a loopback fake service only. Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 
@@ -96,6 +98,27 @@ Cancellation closes an active OpenCode Go response when available and prevents s
 `--check` builds and verifies a temporary archive without requiring a committed or pre-existing bundle. Distribution tests also extract a real generated archive, run task and batch flows outside the repository, simulate unavailable Unix file locking, reject changed/extra/duplicate archive members, and check reproducible bytes.
 
 Older Python import/command aliases have been removed. Current commands are `python3 -m fbn session-analysis`, `task-summary`, `batch-summary` and `analytics`, all routed directly to maintained modules. Earlier browser addresses remain centrally mapped or redirected with their query context preserved.
+
+## Antigravity verification
+
+The App adapter targets the observed 2.39.0 parent shell metadata, step boundaries and native questionnaire result format. Keep parser fixtures fictional. Unit tests establish capture, context, feedback and publication rules, while actual App runs establish skill discovery, current conversation identity and rendered form behavior. Record those categories separately from tests using the real evaluator in [the dated verification report](history/2026-12-12-antigravity-verification.md). Successful fixture or bundle tests alone do not establish current-chat parity.
+
+```bash
+python3 -m unittest discover -s tests/session_analysis -p 'test_antigravity*.py' -v
+node --test tests/task_summary/restricted_review.test.cjs
+python3 scripts/build_skill.py --check
+python3 scripts/check_repository_privacy.py
+python3 scripts/check.py
+git diff --check
+```
+
+Repository tests isolate upload settings through `tests/__init__.py`. Preserve that isolation for focused tests and use a loopback fake service for upload checks. Use fictional content for any authorized real evaluation and exercise both semantic stages. Antigravity uses the signed-in Google AI plan through the official `agy` client. Both stages pin `--model gemini-4-hydrogen-medium`. Configuration and simulated tests alone do not establish live Gemini access. The CLI can create its own history even for previews. FBN attempts to clean up only its newly created evaluator sessions through `agy conversations clean`. In testing, the CLI retained local transcripts after cleanup. Never send test reports to the production upload service.
+
+Verify installation from a temporary extracted archive outside the checkout, including paths with spaces and apostrophes. The archive retains one canonical `SKILL.md` and ships the Antigravity alias as `references/antigravity.md`. Its installer creates an alias with absolute sibling launcher paths. Tests must cover existing directories and symlinks without overwriting them. `integrations/antigravity/` is excluded from deployment. No generated executable copies or personal installation settings belong in tracked source.
+
+For actual host checks, use isolated fictional chats and a temporary workspace skill installation. Verify two open conversations, parent and auxiliary context, repeated invocation, appends outside the frozen prefix, changed earlier work, exact submitted choices, partial and complete Skip, dismissal, cancellation, denied output, preview, save and replay. The host presents the three questions as pages in one questionnaire. Verify every option, including all six choices on the last page, and distinguish its Skip radio option from the navigation Skip action. Load generated restricted reports in all three browser views through an isolated local server.
+
+Electron's `--user-data-dir` alone isolates UI storage but does not isolate App transcripts or shared settings. Installed 2.39.0 application code resolves those separately beneath the operating-system home directory. Inspect any supported isolation mechanism before launching a separate profile, and preserve the person's existing configuration. Missing host contracts must defer evaluation or publication rather than cause transcript discovery by modification time. Troubleshooting and removal instructions are in [usage](usage.md#antigravity-app).
 
 ## Claude chat skill build
 

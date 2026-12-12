@@ -8,7 +8,9 @@
 - Skill: reusable agent instructions and helpers. Portable bundle: a generated ZIP archive that works outside this checkout.
 - Evaluator: the model chosen to interpret saved evidence. CodexBar: an optional source of account usage, separate from session records.
 - Source harness means the agent environment that produced the selected session.
+- Antigravity App is Google's desktop agent application. A checkpoint is the opaque reference tying feedback to the inspected work and output options.
 - OpenCode Go is the model provider used to evaluate OpenCode Desktop exports.
+- Antigravity CLI is Google’s command-line client, named `agy`. It runs the independent evaluator using the signed-in Google AI plan.
 - DSH means DeepSeek Harness Desktop, which exports a structured session log in a ZIP archive.
 - An OpenCode variant is a named model setting. Reasoning effort is the configured level of reasoning.
 - Model Context Protocol (MCP) is the interface used by the optional Codex local tool integration.
@@ -28,7 +30,7 @@
 
 `fbn/session_analysis/` owns the canonical workflow. `capture/` reads source records; `summary/` preserves legacy capture/checkpoint behaviour; `analysis/` validates evidence and reduces outcomes; `transports/` executes model stages. `library.py`, `review.py`, `service.py`, `run_state.py` and `results.py` retain existing private storage responsibilities. The old forwarding packages have been removed; all callers import these maintained modules directly. The detailed legacy workflow below remains available for maintenance.
 
-The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the pinned profile for both requests. Codex sources use `gpt-6-luna` with medium reasoning via Codex. OpenCode and DSH sources use `deepseek-v4.1-flash` with high reasoning via OpenCode Go. pi sources use the Codex profile. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content. The Codex evaluator launches directly with ephemeral sessions and disabled history. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
+The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the pinned profile for both requests. Codex sources use `gpt-6-luna` with medium reasoning via Codex. OpenCode and DSH sources use `deepseek-v4.1-flash` with high reasoning via OpenCode Go. Antigravity sources use `gemini-4-hydrogen` with medium reasoning through the signed-in Antigravity CLI. pi sources use the Codex profile. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content. The Codex evaluator launches directly with ephemeral sessions and disabled history. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
 A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. It is the only record the optional upload step can send (see [Uploading saved submissions](#uploading-saved-submissions)). Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 
@@ -40,7 +42,7 @@ python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE --save-
 
 ### Required feedback prompts
 
-Current-conversation skills in Codex, OpenCode and DSH require one structured choice prompt containing all three questions. The ordered choices are Yes/No/Skip, Positive/Neutral/Negative/Skip, and 1/2/3/4/5/Skip. The score ranges from did not work to fully worked. This also applies to preview-only current-conversation runs and DSH's compatibility skill. Batch analysis and pi retain their existing interfaces.
+Current-conversation skills in Antigravity, Codex, OpenCode and DSH require one structured choice prompt containing all three questions. The ordered choices are Yes/No/Skip, Positive/Neutral/Negative/Skip, and 1/2/3/4/5/Skip. The score ranges from did not work to fully worked. This also applies to preview-only current-conversation runs and DSH's compatibility skill. Batch analysis and pi retain their existing interfaces.
 
 The assistant must use the host's built-in choice tool or native form, receive explicit submitted selections and preserve Skip as a deliberate choice. Plain-text lists, assumed defaults, silence, dismissal, elapsed time and an accepted prompt request do not satisfy that requirement. Unavailable or invisible choices leave feedback pending or defer publication without a new report. Only the user's explicit request to bypass the form overrides the required interface. Native adapters validate form answers in code; local shell helpers validate answer values and rely on the skill to require the visible choice interface.
 
@@ -162,6 +164,46 @@ Select the skill or ask DSH to use `fbn-session-analysis-dsh` in the conversatio
 
 The compatibility helper reads DSH's version 4 log from its local sessions directory. It uses `zstd` for compressed logs. Make `zstd` available on the Bash search path if needed. The evaluator uses `FBN_OPENCODE_GO_API_KEY` when set and otherwise checks the existing local OpenCode Go credential from OpenCode Desktop. Replace obsolete plugin registration only with the maintained native module above; do not load both an old and new FBN command implementation into the same profile.
 
+
+### Antigravity App
+
+The integration targets Google Antigravity App 2.39.0 on macOS. Python 3.9+ and Google’s signed-in Antigravity CLI (`agy`, tested v1.5.30) are required. Both independent stages pin `--model gemini-4-hydrogen-medium` for Gemini 4 Hydrogen with medium reasoning. App and batch analysis use the signed-in Google AI plan automatically. This route requires no developer API key or separate billing setup. Missing access stops evaluation without fallback. Google’s client handles credentials. Even a preview sends eligible earlier dialogue through that client. The CLI can create its own history even for previews. FBN attempts to clean up only its newly created evaluator sessions through `agy conversations clean`. In testing, the CLI retained local transcripts after cleanup.
+
+Install and sign in to the official client using [Google’s CLI installation guide](https://antigravity.google/docs/install/?tab=cli). If `agy` is absent, Google supplies the installer below. Run `agy` to sign in before analysis. The [headless guide](https://antigravity.google/docs/cli/headless/) describes the independent command mode.
+
+```bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+```
+
+Install the short host skill into an existing workspace by running the installer from the checkout. Replace both example paths with absolute paths.
+
+```bash
+python3 /absolute/path/to/FBN-demo/fbn/session_analysis/skill/scripts/install_antigravity.py \
+  --workspace /absolute/path/to/workspace
+```
+
+For all workspaces, use `--global` instead. The destinations are `.agents/skills/fbn-session-analysis-antigravity/` in the chosen workspace and `~/.gemini/config/skills/fbn-session-analysis-antigravity/` globally. Existing skill directories and symlinks are preserved, and an existing installation produces `skill_already_exists`. The installer adds no hook or MCP registration. To use an extracted portable bundle, run its `scripts/install_antigravity.py` with the same options. Keep that bundle in its final location because installed launch commands use absolute paths.
+
+In the original parent conversation, invoke `/fbn-session-analysis-antigravity`. The skill first inspects the host-provided current conversation and checks output permissions. It asks the three shared feedback questions in one native questionnaire. App 2.39.0 displays these as pages within the same form. Choose one option on each page, then submit. For an unanswered question, choose its **Skip radio option**. The form's separate navigation Skip and Other actions do not supply an FBN rating. Missing answers, dismissal or cancellation leave the run without a saved report. Automatic assessment is withheld until feedback is submitted.
+
+Append `--no-save-submission` to preview without saving or uploading. Use `--output-directory /absolute/path/to/reports` to choose a destination. The helper must receive the same output options during inspect and run. A normal run saves the validated restricted report under the default Shanghai-dated folder with an `antigravity` filename and random suffix. Human feedback can later be revised in Task Summary. A saved file also loads into Task Analytics and the dashboard without another evaluation. Post-save upload questions use the existing workflow described below. A dismissed upload question sends nothing and an upload failure preserves the local report.
+
+For explicitly selected completed App transcripts, batch mode provides the same evaluator, restricted format, private archive option and feedback revision commands as other sources. Batch does not ask questions. Use only the selected `transcript.jsonl`, rather than another App artifact or an encrypted conversation file.
+
+```bash
+python3 -m fbn session-analysis --source-harness antigravity --mode batch \
+  --session-file /absolute/path/to/transcript.jsonl --operation prepare
+python3 -m fbn session-analysis --source-harness antigravity --mode batch \
+  --session-file /absolute/path/to/transcript.jsonl --no-save-submission
+```
+
+Omit `--no-save-submission` to save, or add `--upload` to a saved batch run for an explicit upload. `--session-list` accepts a JSON array of selected file paths. Directory selection is limited to `transcript.jsonl`. File-based batch input cannot establish a live conversation binding. Missing work models, token measurements and timing remain unknown instead of being inferred from the current App configuration.
+
+App and batch analysis find `agy` on `PATH` or at `~/.local/bin/agy`. Set `FBN_AGY_EXECUTABLE` to an absolute executable path to override discovery. If terminal restrictions block evaluator access, the App may request one-time permission for the exact evaluation command. Check the command before approving. Denial stops the run and leaves no report. Permanent permission changes are unnecessary.
+
+If context verification fails, run the skill in the original parent chat without delegation or manually supplied identity variables. If `feedback_required` is returned, start a fresh invocation and submit all three native choices. If a checkpoint expires, a source changes, or the run is duplicated, start a fresh invocation. An output permission failure requires a writable destination or preview. An evaluator failure requires restoring model access before retrying. No failure permits selecting a different conversation automatically. Exact host metadata and form compatibility are required, so updated App releases need verification against [the dated evidence](history/2026-12-12-antigravity-verification.md).
+
+To remove the integration, remove only the installed `fbn-session-analysis-antigravity` skill directory created by this installer. No hook or server configuration needs removal. Existing reports remain available. Reinstall after moving the checkout or extracted bundle, using a new destination or first removing the old installer-created alias. Also reinstall aliases generated before the Gemini evaluator change so the host instructions describe the current provider and sign-in route.
 
 ## Uploading saved submissions
 
