@@ -341,14 +341,14 @@ Existing detailed-capture commands remain available for maintaining older privat
 
 You can send saved restricted submissions to the FBN upload service, where they are linked to the Google account that owns your API key. Only records that pass `validate_submission` are sent: never conversation text, narratives, quotes, file paths, session identifiers or a private archive. Previews are never uploaded.
 
-1. **Get a key** by signing in with Google at [fbn-interface.vercel.app](https://fbn-interface.vercel.app).
+1. **Get a key** by signing in with Google at [benchmark.flock.io](https://benchmark.flock.io).
 2. **Set up in your own terminal** (never paste the key into an agent chat):
 
    ```bash
    python3 -m fbn upload setup
    ```
 
-   It shows the service address (`https://fbn-interface.vercel.app` by default), asks for the key (hidden input), checks the key with the service, stores it owner-only in your user config folder (`~/.config/fbn/credentials.json`), and asks for an upload mode. `FBN_API_KEY` can be used instead of a stored key. To use another service, for example a local test copy, pass `--base-url` or set `FBN_BASE_URL`.
+   It shows the service address (`https://benchmark.flock.io` by default), asks for the key (hidden input), checks the key with the service, stores it owner-only in your user config folder (`~/.config/fbn/credentials.json`), and asks for an upload mode. `FBN_API_KEY` can be used instead of a stored key. To use another service, for example a local test copy, pass `--base-url` or set `FBN_BASE_URL`.
 
 3. **Choose a mode** (change it any time with `python3 -m fbn upload mode ask|auto|never`):
 
@@ -382,7 +382,7 @@ Sending the same revision again is safe: the service answers `duplicate`. When y
 | `FBN_CODEX_EXECUTABLE` | Codex & Pi evaluators | Explicit path to the `codex` binary (otherwise checks bundled macOS app paths and `PATH`). |
 | `FBN_PYTHON` | `.codex`, `.dsh`, `.pi` TS entries | Explicit Python 3.9+ executable path when the host does not inherit your shell `PATH`. |
 | `FBN_API_KEY` | Uploads | FBN upload API key, used instead of the stored one and never stored. |
-| `FBN_BASE_URL` | Uploads, tests | Another FBN upload service address (`https://…`), used instead of the built-in `https://fbn-interface.vercel.app` or a `--base-url` override. Tests point it at a closed loopback port. |
+| `FBN_BASE_URL` | Uploads, tests | Another FBN upload service address (`https://…`), used instead of the built-in `https://benchmark.flock.io` or a `--base-url` override. Tests point it at a closed loopback port. |
 | `FBN_CONFIG_DIR` | Uploads, tests | Folder for upload settings, key and ledger (default `~/.config/fbn`). Tests point it at a temporary folder with uploads off. |
 | `FBN_SESSION_ANALYSIS_LAUNCHER` | `.pi/extensions/fbn-session-analysis.ts` | Path to an extracted portable bundle's `scripts/fbn_session_analysis.py` when using Pi outside this checkout. |
 

@@ -130,12 +130,12 @@ class SettingsTests(UploadTestCase):
     def test_built_in_service_and_stored_overrides(self):
         environ = {"FBN_CONFIG_DIR": self.environ["FBN_CONFIG_DIR"]}
         settings = config.load_settings(environ)
-        self.assertEqual((settings.base_url, settings.base_url_source), ("https://fbn-interface.vercel.app", "default"))
-        self.assertEqual(settings.public()["service"], "fbn-interface.vercel.app")
+        self.assertEqual((settings.base_url, settings.base_url_source), ("https://benchmark.flock.io", "default"))
+        self.assertEqual(settings.public()["service"], "benchmark.flock.io")
         self.assertEqual(config.normalize_base_url(config.DEFAULT_BASE_URL), config.DEFAULT_BASE_URL)
         config.save_settings(base_url="http://127.0.0.1:8080", environ=environ)
         self.assertEqual(config.load_settings(environ).base_url_source, "settings")
-        config.save_settings(base_url="https://fbn-interface.vercel.app/", environ=environ)
+        config.save_settings(base_url="https://benchmark.flock.io/", environ=environ)
         self.assertEqual(config.load_settings(environ).base_url_source, "default")
         self.assertIsNone(json.loads((self.root / "config" / "upload.json").read_text())["base_url"])
         invalid = config.load_settings(dict(environ, FBN_BASE_URL="http://fbn.example"))

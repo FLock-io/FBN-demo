@@ -107,7 +107,7 @@ The command prepares a local contract, `fbn-session-submission-1`. Uploading it 
 - **ask**: after a saved in-session run, one question asks whether to upload this summary. **auto**: the saved summary is uploaded right away. **never**: nothing is sent. With no mode chosen yet, an in-session run asks which mode to use. Previews are never uploaded.
 - Every completed in-session result carries an `upload` block. Follow "Upload step after a saved run" in [the in-session handoff](references/in-session.md): ask the block's question with a choice prompt, then run `scripts/fbn_upload.py decide` with the selected value.
 - Batch mode never asks and never uses the mode. It uploads only with an explicit `--upload`, which requires saving.
-- The person adds their API key with `python3 -m fbn upload setup` in their own terminal. Keys come from `https://fbn-interface.vercel.app`, the built-in service. Never ask for or handle the key in chat.
+- The person adds their API key with `python3 -m fbn upload setup` in their own terminal. Keys come from `https://benchmark.flock.io`, the built-in service. Never ask for or handle the key in chat.
 
 Only records that pass `validate_submission` are sent, never a private archive. No global installation, credential change, push or deployment is implied.
 
