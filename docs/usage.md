@@ -175,7 +175,7 @@ python3 -m fbn upload mode ask|auto|never
 python3 -m fbn upload status
 ```
 
-Keys are created by signing in with Google at `https://fbn-interface.vercel.app`, which is also the built-in service address. `setup --base-url ADDRESS` stores another address, for example a local test copy, and giving the default address again removes that override. `FBN_BASE_URL` overrides both for one shell without being saved. An address must use `https://`; plain `http://` is accepted only for a loopback address used in local testing.
+Keys are created by signing in with Google at `https://benchmark.flock.io`, which is also the built-in service address. `setup --base-url ADDRESS` stores another address, for example a local test copy, and giving the default address again removes that override. `FBN_BASE_URL` overrides both for one shell without being saved. An address must use `https://`; plain `http://` is accepted only for a loopback address used in local testing.
 
 Settings live in `~/.config/fbn/` (or `FBN_CONFIG_DIR`): `upload.json` holds the mode and any address override, `credentials.json` holds the key with owner-only permissions and `uploads.json` is the upload ledger. `FBN_API_KEY` overrides the stored key without being saved. `setup` refuses to run without a terminal and reports `terminal_required`; `status` never prints the key or any part of it.
 

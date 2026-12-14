@@ -21,7 +21,7 @@ SETTINGS_VERSION = 1
 MODES = ("ask", "auto", "never")
 # The FBN upload service. `upload setup --base-url` or FBN_BASE_URL override it,
 # for example to reach a local test service.
-DEFAULT_BASE_URL = "https://fbn-interface.vercel.app"
+DEFAULT_BASE_URL = "https://benchmark.flock.io"
 API_KEY = re.compile(r"flk_[A-Za-z0-9_-]{43}")
 RECORD_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 CONFIG_ENV = "FBN_CONFIG_DIR"
