@@ -27,6 +27,23 @@ def response(model=None, answer=None, tools=False):
 
 
 class MemoryTransportTests(unittest.TestCase):
+    def test_reconnect_only_recovers_with_a_new_answer_and_successful_completion(self):
+        executor = CodexMemoryExecutor(ModelProfile())
+        notice = json.dumps({"type": "error", "message": "Reconnecting... 2/5 (stream disconnected)"})
+        process = response()
+        start, answer, done = process.stdout.splitlines()
+        process.stdout = "\n".join([start, notice, notice, answer, done])
+        result, meta = executor._response("evidence", process, SCHEMA)
+        self.assertEqual(result["answer"], CANARY)
+        self.assertEqual(meta["usage"]["total_tokens"], 18)
+        for events in ([notice], [notice, answer], [answer, notice, done],
+                       [notice, answer, '{"type":"turn.failed"}', done],
+                       [notice, '{"type":"error","message":"fatal"}', answer, done]):
+            with self.subTest(events=len(events)), self.assertRaises(ModelError) as raised:
+                process.stdout = "\n".join([start, *events])
+                executor._response("evidence", process, SCHEMA)
+            self.assertEqual(raised.exception.code, "transport_failed")
+
     def test_every_stage_explicit_and_no_content_files(self):
         executor = CodexMemoryExecutor(ModelProfile(), executable="controlled-codex")
         calls = []
