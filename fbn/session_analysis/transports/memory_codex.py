@@ -278,6 +278,7 @@ class CodexMemoryExecutor:
             inaccessible = _model_unavailable(process.stderr + process.stdout)
             raise ModelError("model_unavailable" if inaccessible else "transport_failed")
         answer, raw_usage, reported_models = None, {}, set()
+        reconnecting = False
         for line in process.stdout.splitlines():
             try:
                 event = json.loads(line)
@@ -294,12 +295,23 @@ class CodexMemoryExecutor:
                     answer = item.get("text")
                 elif item.get("type") not in {None, "reasoning", "error"}:
                     raise ModelError("unexpected_model_tool_activity")
+            # Codex emits transient reconnect notices as errors even when
+            # the same turn later succeeds. Require a new answer and completion.
+            if event.get("type") == "error" and str(event.get("message")).startswith("Reconnecting... "):
+                reconnecting = True
+                answer = None
+                continue
             if event.get("type") in {"error", "turn.failed"}:
                 raise ModelError("model_unavailable" if _model_unavailable(json.dumps(event)) else "transport_failed")
             if event.get("type") == "turn.completed":
+                if reconnecting and not isinstance(answer, str):
+                    raise ModelError("transport_failed")
+                reconnecting = False
                 raw_usage = event.get("usage") or {}
                 if not isinstance(raw_usage, dict):
                     raise ModelError("invalid_model_response")
+        if reconnecting:
+            raise ModelError("transport_failed")
         if reported_models and reported_models != {self.profile.model}:
             raise ModelError("model_identity_mismatch")
         if not isinstance(answer, str):
