@@ -22,7 +22,7 @@ EVALUATOR_MODELS = ("unknown", "gpt-6.1-luna", "gpt-6-luna", "gpt-6.1-sol", "gpt
                     "gpt-6-astra", "gpt-6.1-terra", "gpt-5.4", "gpt-5.3-codex", "gpt-5.2-codex",
                     "gpt-5.2", "gpt-5.1-codex", "gpt-5.1-codex-mini", "gpt-5", "gpt-4.1", "gpt-4o",
                     "claude-opus-4-6", "claude-sonnet-4-6", "gemini-3-pro", "gemini-3-flash",
-                    "deepseek-v4.1-flash")
+                    "gemini-4-hydrogen", "deepseek-v4.1-flash")
 # Accept new work model IDs while excluding paths, prose, and common secret
 # prefixes. The final assertion requires a true end in Python and JavaScript.
 WORK_MODEL = {
@@ -33,9 +33,10 @@ WORK_MODEL = {
 }
 # A recognised model publisher can prefix an OpenCode catalog ID. A single
 # publisher segment avoids publishing arbitrary relative paths.
-WORK_HARNESSES = ("codex", "claude-code", "claude-chat", "claude-cowork", "gemini-cli", "opencode", "pi", "dsh")
+WORK_HARNESSES = ("codex", "claude-code", "claude-chat", "claude-cowork", "gemini-cli", "opencode", "pi", "dsh",
+                  "antigravity")
 # Claude surfaces evaluate their own visible conversation (claude/ skill).
-EVALUATOR_HARNESSES = ("codex", "opencode-go", "claude-chat", "claude-cowork", "claude-code")
+EVALUATOR_HARNESSES = ("codex", "opencode-go", "claude-chat", "claude-cowork", "claude-code", "antigravity")
 # These harnesses record catalog model IDs and free-form provider IDs.
 CATALOG_HARNESSES = ("opencode", "pi", "dsh")
 OPENCODE_MODEL = {
@@ -108,7 +109,7 @@ EVALUATOR = _object({
     "model_identity": _enum(("reported_match", "unverified")),
 })
 EVALUATOR["properties"].update({
-    "transport": _enum(("opencode-go-chat",)),
+    "transport": _enum(("opencode-go-chat", "antigravity-cli")),
     "reasoning_effort_source": _enum(("requested",)),
 })
 
