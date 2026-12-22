@@ -11,6 +11,7 @@ from fbn.shared.portable import restrict_to_owner
 
 
 VERSION = "2"
+# A fixed offset, because Windows has no time zone database.
 SHANGHAI = timezone(timedelta(hours=8), "Asia/Shanghai")
 
 

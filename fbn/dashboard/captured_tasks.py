@@ -9,13 +9,13 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from fbn.session_analysis.capture.sources import VERSION, TOKEN_KEYS, now_iso, opaque, read_increment, run_bar, stamp
 from fbn.shared.portable import try_lock
 from fbn.shared.feedback import CATEGORIES, OUTCOMES, INTENTS, validate_feedback
 
-TIMEZONE = ZoneInfo("Asia/Macau")
+# A fixed offset, because Windows has no time zone database. Macau has used only this one since 1979.
+TIMEZONE = timezone(timedelta(hours=8), "Asia/Macau")
 
 
 def window(days=7, start=None, end=None):

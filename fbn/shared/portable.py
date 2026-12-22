@@ -1,6 +1,6 @@
 """Small operating-system differences: file locks, file changes, waiting for input, text streams.
 
-Windows has no ``fcntl``, and its ``select`` accepts only sockets.
+Windows has no ``fcntl`` and no time zone database, and its ``select`` accepts only sockets.
 """
 import os
 import sys
