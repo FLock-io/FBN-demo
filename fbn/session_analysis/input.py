@@ -17,6 +17,7 @@ from fbn.session_analysis.submission import recorded_model_id
 from fbn.session_analysis.summary.task import automatic_controls, time_iso
 from fbn.session_analysis.analysis.normalize import SECRET, VERSION
 from fbn.session_analysis.analysis.storage import fingerprint
+from fbn.shared.portable import file_signature
 
 CAPTURE_VERSION = "session-memory-capture-1"
 MAX_BYTES = 64 * 1024 * 1024
@@ -66,8 +67,7 @@ def stable_read(path):
         raw = stream.read(MAX_BYTES + 1)
         after = os.fstat(before)
     current = path.stat()
-    fields = lambda stat: (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
-    if fields(original) != fields(after) or fields(after) != fields(current) or len(raw) != original.st_size:
+    if not file_signature(original) == file_signature(after) == file_signature(current) or len(raw) != original.st_size:
         raise InputError("source_changed_during_read")
     return raw
 
@@ -356,7 +356,7 @@ def capture_session(source, max_chars=120000):
         return source.capture_normalized(max_chars)
     if not isinstance(source, SessionInput) or source.mode not in {"batch", "in-session"}:
         raise InputError("invalid_invocation_mode", "failed")
-    if source.source_harness not in ("codex", "opencode", "pi", "dsh"):
+    if source.source_harness not in ("codex", "opencode", "pi", "dsh", "claude-code"):
         raise InputError("unsupported_source_harness", "failed")
     if source.source_harness == "dsh":
         return _capture_dsh(source, max_chars)
@@ -402,8 +402,8 @@ def capture_session(source, max_chars=120000):
             raw = stable_read(path)
         physical = sha256(raw).hexdigest()
         try:
-            # pi session files are JSON lines, read by their own reader below.
-            data = json.loads(raw) if source.source_harness != "pi" else None
+            # pi and Claude Code logs are JSON lines, read by their own readers below.
+            data = json.loads(raw) if source.source_harness not in ("pi", "claude-code") else None
         except (ValueError, UnicodeError):
             data = None
         if source.source_harness == "pi":
@@ -414,6 +414,10 @@ def capture_session(source, max_chars=120000):
                 raise InputError(error.code, error.status) from None
             data["capture"]["cutoff_at"] = source.cutoff_at
             source_kind = "pi"
+        elif source.source_harness == "claude-code":
+            data = _claude_code_data(raw, physical, cutoff=cutoff)
+            data["capture"]["cutoff_at"] = source.cutoff_at
+            source_kind = "claude-code"
         elif source.source_harness == "opencode":
             from .capture.opencode import OpenCodeExportError, read_export
             try:
@@ -433,6 +437,40 @@ def capture_session(source, max_chars=120000):
     normalized = normalize_memory(data, physical, path, max_chars)
     normalized["eligible_fingerprint"] = eligible_fingerprint(data)
     normalized["source_kind"] = source_kind
+    return normalized
+
+
+def _claude_code_data(raw, physical, **options):
+    from .capture.claude_code import ClaudeSessionError, read_session
+    try:
+        return read_session(raw, physical, is_invocation=_invocation, **options)
+    except ClaudeSessionError as error:
+        raise InputError(error.code, error.status) from None
+
+
+def capture_claude_code_session(*, frozen_before=None, environ=None):
+    """Normalize the running Claude Code session up to the prompt being answered.
+
+    Claude Code keeps appending while this reads, so unlike ``stable_read`` a
+    longer file is expected: records before the frozen prompt do not change.
+    Claude assesses its own conversation, so no model request limits its size.
+    """
+    from .capture.claude_code import ClaudeSessionError, session_log
+    try:
+        path, identity = session_log(environ)
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_BYTES + 1)
+    except ClaudeSessionError as error:
+        raise InputError(error.code, error.status) from None
+    except OSError:
+        raise InputError("session_log_unavailable") from None
+    if len(raw) > MAX_BYTES:
+        raise InputError("source_too_large")
+    data = _claude_code_data(raw, sha256(raw).hexdigest(), expected_session_id=identity,
+                             before_current=frozen_before is None, frozen_before=frozen_before)
+    normalized = normalize_memory(data, data["capture"]["source_sha256"], max_chars=MAX_BYTES)
+    normalized["eligible_fingerprint"] = eligible_fingerprint(data)
+    normalized["source_kind"] = "claude-code"
     return normalized
 
 

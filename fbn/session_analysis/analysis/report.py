@@ -220,7 +220,7 @@ def update_pilot_activity(directory, lines):
     path = directory / 'pilot-review.md'
     if not path.exists():
         return
-    content = path.read_text()
+    content = path.read_text(encoding="utf-8")
     start, end = '<!-- configuration-activity:start -->', '<!-- configuration-activity:end -->'
     block = start + '\n' + '\n'.join(lines) + '\n' + end + '\n\n'
     if start in content and end in content:

@@ -18,8 +18,10 @@ PROFILES = {
     "codex": ("codex-cli", MODEL, REASONING),
     GO_HARNESS: ("opencode-go-chat", "deepseek-v4.1-flash", "high"),
 }
-# pi sessions use the default Codex evaluator so they stay comparable with Codex sessions.
-SOURCE_EVALUATORS = {"codex": "codex", "opencode": GO_HARNESS, "pi": "codex", "dsh": GO_HARNESS}
+# pi sessions and saved Claude Code logs use the default Codex evaluator so they stay comparable
+# with Codex sessions. A running Claude Code session is assessed by Claude itself instead.
+SOURCE_EVALUATORS = {"codex": "codex", "opencode": GO_HARNESS, "pi": "codex", "dsh": GO_HARNESS,
+                     "claude-code": "codex"}
 
 
 class ConfigurationError(ValueError):

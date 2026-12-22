@@ -69,7 +69,8 @@ class FakeService:
             do_GET = do_POST = _answer
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # The default interval makes every shutdown wait half a second.
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.url = "http://127.0.0.1:%d" % self.server.server_port
 
     def close(self):

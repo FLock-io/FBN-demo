@@ -1,0 +1,13 @@
+{
+  "name": "flock",
+  "description": "FLock Benchmark Network plugins",
+  "owner": { "name": "FLock.io", "url": "https://github.com/FLock-io" },
+  "plugins": [
+    {
+      "name": "fbn",
+      "source": "./",
+      "description": "Analyse the current conversation and optionally share its restricted statistics with the FLock Benchmark Network.",
+      "category": "productivity"
+    }
+  ]
+}

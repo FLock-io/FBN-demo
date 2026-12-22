@@ -43,6 +43,8 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
+
+const DEFAULT_PYTHON = process.platform === 'win32' ? 'python' : 'python3'
 import { fileURLToPath } from 'node:url'
 
 export const name = 'fbn-session-analysis'
@@ -180,7 +182,7 @@ function runtimeDirectory(checkout: string): string {
 
 export async function runDecide(checkout: string, file: string, field: string, value: string, signal: AbortSignal, config: Configuration = {}): Promise<JsonObject> {
   signal.throwIfAborted()
-  const child = spawn(config.python ?? process.env.FBN_PYTHON ?? 'python3',
+  const child = spawn(config.python ?? process.env.FBN_PYTHON ?? DEFAULT_PYTHON,
     ['-B', '-m', 'fbn.session_analysis.upload_cli', 'decide', '--file', file, '--field', field, '--value', value],
     { cwd: runtimeDirectory(checkout), stdio: ['ignore', 'pipe', 'ignore'] })
   const stop = () => { try { child.kill('SIGTERM') } catch { /* Already settled. */ } }
@@ -237,7 +239,7 @@ export function uploadLine(upload: JsonObject | undefined): string | undefined {
     case 'no_answer': return 'Not uploaded: the upload question was dismissed.'
     case 'setup_incomplete':
     case 'unauthorized':
-      return 'Not uploaded: run `python3 -m fbn upload setup` in your own terminal (never paste the key into a chat).'
+      return 'Not uploaded: run `python3 -m fbn login` in your own terminal to connect your account in the browser (never paste a key into a chat).'
     default: return `Not uploaded (${code}). You can retry later with \`python3 -m fbn upload send FILE\`.`
   }
 }
@@ -290,7 +292,7 @@ function waitForHost<T>(action: () => Promise<T>, signal: AbortSignal): Promise<
 export async function runBridge(checkout: string, payload: JsonObject, ask: Parameters<Bridge>[2], verify: Parameters<Bridge>[3], signal: AbortSignal, config: Configuration = {}): Promise<JsonObject> {
   signal.throwIfAborted()
   const runtime = runtimeDirectory(checkout)
-  const child = spawn(config.python ?? process.env.FBN_PYTHON ?? 'python3', ['-B', '-m', 'fbn.session_analysis.dsh_adapter'], {
+  const child = spawn(config.python ?? process.env.FBN_PYTHON ?? DEFAULT_PYTHON, ['-B', '-m', 'fbn.session_analysis.dsh_adapter'], {
     cwd: runtime, stdio: ['pipe', 'pipe', 'ignore'], detached: process.platform !== 'win32',
   })
   const feedbackLife = new AbortController()

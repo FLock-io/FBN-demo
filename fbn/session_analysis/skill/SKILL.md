@@ -13,6 +13,7 @@ description: Capture a selected Codex session, OpenCode Desktop conversation, De
 - Session: one saved conversation, potentially covering several objectives.
 - Source harness means the agent environment that produced the session, such as Codex, OpenCode, DSH or pi.
 - DSH means DeepSeek Harness Desktop, an agent environment that exports a session log as a ZIP archive.
+- Claude Code is Anthropic's coding agent; it saves each session as a JSONL log. Plugin: this skill as installed by an agent's own plugin manager.
 - pi is a coding-agent harness that saves each conversation as a JSONL session file; its FBN command comes from a pi extension.
 - Evaluator harness means the environment that runs FBN's model stages. The selected source determines whether FBN uses Codex or OpenCode Go.
 - OpenCode Go is the model provider used to evaluate OpenCode and DSH sessions.
@@ -92,7 +93,7 @@ The explicit-file Codex **in-session** helper remains a compatibility interface 
 
 Restricted submission saving defaults on. Detailed private archive saving defaults off. A destination, feedback answer, reading an existing archive or saving a submission never enables detailed saving.
 
-- By default, save the validated restricted record under `data/local/task-summary-YYYY-MM-DD/<session-label>-<random-id>.json`. The folder uses the save date in Shanghai. Choose a short, indicative label with `--session-name LABEL`. DSH uses a generic label by default because native export filenames contain source identities. Other saved sources use the source filename.
+- By default, save the validated restricted record under `data/local/task-summary-YYYY-MM-DD/<session-label>-<random-id>.json`. A copy installed by a plugin manager saves under `~/.config/fbn/reports/` instead, because an update replaces that copy. The folder uses the save date in Shanghai. Choose a short, indicative label with `--session-name LABEL`. DSH uses a generic label by default because native export filenames contain source identities. Other saved sources use the source filename.
 - The shareable submission includes `timing.work_start_date` and `timing.work_date` from the recorded work interval, expressed as Shanghai calendar dates. It also includes elapsed minutes for the selected work and time to the first token when measured. Unavailable dates and timings are `null`. The record excludes exact timestamps, titles and source identities.
 - The submission preserves the recorded model ID and reasoning effort for the original work. New model IDs with valid identifier syntax pass through without a catalog update. Missing or invalid IDs are recorded as `unknown`.
 - `--save-submission` uses that default; `--save-submission /path/to/submission.json` overrides the destination. `--no-save-submission` disables this save. `--submission-root DIRECTORY` changes the default `data/local` root, including in a portable bundle.
@@ -107,7 +108,7 @@ The command prepares a local contract, `fbn-session-submission-1`. Uploading it 
 - **ask**: after a saved in-session run, one question asks whether to upload this summary. **auto**: the saved summary is uploaded right away. **never**: nothing is sent. With no mode chosen yet, an in-session run asks which mode to use. Previews are never uploaded.
 - Every completed in-session result carries an `upload` block. Follow "Upload step after a saved run" in [the in-session handoff](references/in-session.md): ask the block's question with a choice prompt, then run `scripts/fbn_upload.py decide` with the selected value.
 - Batch mode never asks and never uses the mode. It uploads only with an explicit `--upload`, which requires saving.
-- The person adds their API key with `python3 -m fbn upload setup` in their own terminal. Keys come from `https://benchmark.flock.io`, the built-in service. Never ask for or handle the key in chat.
+- The person connects their account with `python3 -m fbn login` (`scripts/fbn_upload.py login` in a plugin or bundle), which opens `https://benchmark.flock.io`, the built-in service, in their browser to sign in and approve. Without a browser on that computer, they create an API key on the site and add it with `upload setup` in their own terminal. Never ask for or handle the key in chat.
 
 Only records that pass `validate_submission` are sent, never a private archive. No global installation, credential change, push or deployment is implied.
 

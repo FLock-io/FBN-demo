@@ -1,0 +1,17 @@
+{
+  "name": "fbn",
+  "description": "Analyse the current conversation, keep a private report of what the work achieved, and optionally share its restricted statistics with the FLock Benchmark Network.",
+  "author": { "name": "FLock.io", "url": "https://github.com/FLock-io" },
+  "homepage": "https://benchmark.flock.io",
+  "repository": "https://github.com/FLock-io/FBN-demo",
+  "license": "MIT",
+  "skills": "./fbn/session_analysis/skill/",
+  "interface": {
+    "displayName": "FBN session analysis",
+    "shortDescription": "Find out what your AI sessions achieve",
+    "developerName": "FLock.io",
+    "category": "Productivity",
+    "websiteURL": "https://benchmark.flock.io",
+    "defaultPrompt": ["$fbn:fbn-session-analysis"]
+  }
+}

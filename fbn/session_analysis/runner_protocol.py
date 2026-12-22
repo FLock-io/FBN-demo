@@ -1,11 +1,11 @@
 """Opt-in process-stream transport; legacy CLI and Pi exchange are unchanged."""
 import json
 import os
-import select
 import sys
 import threading
 import uuid
 
+from fbn.shared.portable import use_utf8_streams, wait_readable
 from .input import InputError, MAX_BYTES
 from .invocation import InvocationController, PROTOCOL_VERSION, ProtocolError
 
@@ -57,7 +57,7 @@ class _MessageReader:
                 raise ProtocolError("runner_message_too_large_or_incomplete")
             if stopped is not None and stopped.is_set():
                 return None
-            if not select.select([self.fd], [], [], 0.1)[0]:
+            if not wait_readable(self.fd, 0.1):
                 continue
             chunk = os.read(self.fd, min(65536, limit + 1 - len(self.buffer)))
             if not chunk:
@@ -74,6 +74,7 @@ def serve(factory, input_stream=None, output_stream=None, feedback_timeout=600):
     profile, policy, context_key and optionally executor. It receives the
     controller so a native source reader can request host revalidation.
     """
+    use_utf8_streams()
     incoming = input_stream if input_stream is not None else sys.stdin.buffer
     outgoing = output_stream if output_stream is not None else sys.stdout
     output_lock = threading.Lock()

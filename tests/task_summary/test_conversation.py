@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fbn.session_analysis.capture.conversation import ConversationCapture, compact_content, skill_invocation
+from fbn.session_analysis.capture.conversation import ConversationCapture, compact_content, control_reply, skill_invocation
 from fbn.session_analysis.capture.sources import fresh_state, parse_record
 from fbn.session_analysis.summary.task import canonical, load_snapshot, share_projection
 from fbn.session_analysis.summary.cli import SummaryService
@@ -32,6 +32,13 @@ def turn(identity, prompt, amount, minute, phase="final_answer"):
 
 
 class ConversationTests(unittest.TestCase):
+    def test_control_replies_are_whole_words(self):
+        for text in ("Yes, positive, 5.", "no", "Confirmed", "skip"):
+            self.assertTrue(control_reply(text, "human"), text)
+        # Regression: these were dropped from the analysed work as answers to FBN.
+        for text in ("Now document the parser.", "Notes are missing", "Yesterday's build broke"):
+            self.assertFalse(control_reply(text, "human"), text)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)

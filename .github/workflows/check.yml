@@ -1,6 +1,7 @@
 # ## Glossary
 # CI: continuous integration, automated checks for repository changes.
 # Matrix: the Python versions used to check the same code.
+# Portable paths: the parts an installed plugin runs on every operating system.
 name: Repository checks
 on: [push, pull_request, workflow_dispatch]
 permissions:
@@ -21,3 +22,14 @@ jobs:
         with:
           node-version: '22'
       - run: python scripts/check.py
+  windows:
+    # Only the portable paths: other tests rely on Unix processes, modes and symbolic links.
+    runs-on: windows-2025
+    env:
+      FBN_BASE_URL: http://127.0.0.1:9
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m unittest tests.session_analysis.test_portable tests.session_analysis.test_claude_code_capture tests.claude.test_chat_skill -v
