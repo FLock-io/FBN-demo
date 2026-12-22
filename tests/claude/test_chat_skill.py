@@ -25,7 +25,8 @@ def run(helper, args, cwd, payload=None, environ=None):
     env.pop("CLAUDE_CODE_SESSION_ID", None)
     env.update(environ or {})
     env.pop("PYTHONPATH", None)
-    result = subprocess.run([sys.executable, str(helper), *args], cwd=cwd, env=env, capture_output=True, text=True,
+    # The helper always writes UTF-8, which isn't the default encoding on Windows.
+    result = subprocess.run([sys.executable, str(helper), *args], cwd=cwd, env=env, capture_output=True, encoding="utf-8",
                             input=None if payload is None else json.dumps(payload), timeout=120)
     return result.returncode, json.loads(result.stdout)
 
@@ -160,7 +161,8 @@ class ChatSkillTests(unittest.TestCase):
             environ = {"FBN_CONFIG_DIR": folder + "/config", "FBN_BASE_URL": "http://127.0.0.1:9"}
             code, status = run(SOURCE_HELPER, ["account", "mode", "auto"], folder, environ=environ)
             self.assertEqual((code, status["mode"], status["missing"]), (0, "auto", ["api_key"]))
-            code, login = run(SOURCE_HELPER, ["account", "login", "--json"], folder, environ=environ)
+            # A Linux machine without a display stops earlier when a browser is wanted.
+            code, login = run(SOURCE_HELPER, ["account", "login", "--json", "--no-browser"], folder, environ=environ)
             self.assertEqual((code, login["status"]), (1, "unreachable"))
 
     def test_source_helper_previews_and_finalizes(self):

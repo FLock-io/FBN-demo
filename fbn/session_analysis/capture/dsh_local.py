@@ -10,6 +10,7 @@ import subprocess
 from time import monotonic
 
 from fbn.session_analysis.input import InputError, MAX_BYTES
+from fbn.shared.portable import file_signature
 
 
 _SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
@@ -96,10 +97,6 @@ def _decode_zstandard(stream):
                 child.kill()
 
 
-def _signature(details):
-    return details.st_dev, details.st_ino, details.st_size, details.st_mtime_ns, details.st_ctime_ns
-
-
 def _read_log(path):
     # O_NONBLOCK prevents hanging if a regular file is replaced by a FIFO.
     descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -116,7 +113,7 @@ def _read_log(path):
             else:
                 raw = stream.read(MAX_BYTES + 1)
         finally:
-            if _signature(before) != _signature(os.fstat(descriptor)) or _signature(before) != _signature(path.lstat()):
+            if not file_signature(before) == file_signature(os.fstat(descriptor)) == file_signature(path.lstat()):
                 raise InputError("source_changed_during_read") from None
     if len(raw) > MAX_BYTES:
         raise InputError("source_too_large")

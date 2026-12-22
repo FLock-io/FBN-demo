@@ -17,6 +17,7 @@ from fbn.session_analysis.submission import recorded_model_id
 from fbn.session_analysis.summary.task import automatic_controls, time_iso
 from fbn.session_analysis.analysis.normalize import SECRET, VERSION
 from fbn.session_analysis.analysis.storage import fingerprint
+from fbn.shared.portable import file_signature
 
 CAPTURE_VERSION = "session-memory-capture-1"
 MAX_BYTES = 64 * 1024 * 1024
@@ -66,8 +67,7 @@ def stable_read(path):
         raw = stream.read(MAX_BYTES + 1)
         after = os.fstat(before)
     current = path.stat()
-    fields = lambda stat: (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
-    if fields(original) != fields(after) or fields(after) != fields(current) or len(raw) != original.st_size:
+    if not file_signature(original) == file_signature(after) == file_signature(current) or len(raw) != original.st_size:
         raise InputError("source_changed_during_read")
     return raw
 

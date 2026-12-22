@@ -1,4 +1,4 @@
-"""Small operating-system differences: file locks, waiting for input, text streams.
+"""Small operating-system differences: file locks, file changes, waiting for input, text streams.
 
 Windows has no ``fcntl``, and its ``select`` accepts only sockets.
 """
@@ -28,6 +28,16 @@ def try_lock(descriptor):
     except (BlockingIOError, PermissionError):
         return False
     return True
+
+
+def file_signature(status):
+    """Values that stay equal while a file is unchanged, for an open file or for its path.
+
+    On Windows, Python 3.12 and later report the creation time as st_ctime for a
+    path, but the last change for an open file, so it can't be compared there.
+    """
+    fields = (status.st_dev, status.st_ino, status.st_size, status.st_mtime_ns)
+    return fields if os.name == "nt" else fields + (status.st_ctime_ns,)
 
 
 def wait_readable(descriptor, seconds):

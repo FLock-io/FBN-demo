@@ -5,9 +5,15 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
-from fbn.shared.portable import try_lock, wait_readable
+from fbn.session_analysis.capture.dsh_local import _read_log
+from fbn.session_analysis.input import stable_read
+from fbn.shared import portable
+from fbn.shared.portable import file_signature, try_lock, wait_readable
 
 ROOT = Path(__file__).resolve().parents[2]
 # Remove what Windows lacks and stand in for its lock module, then use the real code.
@@ -50,6 +56,28 @@ class PortableTests(unittest.TestCase):
                 self.assertFalse(try_lock(second.fileno()))
                 first.close()
                 self.assertTrue(try_lock(second.fileno()))
+
+    def test_reads_a_log_that_was_written_over_time(self):
+        """Regression: on Windows, a log changed after its creation always counted as changed during the read."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "fictional.jsonl"
+            path.write_bytes(b"first\n")
+            time.sleep(0.05)
+            with path.open("ab") as stream:
+                stream.write(b"second\n")
+            for read in (stable_read, _read_log):
+                with self.subTest(read=read.__name__):
+                    self.assertEqual(read(path), b"first\nsecond\n")
+
+    def test_change_time_counts_except_on_windows(self):
+        opened = dict(st_dev=1, st_ino=2, st_size=3, st_mtime_ns=4, st_ctime_ns=5)
+        by_path = dict(opened, st_ctime_ns=1)
+        for system, same in (("posix", False), ("nt", True)):
+            with self.subTest(system=system), mock.patch.object(portable.os, "name", system):
+                self.assertEqual(file_signature(SimpleNamespace(**opened)) == file_signature(SimpleNamespace(**by_path)), same)
+                for field in ("st_ino", "st_size", "st_mtime_ns"):
+                    changed = SimpleNamespace(**dict(opened, **{field: 9}))
+                    self.assertNotEqual(file_signature(SimpleNamespace(**opened)), file_signature(changed))
 
     def test_waits_for_pipe_input_and_reports_its_end(self):
         reading, writing = os.pipe()
