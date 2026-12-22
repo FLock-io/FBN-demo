@@ -6,7 +6,7 @@ const {
   configurationKey, aggregateRows, chooseConfigurations, taskStats, overlapNote, projectSubmissions,
 } = require('../../web/dashboard/dashboard.js');
 
-const activity = (model, effort, turns, sessions = 1) => ({
+const activity = (model, effort, sessions, turns = 7) => ({
   model, reasoning_effort: effort, work_turns: turns, sessions,
 });
 const feedback = (model, effort, mean, answered = 1) => ({
@@ -52,6 +52,13 @@ test('weighted scores follow the selected usage weight without changing source v
   assert.equal(find(rows, 'b', 'low').feedbackScore, 100);
 });
 
+test('more work turns never raise a score', () => {
+  const rows = aggregateRows(result([activity('quick', 'high', 10, 20), activity('chatty', 'high', 10, 400), activity('untimed', 'high', 5, null)],
+    ['quick', 'chatty', 'untimed'].map(model => feedback(model, 'high', 4))));
+  assert.deepEqual(rows.map(row => [row.model, row.usageScore, row.aggregateScore]),
+    [['chatty', 100, 87.5], ['quick', 100, 87.5], ['untimed', 50, 62.5]]);
+});
+
 test('a missing source remains unavailable rather than becoming zero or being reweighted', () => {
   const noUsage = aggregateRows({activity: {windows: []},
     feedback: {configurations: [feedback('a', 'high', 4)]}, sessions: []});
@@ -69,7 +76,7 @@ test('recorded zero activity and the minimum feedback score remain measured zero
     activity('active', 'high', 10), activity('zero', 'low', 0, 0),
   ], [feedback('active', 'high', 5), feedback('zero', 'low', 1)]));
   const zero = find(rows, 'zero', 'low');
-  assert.equal(zero.usage.work_turns, 0);
+  assert.equal(zero.usage.sessions, 0);
   assert.equal(zero.usageScore, 0);
   assert.equal(zero.feedbackScore, 0);
   assert.equal(zero.aggregateScore, 0);
@@ -89,7 +96,7 @@ test('the usage window changes the activity source while retaining the matching 
     activity('a', 'high', 10), activity('b', 'low', 20),
   ]});
   const row = find(aggregateRows(input, 7), 'a', 'high');
-  assert.equal(row.usage.work_turns, 10);
+  assert.equal(row.usage.sessions, 10);
   assert.equal(row.usageScore, 50);
   assert.equal(row.feedbackScore, 100);
   assert.equal(row.aggregateScore, 75);

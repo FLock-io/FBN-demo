@@ -22,9 +22,9 @@ def main(argv=None):
     parser.add_argument("--session-file", type=Path, action="append", default=[])
     parser.add_argument("--sessions-dir", type=Path)
     parser.add_argument("--session-list", type=Path, help="JSON array of explicitly selected saved session paths")
-    parser.add_argument("--source-harness", choices=("codex", "opencode", "pi", "dsh"), default="codex",
+    parser.add_argument("--source-harness", choices=("codex", "opencode", "pi", "dsh", "claude-code"), default="codex",
                         help="Format of the selected source. OpenCode JSON and DeepSeek Harness ZIP exports require batch mode; "
-                             "pi session files support batch and in-session modes.")
+                             "pi session files and Claude Code logs support batch and in-session modes.")
     parser.add_argument("--harness", help="Assert the evaluator selected for the source (codex or opencode-go).")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--cutoff-at", help="Explicit current-session cutoff captured before invoking the skill")

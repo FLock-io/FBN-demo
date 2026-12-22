@@ -9,6 +9,8 @@
 - Evaluator: the model chosen to interpret saved evidence. CodexBar: an optional source of account usage, separate from session records.
 - Source harness means the agent environment that produced the selected session.
 - OpenCode Go is the model provider used to evaluate OpenCode Desktop exports.
+- Claude Code is Anthropic's coding agent; it keeps a JSONL log of each session. Plugin: this repository as installed by an agent's own plugin manager.
+- Browser login: connecting this computer to an FBN account by approving it on the FBN site. Loopback: the address `127.0.0.1`, which only this computer can reach.
 - DSH means DeepSeek Harness Desktop, which exports a structured session log in a ZIP archive.
 - An OpenCode variant is a named model setting. Reasoning effort is the configured level of reasoning.
 - Model Context Protocol (MCP) is the interface used by the optional Codex local tool integration.
@@ -37,6 +39,22 @@ python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE --save-submission submission.json
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE --save-private-archive private-session-archive.json
 ```
+
+### Install as a plugin
+
+Claude Code, Codex and pi can install FBN with their own plugin managers. No checkout, link or settings file is needed. Python 3.9 or later must be installed.
+
+| Agent | Install | Start | Update |
+|---|---|---|---|
+| Claude Code | `/plugin install fbn --marketplace FLock-io/FBN-demo` | "Use FBN to analyse this conversation", or `/fbn:session-analysis` | `/plugin marketplace update flock`, then update `fbn` in `/plugin` |
+| Codex | `codex plugin marketplace add FLock-io/FBN-demo`, then `codex plugin add fbn@flock` | `$fbn:fbn-session-analysis` (Codex never starts this skill by itself, so name it) | `codex plugin marketplace upgrade` |
+| pi | `pi install git:github.com/FLock-io/FBN-demo` | `/fbn-session-analysis` | `pi update --extensions` |
+
+In Claude Code before 2.1.275, use two commands: `/plugin marketplace add FLock-io/FBN-demo`, then `/plugin install fbn@flock`. OpenCode Desktop and DSH have no plugin; use the skills described below.
+
+Each update replaces the installed copy, so a plugin saves reports under `~/.config/fbn/reports/task-summary-YYYY-MM-DD/` (or `FBN_CONFIG_DIR`) rather than inside itself. To see them in the browser views, choose that folder in Task Summary. Use either the plugin or a linked skill for one agent, not both.
+
+On Windows, use `python` or `py -3` where a command here says `python3`. The pi and DSH extensions do so themselves; set `FBN_PYTHON` to choose another executable.
 
 ### Required feedback prompts
 
@@ -101,11 +119,23 @@ python3 -m fbn session-analysis --mode batch --source-harness opencode --session
 
 The reader uses recorded message order and turn boundaries. It retains the recorded work model, provider and variant when available. If the export lacks a valid reasoning effort, the saved report uses a recognized variant such as `max` as the work model's `reasoning_effort`. Reasoning effort is `unknown` when neither field supplies a recognized level. Set `FBN_OPENCODE_GO_API_KEY` in the environment to authenticate. The source selects the OpenCode Go evaluator automatically. The optional `--harness opencode-go` makes that selection explicit. The restricted evaluator metadata records its own requested reasoning effort and indicates whether the provider reported the expected model ID.
 
+### Claude Code sessions
+
+For the current session, use the plugin or the `claude/` skill. Claude assesses the work itself, so no other evaluator is needed. The helper reads the log of the session it runs in, and no other, and stops before the invocation. From the log it takes the dialogue, the model, the reasoning effort, the token counts and the timing. Claude Code's log format can change in any release: a field the reader doesn't recognise is recorded as unknown, and if the log can't be read at all, Claude uses the messages it can see and all of these stay unknown. Work done by subagents isn't counted, so tokens are then marked partial.
+
+For batch analysis of a saved log (`~/.claude/projects/<project>/<session-id>.jsonl`, or under `CLAUDE_CONFIG_DIR`), the Codex evaluator is used:
+
+```bash
+python3 -m fbn session-analysis --mode batch --source-harness claude-code --session-file SESSION_FILE --session-name LABEL
+```
+
+Use `--session-name` because the filename is the session identifier.
+
 ### pi sessions
 
 pi sessions are judged by the same Codex evaluator as Codex sessions (`gpt-6-luna`, medium reasoning), so Codex must be installed and signed in. pi's own model is never used for the analysis.
 
-To analyse the current pi conversation, load the extension `.pi/extensions/fbn-session-analysis.ts`. pi discovers it automatically when it runs inside this checkout and the project is trusted. To use it in any project, add its absolute path to `~/.pi/agent/settings.json`, then run `/reload` or restart pi:
+To analyse the current pi conversation, load the extension `.pi/extensions/fbn-session-analysis.ts`. pi discovers it automatically when it runs inside this checkout and the project is trusted. To use it in any project, install the plugin above. To use this checkout instead, add its absolute path to `~/.pi/agent/settings.json`, then run `/reload` or restart pi:
 
 ```json
 { "extensions": ["/absolute/path/to/FBN-demo/.pi/extensions/fbn-session-analysis.ts"] }
@@ -167,7 +197,15 @@ The compatibility helper reads DSH's version 4 log from its local sessions direc
 
 Uploading is optional and off until set up. It sends only saved `fbn-session-submission-1` records that pass local validation; previews, private archives, legacy records and review sidecars are never sent. The service checks the record again and stores it against the Google account that owns the key.
 
-Set up in your own terminal, never in an agent chat. The command reads the key with hidden input, checks it with the service before storing it and then asks for a mode:
+Connect your account in the browser:
+
+```bash
+python3 -m fbn login [--mode ask|auto|never]
+```
+
+It opens the FBN site, where you sign in with Google and approve this computer. The site then answers to a loopback port that the command opened, and the command exchanges that answer for an API key and stores it. The key is never shown. The page's answer works once, within two minutes, and only for the command that asked. The command waits up to five minutes (`--timeout SECONDS`). It keeps a key that already works unless you add `--new`; an earlier key stays valid until you revoke it on the site. `--no-browser` prints the address instead of opening it. In a terminal it prints sentences and asks for a mode if none is chosen; otherwise, or with `--json`, it prints JSON lines, `waiting` with the address and then the result, so an agent can run it when you ask.
+
+Over SSH, or on a computer without a browser, the site can't answer to the command, which reports `browser_unavailable`. Create a key on the site instead and add it in your own terminal, never in an agent chat. This command reads the key with hidden input, checks it with the service before storing it and then asks for a mode:
 
 ```bash
 python3 -m fbn upload setup [--mode ask|auto|never]
@@ -190,7 +228,7 @@ python3 -m fbn upload send FILE...              # send or resend saved submissio
 python3 -m fbn upload remove-key
 ```
 
-Sending a revision again is safe: the service answers `duplicate` and the ledger records it as confirmed. Adding feedback with `--operation feedback` creates a new revision. In `auto` mode it is sent only if an earlier revision of the record was confirmed; otherwise the result reports `revision_not_uploaded` and `upload send` sends it. The service rejects a revision older than the one it holds (`stale_revision`) and a different record under an existing revision (`revision_conflict`). Network failures, server errors and rate limits are retried a bounded number of times. Every command prints one JSON line with a `status` field, an optional `hint` and, for uploads, the service receipt identifier.
+Sending a revision again is safe: the service answers `duplicate` and the ledger records it as confirmed. Adding feedback with `--operation feedback` creates a new revision. In `auto` mode it is sent only if an earlier revision of the record was confirmed; otherwise the result reports `revision_not_uploaded` and `upload send` sends it. The service rejects a revision older than the one it holds (`stale_revision`) and a different record under an existing revision (`revision_conflict`). Network failures, server errors and rate limits are retried a bounded number of times. Apart from `login` and `setup`, every command prints one JSON line with a `status` field, an optional `hint` and, for uploads, the service receipt identifier.
 
 The web reviewer and the hosted demonstration never upload. The service has no deletion path yet. Its interface is documented in the fbn-ui repository (`docs/upload-api.md`).
 
@@ -266,7 +304,7 @@ python3 -m fbn analytics report \
 
 Open `/observatory/index.html?source=personal`. When the local workspace contains `task-summary-2026-11-05`, the dashboard opens that batch by default. Use **Session window** in Aggregate experience to view the full batch or the last 7, 14, or 30 days. The dashboard uses the work date in each summary file and counts calendar days through today in Shanghai. Usage and feedback both cover those same sessions. Summaries without a work date appear in the full batch. The comparison view shows reuse, satisfaction and worked scores by model and reasoning setting. Open Task Analytics or Task Summary to see feedback for an individual session. Reload the dashboard to pick up saved changes.
 
-Choose saved analytics in the evidence source menu to inspect the older selection and its rolling activity windows. The adjustable aggregate combines relative work-turn activity with the human worked score when both inputs are available. It describes one participant's experience.
+Choose saved analytics in the evidence source menu to inspect the older selection and its rolling activity windows. The adjustable aggregate combines each configuration's number of sessions, relative to the largest, with the human worked score when both inputs are available. The number of work turns doesn't count, because needing more turns for the same work isn't better. It describes one participant's experience.
 
 In the older saved analytics view, human feedback and task classifications cover all analyzed sessions, while activity uses the displayed rolling window. Sessions using multiple configurations can appear in several rows. The task type × complexity comparison shows matching session counts and mean worked-as-intended review scores for each type and complexity combination. Missing classifications remain unknown. Missing scores remain unavailable.
 

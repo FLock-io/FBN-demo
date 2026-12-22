@@ -21,6 +21,7 @@ Agent conversations (Codex / OpenCode / DSH / Pi / Claude) or saved exports
 ## Contents
 
 - [Prerequisites](#prerequisites)
+- [Quick Start: Analyse a Conversation](#quick-start-analyse-a-conversation)
 - [Quick Start: Local Web App](#quick-start-local-web-app)
 - [Install & Use in Your Agent Harness](#install--use-in-your-agent-harness)
   - [Harness Overview](#harness-overview)
@@ -45,11 +46,25 @@ Agent conversations (Codex / OpenCode / DSH / Pi / Claude) or saved exports
 |---|---|---|
 | **Python 3.9+** | Everything (web app, CLI, all skills) | Standard library only — no `pip install` needed. |
 | **Node.js 22.23+** | Optional TypeScript host entry points (`.codex`, `.dsh`, `.pi`) and dev test suite | Uses built-in `--experimental-strip-types` (no build step). |
-| **Evaluation model access** | Session summary and analysis | You need to provide access to the evaluation model used for session summary and analysis (e.g., signed-in Codex CLI, or OpenCode Go via `FBN_OPENCODE_GO_API_KEY` / OpenCode Desktop). By default, FBN uses `gpt-6-luna` (medium reasoning) for Codex and Pi, and `deepseek-v4.1-flash` (high reasoning) for OpenCode and DSH, but it is up to you to choose whichever model you deem appropriate. |
+| **Evaluation model access** | Session summary and analysis, except in Claude | In Claude chat, Cowork and Claude Code, Claude does the analysis itself and nothing else is needed. Elsewhere, you need to provide access to the evaluation model used for session summary and analysis (e.g., signed-in Codex CLI, or OpenCode Go via `FBN_OPENCODE_GO_API_KEY` / OpenCode Desktop). By default, FBN uses `gpt-6-luna` (medium reasoning) for Codex and Pi, and `deepseek-v4.1-flash` (high reasoning) for OpenCode and DSH, but it is up to you to choose whichever model you deem appropriate. |
 | **`zstd` CLI** *(optional)* | DSH compatibility skill reading compressed local logs | Only needed if using `.dsh/skills/fbn-session-analysis-dsh`. |
 | **CodexBar** *(optional)* | Local companion usage capture on macOS | Optional; the app works without it. |
 
 > **Note on evaluators:** Default evaluator profiles are configured in [`fbn/session_analysis/skill/models.json`](fbn/session_analysis/skill/models.json) with silent fallback disabled — missing credentials or an inaccessible model stop with an explicit error instead of silently switching models.
+
+---
+
+## Quick Start: Analyse a Conversation
+
+Claude Code, Codex and pi install FBN as a plugin. You need Python 3.9 or later, but no checkout.
+
+| Agent | 1. Install | 2. Start, in the conversation to analyse |
+|---|---|---|
+| **Claude Code** | `/plugin install fbn --marketplace FLock-io/FBN-demo` | *"Use FBN to analyse this conversation"* or `/fbn:session-analysis` |
+| **Codex** | `codex plugin marketplace add FLock-io/FBN-demo`<br>`codex plugin add fbn@flock` | `$fbn:fbn-session-analysis` |
+| **pi** | `pi install git:github.com/FLock-io/FBN-demo` | `/fbn-session-analysis` |
+
+FBN asks three questions about the work and saves a report on your computer. To share reports with the benchmark, choose to upload when FBN asks; it then opens your browser once so that you can sign in and approve ([details](#uploading-summaries-optional)). Updating, other agents and installing from a checkout are covered [below](#install--use-in-your-agent-harness).
 
 ---
 
@@ -87,19 +102,20 @@ python3 run.py --days 30                            # Import 30 days of local Co
 
 ## Install & Use in Your Agent Harness
 
-In-conversation skills and native extensions run **independently** of the browser server (`python3 run.py`). This repository never modifies your personal application profiles automatically — follow the snippet for your harness below, replacing `/absolute/path/to/FBN-demo` with the absolute path to this checkout.
+In-conversation skills and native extensions run **independently** of the browser server (`python3 run.py`). This repository never modifies your personal application profiles automatically. For Claude Code, Codex and pi, the [plugin](#quick-start-analyse-a-conversation) is the simplest route; use it or a linked skill, not both. To use a checkout, or another agent, follow the snippet for your harness below, replacing `/absolute/path/to/FBN-demo` with the absolute path to this checkout.
 
 ### Harness Overview
 
 | Harness | Recommended Route | How to Invoke | Default Evaluator | Feedback UX |
 |---|---|---|---|---|
-| **Codex** | Local skill *(default — no server/hook needed)* | `$fbn-session-analysis` or point Codex at `SKILL.md` | Codex (`gpt-6-luna`, medium) | Built-in choice prompt (`request_user_input_async`) |
+| **Codex** | Plugin or local skill *(no server/hook needed)* | `$fbn:fbn-session-analysis` for the plugin, `$fbn-session-analysis` for the linked skill | Codex (`gpt-6-luna`, medium) | Built-in choice prompt (`request_user_input_async`) |
 | **Codex** *(optional)* | MCP server + `PreToolUse` hook | Ask assistant to call `summarize_current_session` | Codex (`gpt-6-luna`, medium) | Native MCP elicitation form |
 | **OpenCode Desktop** | Local skill *(no MCP server or plugin needed)* | `@fbn-session-analysis-opencode` or point OpenCode at `SKILL.md` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native OpenCode grouped form |
 | **DSH** | Native TS extension *(SDK/developer profile)* | `/fbn-session-analysis` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native DSH grouped form |
 | **DSH** *(Desktop compat)* | Local Bash skill | Select `fbn-session-analysis-dsh` | OpenCode Go (`deepseek-v4.1-flash`, high) | DSH `ask_user_question` choice form |
-| **Pi** | Native TS extension | `/fbn-session-analysis` | Codex (`gpt-6-luna`, medium) | Sequential Pi menus *(shows preview above editor)* |
-| **Claude** *(Chat / Cowork / Code)* | Uploadable or checkout skill | *"Use FBN to analyse this conversation."* | Claude (in-context self-evaluation) | Question tool or single chat prompt |
+| **Pi** | Plugin *(native TS extension)* | `/fbn-session-analysis` | Codex (`gpt-6-luna`, medium) | Sequential Pi menus *(shows preview above editor)* |
+| **Claude Code** | Plugin | *"Use FBN to analyse this conversation"* or `/fbn:session-analysis` | Claude (self-evaluation of the session's own log) | Question tool |
+| **Claude** *(Chat / Cowork)* | Uploadable skill | *"Use FBN to analyse this conversation."* | Claude (in-context self-evaluation) | Question tool or single chat prompt |
 
 > **How feedback works:** Every in-conversation run asks the same three optional questions about the **original work** (not the analysis run):
 > 1. **Will I use this result?** — `Yes` / `No` / `Skip`
@@ -233,7 +249,7 @@ DSH currently offers two routes depending on how you run it:
 
 Requires an authenticated Codex CLI (Pi sessions are evaluated by Codex `gpt-6-luna` so scores stay comparable with Codex sessions; Pi's own model is never used).
 
-1. **Install:** Inside this trusted checkout, Pi auto-discovers `.pi/extensions/fbn-session-analysis.ts`. To enable it across all projects, add it to `~/.pi/agent/settings.json` and run `/reload` (or restart Pi):
+1. **Install:** `pi install git:github.com/FLock-io/FBN-demo` (update with `pi update --extensions`). Inside this trusted checkout, Pi auto-discovers `.pi/extensions/fbn-session-analysis.ts`. To use the checkout in all projects, add it to `~/.pi/agent/settings.json` and run `/reload` (or restart Pi):
 
    ```json
    {
@@ -253,17 +269,18 @@ Requires an authenticated Codex CLI (Pi sessions are evaluated by Codex `gpt-6-l
 
 ### Claude (Chat, Cowork, and Claude Code)
 
-The Claude skill lives under [`claude/`](claude/SKILL.md). Unlike the external-evaluator harnesses above, **Claude assesses its own visible conversation directly** using the shared FBN rules, and the bundled Python helper (`claude/fbn-session-analysis-chat/scripts/analyze.py`) validates the drafts and writes the same `fbn-session-submission-1` format.
+The Claude skill lives under [`claude/`](claude/SKILL.md). Unlike the external-evaluator harnesses above, **Claude assesses its own conversation directly** using the shared FBN rules, and the bundled Python helper (`claude/fbn-session-analysis-chat/scripts/analyze.py`) validates the drafts and writes the same `fbn-session-submission-1` format.
 
 - **No external API key or Codex/OpenCode runtime required** (Python 3.9+ and code execution must be available).
-- **Coverage note:** Because Claude sees only visible dialogue, source coverage is marked `partial` and work token counts, exact timing, original model ID, and reasoning effort remain `unknown`/`null`.
+- **In Claude Code**, the helper reads the current session's own log, so the report has the measured model, reasoning effort, tokens and timing. Claude Code's log format can change in any release; whatever can't be read is recorded as `unknown`.
+- **In Claude chat and Cowork**, Claude sees only the visible dialogue, so those fields remain `unknown`/`null`. Source coverage is marked `partial` everywhere.
 
 #### Install & Invoke
 
 - **Claude Chat / Cowork:** Build the uploadable ZIP bundle with `python3 claude/build_skill.py` (outputs `output/build/fbn-session-analysis-chat.zip`), upload it as a skill, then ask: *"Use FBN to analyse this conversation."*
   - Default save location: `/mnt/data/task-summary-YYYY-MM-DD/` in Claude chat; the selected working folder in Cowork.
-- **Claude Code:** Extract `output/build/fbn-session-analysis-chat.zip` into your Claude Code skills folder, or point Claude Code directly at [`claude/SKILL.md`](claude/SKILL.md) in this checkout.
-  - Default save location: `data/local/task-summary-YYYY-MM-DD/` inside the repository (or inside the extracted skill folder).
+- **Claude Code:** Run `/plugin install fbn --marketplace FLock-io/FBN-demo`. Before version 2.1.275, run `/plugin marketplace add FLock-io/FBN-demo`, then `/plugin install fbn@flock`. Without the plugin, extract the ZIP bundle into your Claude Code skills folder, or point Claude Code at [`claude/SKILL.md`](claude/SKILL.md) in this checkout.
+  - Default save location: `~/.config/fbn/reports/task-summary-YYYY-MM-DD/` for the plugin, or `data/local/task-summary-YYYY-MM-DD/` inside the repository or the extracted skill folder.
 
 ---
 
@@ -341,16 +358,17 @@ Existing detailed-capture commands remain available for maintaining older privat
 
 You can send saved restricted submissions to the FBN upload service, where they are linked to the Google account that owns your API key. Only records that pass `validate_submission` are sent: never conversation text, narratives, quotes, file paths, session identifiers or a private archive. Previews are never uploaded.
 
-1. **Get a key** by signing in with Google at [benchmark.flock.io](https://benchmark.flock.io).
-2. **Set up in your own terminal** (never paste the key into an agent chat):
+1. **Connect your account.** When you first choose to upload, Claude Code and Codex offer to do this for you. You can also run it yourself, in a checkout:
 
    ```bash
-   python3 -m fbn upload setup
+   python3 -m fbn login
    ```
 
-   It shows the service address (`https://benchmark.flock.io` by default), asks for the key (hidden input), checks the key with the service, stores it owner-only in your user config folder (`~/.config/fbn/credentials.json`), and asks for an upload mode. `FBN_API_KEY` can be used instead of a stored key. To use another service, for example a local test copy, pass `--base-url` or set `FBN_BASE_URL`.
+   Your browser opens [benchmark.flock.io](https://benchmark.flock.io), where you sign in with Google and approve this computer. FBN stores its API key owner-only in your user config folder (`~/.config/fbn/credentials.json`) and never shows it. You can revoke it on the site.
 
-3. **Choose a mode** (change it any time with `python3 -m fbn upload mode ask|auto|never`):
+   *Over SSH or without a browser:* create a key on the site and run `python3 -m fbn upload setup` in your own terminal, which reads it with hidden input. Never paste a key into an agent chat. `FBN_API_KEY` can be used instead of a stored key. To use another service, for example a local test copy, set `FBN_BASE_URL` or pass `--base-url` to `upload setup`.
+
+2. **Choose a mode** (change it any time with `python3 -m fbn upload mode ask|auto|never`):
 
 | Mode | After a saved in-session run |
 |---|---|
@@ -428,6 +446,7 @@ FBN-demo/
 ├── .opencode/             # OpenCode Desktop local skill (no MCP server required)
 ├── .dsh/                  # DSH native TS entry point & compatibility skill
 ├── .pi/                   # Pi native TS extension
+├── .claude-plugin/, .codex-plugin/, .agents/plugins/, package.json   # Plugin manifests: Claude Code, Codex, Pi
 ├── claude/                # Self-evaluating Claude chat / Cowork / Claude Code skill & builder
 ├── integrations/codex/    # Controlled Codex smoke, metadata probe & hook-review helpers
 ├── scripts/               # Verification (check.py), bundle/hosted/snapshot builders & harness TS launcher
@@ -466,6 +485,7 @@ FBN-demo/
 - **MCP:** Model Context Protocol, used by the optional Codex tool integration.
 - **OpenCode Desktop / OpenCode Go:** The agent desktop app and the model service used to evaluate OpenCode and DSH sessions.
 - **Pi:** A coding-agent harness saving JSONL session trees, extended via `.pi/extensions/fbn-session-analysis.ts`.
+- **Plugin:** This repository as installed by an agent's own plugin manager.
 - **Portable bundle:** A self-contained ZIP archive (`output/build/*.zip`) that runs outside this checkout.
 - **Private archive:** An explicitly requested local JSON file (`fbn-private-session-archive-1`) containing detailed conversation, narrative, and evidence.
 - **Restricted submission:** The default saved JSON report (`fbn-session-submission-1`) containing only allowlisted labels, counts, dates, outcomes, and optional human feedback.

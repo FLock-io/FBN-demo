@@ -6,6 +6,7 @@ import threading
 import time
 import uuid
 
+from fbn.shared.portable import use_utf8_streams
 from .input import InputError
 from .workflow import FeedbackPending
 
@@ -24,6 +25,7 @@ class McpPeer:
         self.server_info = deepcopy(server_info)
         self.cancel_handler = cancel_handler
         self.close_handler = close_handler
+        use_utf8_streams()
         self.input = input_stream or sys.stdin
         self.output = output_stream or sys.stdout
         self.feedback_unavailable_code = feedback_unavailable_code

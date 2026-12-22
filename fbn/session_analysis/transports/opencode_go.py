@@ -122,8 +122,8 @@ class OpenCodeGoExecutor:
         key = self._api_key()
         try:
             prompt_dir = _prompts()
-            base = (prompt_dir / "base.md").read_text()
-            instruction = (prompt_dir / (stage + ".md")).read_text()
+            base = (prompt_dir / "base.md").read_text(encoding="utf-8")
+            instruction = (prompt_dir / (stage + ".md")).read_text(encoding="utf-8")
             if stage == "evidence" and "narrative" in schema.get("properties", {}):
                 instruction += ("\nAlso produce the required grounded narrative. Each objective, requirement, work, "
                                 "output and unresolved item must cite retained source references. Distinguish "

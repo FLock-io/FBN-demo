@@ -3,12 +3,12 @@ import argparse
 import json
 import os
 from pathlib import Path
-import select
 import signal
 import sys
 import threading
 import uuid
 
+from fbn.shared.portable import use_utf8_streams, wait_readable
 from .codex_context import resolve_codex_context
 from .config import ConfigurationError, resolve_profile
 from .input import InputError
@@ -57,7 +57,7 @@ def _read_feedback(stream, cancelled):
         return _feedback_value(stream.readline(MAX_FEEDBACK_BYTES + 1))
     pending = bytearray()
     while not cancelled.is_set():
-        if not select.select([descriptor], [], [], 0.1)[0]:
+        if not wait_readable(descriptor, 0.1):
             continue
         chunk = os.read(descriptor, min(4096, MAX_FEEDBACK_BYTES + 1 - len(pending)))
         if not chunk:
@@ -90,6 +90,7 @@ def _run(controller, source, profile, policy):
 
 
 def main(argv=None, *, input_stream=None, output_stream=None):
+    use_utf8_streams()
     incoming = input_stream if input_stream is not None else sys.stdin
     outgoing = output_stream if output_stream is not None else sys.stdout
     output_lock = threading.Lock()

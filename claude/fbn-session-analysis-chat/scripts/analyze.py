@@ -15,15 +15,20 @@ if not (Path(__file__).resolve().parent / "fbn").is_dir() and (CHECKOUT / "fbn")
 from fbn.session_analysis.analysis.contracts import ASSESSMENT_SCHEMA, ContractError, unknown_claim, validate
 from fbn.session_analysis.analysis.reduce import reduce_assessment, validate_extraction
 from fbn.session_analysis.analysis.storage import fingerprint
-from fbn.session_analysis.input import InputError, normalize_memory
+from fbn.session_analysis import upload_cli
+from fbn.session_analysis.input import InputError, capture_claude_code_session, normalize_memory
 from fbn.session_analysis.narrative import SUMMARY_EVIDENCE_SCHEMA, validate_narrative
 from fbn.session_analysis.output_policy import OutputPolicy, OutputPolicyError, save_submission_record
 from fbn.session_analysis.submission import SubmissionError, attach_feedback, build_submission, validate_submission
 from fbn.session_analysis.upload import after_save, apply_decision
 from fbn.session_analysis.workflow import QUESTIONS
+from fbn.shared.portable import use_utf8_streams
 
 SURFACES = ("claude-chat", "claude-cowork", "claude-code")
 MAX_INPUT_BYTES = 2 * 1024 * 1024
+# Claude Code keeps about 30,000 characters of one command's output.
+PAGE_CHARS = 24000
+SHOWN_CHARS = {"user": 4000, "assistant": 1200}
 
 
 class ChatInputError(ValueError):
@@ -72,20 +77,78 @@ def visible_context(payload):
     return normalized
 
 
+def _page(messages, start):
+    """Show as many messages as one command's output holds; long texts are shortened."""
+    rows, size = [], 0
+    for message in messages[start:]:
+        text, limit = message["text"], SHOWN_CHARS[message["role"]]
+        row = {"ref": message["ref"], "role": message["role"], "text": text[:limit]}
+        if len(text) > limit:
+            row["omitted_characters"] = len(text) - limit
+        size += len(json.dumps(row, ensure_ascii=False))
+        if rows and size > PAGE_CHARS:
+            break
+        rows.append(row)
+    return rows
+
+
+def session(freeze=None, after=None, message=None):
+    """Show the running Claude Code session's own dialogue, frozen before this request."""
+    try:
+        normalized = capture_claude_code_session(frozen_before=freeze)
+    except InputError as error:
+        if error.code == "credential_shaped_content":
+            raise
+        # The log format can change in any release; the visible conversation still works.
+        return {"status": "unavailable", "error_code": error.code, "fallback": "model_visible_context"}
+    messages = normalized["packet"]["messages"]
+    refs = [row["ref"] for row in messages]
+    chosen = message or after
+    if chosen is not None and chosen not in refs:
+        raise ChatInputError("unknown_message_reference")
+    result = {"status": "ready", "source_mode": "claude_code_log",
+              "session_freeze": normalized["summary"]["capture"]["frozen_before"],
+              "work_setup": normalized["summary"]["configuration"]["configurations"], "message_count": len(messages)}
+    if message is not None:
+        text = messages[refs.index(message)]["text"]
+        row = {"ref": message, "text": text[:PAGE_CHARS]}
+        if len(text) > PAGE_CHARS:
+            row["omitted_characters"] = len(text) - PAGE_CHARS
+        return dict(result, messages=[row], next_after=None)
+    start = 0 if after is None else refs.index(after) + 1
+    rows = _page(messages, start)
+    return dict(result, messages=rows, next_after=rows[-1]["ref"] if start + len(rows) < len(messages) else None)
+
+
+def frozen_session(payload):
+    """Read the same frozen messages again; nothing from the log passes through the draft."""
+    _fields(payload, ("surface", "session_freeze", "narrative_evidence", "assessment"), "invalid_envelope")
+    if payload["surface"] != "claude-code" or type(payload["session_freeze"]) is not str:
+        raise ChatInputError("invalid_envelope")
+    return capture_claude_code_session(frozen_before=payload["session_freeze"])
+
+
+def _source_mode(record):
+    # Only a log records work turns; visible context leaves them unknown.
+    return "model_visible_context" if record["timing"]["work_turns"] is None else "claude_code_log"
+
+
 def preview(payload):
-    normalized = visible_context(payload)
+    from_log = type(payload) is dict and "session_freeze" in payload
+    normalized = frozen_session(payload) if from_log else visible_context(payload)
     first = payload["narrative_evidence"]
     validate(first, SUMMARY_EVIDENCE_SCHEMA)
     validate_narrative(first["narrative"], normalized)
     extracted = validate_extraction(normalized, {key: value for key, value in first.items() if key != "narrative"})
     analysis = reduce_assessment(normalized, extracted, payload["assessment"], [])
-    analysis["quality"]["attachment_references"] = None
+    if not from_log:
+        analysis["quality"]["attachment_references"] = None
     profile = {"harness": payload["surface"], "model": "unknown", "reasoning_effort": "unknown"}
     submission = build_submission(normalized["summary"], analysis, profile, [])
     # The two reasoning stages are not independently metered provider requests.
     submission["provenance"]["model_requests"] = None
     validate_submission(submission)
-    return {"status": "feedback_pending", "source_mode": "model_visible_context",
+    return {"status": "feedback_pending", "source_mode": _source_mode(submission),
             "submission": submission, "questions": deepcopy(list(QUESTIONS)), "saved_submission": None}
 
 
@@ -101,7 +164,7 @@ def finalize(payload, output_directory=None, no_save=False):
     _fields(payload["feedback"], ("will_use", "happy_with_work", "worked_score"), "feedback_pending")
     record = attach_feedback(record, payload["feedback"])
     if no_save:
-        return {"status": "complete", "source_mode": "model_visible_context",
+        return {"status": "complete", "source_mode": _source_mode(record),
                 "submission": record, "saved_submission": None, "upload": _upload(evaluator, None)}
     if output_directory is None:
         if evaluator["harness"] == "claude-cowork":
@@ -117,7 +180,7 @@ def finalize(payload, output_directory=None, no_save=False):
         suffix = UUID(record["record_id"]).hex[:12]
         policy = OutputPolicy(submission_path=directory / ("session-" + suffix + ".json"))
     saved = save_submission_record(record, policy)
-    return {"status": "complete", "source_mode": "model_visible_context",
+    return {"status": "complete", "source_mode": _source_mode(record),
             "submission": record, "saved_submission": str(saved), "upload": _upload(evaluator, saved)}
 
 
@@ -175,17 +238,28 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("contracts", help="Print public schemas and a fictional syntax example.")
+    log = commands.add_parser("session", help="Claude Code only: show this session's frozen dialogue from its own log.")
+    log.add_argument("--freeze", help="The session_freeze value of the first page.")
+    position = log.add_mutually_exclusive_group()
+    position.add_argument("--after", metavar="REF", help="Continue after this message.")
+    position.add_argument("--message", metavar="REF", help="Show one message in full.")
     commands.add_parser("preview", help="Validate stdin drafts in memory; return restricted preview and questions.")
     finish = commands.add_parser("finalize", help="Attach explicit feedback to the restricted stdin preview.")
     save = finish.add_mutually_exclusive_group()
     save.add_argument("--output-directory")
     save.add_argument("--no-save", action="store_true")
+    account = commands.add_parser("account", add_help=False,
+                                  help="Claude Code only: login, or upload settings and saved reports (status, mode, pending, send).")
+    account.add_argument("arguments", nargs=argparse.REMAINDER)
     decide = commands.add_parser("upload", help="Claude Code only: apply one explicit answer to the upload question.")
     decide.add_argument("--file", required=True)
     decide.add_argument("--field", choices=("share", "upload_mode"), required=True)
     decide.add_argument("--value", required=True)
     args = parser.parse_args(argv)
+    use_utf8_streams()
     try:
+        if args.command == "account":
+            return upload_cli.main(args.arguments)
         if args.command == "upload":
             result = apply_decision(Path(args.file), args.field, args.value)
             print(json.dumps(result, ensure_ascii=False, allow_nan=False))
@@ -193,6 +267,8 @@ def main(argv=None):
         if args.command == "contracts":
             result = {"narrative_evidence": SUMMARY_EVIDENCE_SCHEMA, "assessment": ASSESSMENT_SCHEMA,
                       "example_envelope": example_envelope()}
+        elif args.command == "session":
+            result = session(args.freeze, args.after, args.message)
         else:
             raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
             if len(raw) > MAX_INPUT_BYTES:

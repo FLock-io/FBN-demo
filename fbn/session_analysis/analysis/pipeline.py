@@ -99,7 +99,7 @@ def analyze_one(normalized, judge, directory, implementation, attempts=2):
                              "implementation": implementation, "evaluator": judge.identity,
                              "packet_sha256": normalized["packet_sha256"]})
     if result_path.exists():
-        previous = json.loads(result_path.read_text())
+        previous = json.loads(result_path.read_text(encoding="utf-8"))
         if previous.get("cache_identity") == signature and file_digest(normalized["source_path"]) == normalized["file_sha256"]:
             # A companion run may use a new immutable library snapshot after
             # an old snapshot was removed.  Reuse the semantic result only
@@ -192,7 +192,7 @@ def run_batch(input_dir, output_dir, judge, workers=2, attempts=2, expect_count=
         manifest["finished_at"] = now()
         manifest["baseline_unchanged"] = all(file_digest(input_dir / entry["input_file"]) == entry["input_sha256"] for entry in manifest["entries"])
         # Read immutable physical-call ledgers, counting evaluator resources separately.
-        ledgers = [json.loads(p.read_text()) for p in (output_dir / "calls").glob("**/call-*.json")]
+        ledgers = [json.loads(p.read_text(encoding="utf-8")) for p in (output_dir / "calls").glob("**/call-*.json")]
         manifest["evaluator_usage"] = {"physical_calls": len(ledgers),
                                         "input_tokens": sum(c.get("usage", {}).get("input_tokens", 0) for c in ledgers),
                                         "output_tokens": sum(c.get("usage", {}).get("output_tokens", 0) for c in ledgers),
@@ -204,8 +204,8 @@ def run_batch(input_dir, output_dir, judge, workers=2, attempts=2, expect_count=
 
 def load_records(directory):
     directory = Path(directory)
-    manifest = json.loads((directory / "run-manifest.json").read_text())
-    records = [json.loads((directory / e["output_file"]).read_text()) for e in manifest["entries"] if e["status"] == "complete"]
+    manifest = json.loads((directory / "run-manifest.json").read_text(encoding="utf-8"))
+    records = [json.loads((directory / e["output_file"]).read_text(encoding="utf-8")) for e in manifest["entries"] if e["status"] == "complete"]
     return records, manifest
 
 
@@ -217,7 +217,7 @@ def validate_saved(directory):
             path = Path(record["source"]["path"])
             if file_digest(path) != record["source"]["file_sha256"]:
                 raise ValueError("Source fingerprint changed")
-            source = json.loads(path.read_text())
+            source = json.loads(path.read_text(encoding="utf-8"))
             for evidence in record["evidence"]:
                 node = source
                 for part in evidence["field_pointer"].split("/")[1:]:

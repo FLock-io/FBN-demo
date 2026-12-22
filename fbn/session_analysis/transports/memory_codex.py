@@ -49,7 +49,9 @@ def codex_executable():
 def _environment():
     names = {"HOME", "PATH", "TMPDIR", "USER", "LOGNAME", "LANG", "LC_ALL", "SHELL",
              "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "https_proxy", "http_proxy",
-             "all_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "CODEX_HOME", "OPENAI_API_KEY"}
+             "all_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "CODEX_HOME", "OPENAI_API_KEY",
+             # Windows programs cannot start or find the user's folders without these.
+             "SYSTEMROOT", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"}
     env = {name: value for name, value in os.environ.items() if name in names}
     env.update(RUST_LOG="off", RUST_BACKTRACE="0")
     return env
@@ -129,12 +131,12 @@ class CodexMemoryExecutor:
         # opts into lifecycle control. No legacy caller needs a new protocol.
         if self._cancellation is None:
             return subprocess.run(arguments, input=prompt, capture_output=True,
-                                  text=True, timeout=self.timeout, env=_environment())
+                                  encoding="utf-8", timeout=self.timeout, env=_environment())
         if self._cancellation.is_set():
             raise ModelError("cancelled")
         deadline = time.monotonic() + self.timeout
         process = subprocess.Popen(arguments, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, env=_environment(),
+                                   stderr=subprocess.PIPE, encoding="utf-8", env=_environment(),
                                    start_new_session=os.name == "posix")
         with self._process_lock:
             self._process = process
@@ -250,8 +252,8 @@ class CodexMemoryExecutor:
         self.verify_runtime()
         try:
             prompt_dir = _prompts()
-            instruction = (prompt_dir / (stage + ".md")).read_text()
-            base = (prompt_dir / "base.md").read_text()
+            instruction = (prompt_dir / (stage + ".md")).read_text(encoding="utf-8")
+            base = (prompt_dir / "base.md").read_text(encoding="utf-8")
             if stage == "evidence" and "narrative" in schema.get("properties", {}):
                 instruction += ("\nAlso produce the required grounded narrative. Each objective, requirement, work, "
                                 "output and unresolved item must cite retained source references. Distinguish "
@@ -263,7 +265,7 @@ class CodexMemoryExecutor:
                 directory = Path(folder)
                 schema_path, base_path = directory / "response-schema.json", directory / "base.md"
                 schema_path.write_text(json.dumps(schema, sort_keys=True))
-                base_path.write_text(base)
+                base_path.write_text(base, encoding="utf-8")
                 process = self._execute(self._arguments(directory, schema_path, base_path), prompt)
             return self._response(stage, process, schema)
         except subprocess.TimeoutExpired:

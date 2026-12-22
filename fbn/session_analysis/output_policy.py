@@ -7,6 +7,8 @@ from pathlib import Path
 import tempfile
 from uuid import UUID
 
+from fbn.shared.portable import restrict_to_owner
+
 
 VERSION = "2"
 SHANGHAI = timezone(timedelta(hours=8), "Asia/Shanghai")
@@ -67,14 +69,41 @@ class OutputPolicy:
         return replace(self, submission_path=directory / (label + "-" + suffix + ".json")).validate()
 
 
+def _is_managed_copy(application_root):
+    """True inside a copy that an agent's plugin manager installed.
+
+    An update replaces such a copy, so reports saved in it would be lost: Claude
+    Code and Codex keep plugins under plugins/cache/, and pi keeps packages under
+    its own git/ or npm/ folder.
+    """
+    parts = application_root.parts
+    pairs = set(zip(parts, parts[1:]))
+    if ("plugins", "cache") in pairs or "node_modules" in parts:
+        return True
+    pi_folders = {(".pi", "git"), (".pi", "npm")}
+    if pi_folders & pairs or any(parts[i:i + 2] == (".pi", "agent") and parts[i + 2:i + 3] in {("git",), ("npm",)}
+                                 for i in range(len(parts))):
+        return True
+    custom = os.environ.get("PI_CODING_AGENT_DIR")
+    return bool(custom) and any(Path(custom).expanduser().resolve() / name in application_root.parents
+                                for name in ("git", "npm"))
+
+
 def default_submission_directory(root=None, moment=None):
-    """Return the Asia/Shanghai daily directory in a checkout or portable bundle."""
+    """Return the Asia/Shanghai daily directory in a checkout or portable bundle.
+
+    An installed plugin saves in the user configuration folder instead.
+    """
     if root is None:
         application_root = Path(__file__).resolve().parents[2]
         # Portable bundles place the maintained package under scripts/fbn/.
         if application_root.name == "scripts":
             application_root = application_root.parent
-        root = application_root / "data" / "local"
+        if _is_managed_copy(application_root):
+            from .upload_config import config_directory
+            root = config_directory() / "reports"
+        else:
+            root = application_root / "data" / "local"
     elif not isinstance(root, (str, os.PathLike)):
         raise OutputPolicyError("invalid_save_destination")
     if moment is None:
@@ -114,7 +143,7 @@ def _stage_bytes(destination, encoded):
     descriptor, temporary = tempfile.mkstemp(prefix=".fbn-publish-", dir=str(destination.parent))
     try:
         with os.fdopen(descriptor, "wb") as stream:
-            os.fchmod(stream.fileno(), 0o600)
+            restrict_to_owner(stream.fileno())
             stream.write(encoded)
             stream.flush()
             os.fsync(stream.fileno())

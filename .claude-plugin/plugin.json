@@ -1,0 +1,10 @@
+{
+  "name": "fbn",
+  "displayName": "FBN session analysis",
+  "description": "Analyse the current conversation, keep a private report of what the work achieved, and optionally share its restricted statistics with the FLock Benchmark Network.",
+  "author": { "name": "FLock.io", "url": "https://github.com/FLock-io" },
+  "homepage": "https://benchmark.flock.io",
+  "repository": "https://github.com/FLock-io/FBN-demo",
+  "license": "MIT",
+  "skills": ["./claude"]
+}

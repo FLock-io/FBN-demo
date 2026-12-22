@@ -1,5 +1,4 @@
 """Persistent local collection, reviewed task boundaries, and descriptive metrics."""
-import fcntl
 import json
 import secrets
 import sqlite3
@@ -13,6 +12,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fbn.session_analysis.capture.sources import VERSION, TOKEN_KEYS, now_iso, opaque, read_increment, run_bar, stamp
+from fbn.shared.portable import try_lock
 from fbn.shared.feedback import CATEGORIES, OUTCOMES, INTENTS, validate_feedback
 
 TIMEZONE = ZoneInfo("Asia/Macau")
@@ -126,9 +126,7 @@ class Engine:
         self.refreshing = True
         try:
             with (self.local / "import.lock").open("a") as lock_file:
-                try:
-                    fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
+                if not try_lock(lock_file.fileno()):
                     return False
                 w = window(self.days, start, end)
                 with ThreadPoolExecutor(max_workers=2) as pool:
@@ -161,7 +159,7 @@ class Engine:
 
     def raw_states(self, mode):
         if mode == "synthetic":
-            return json.loads((Path(__file__).resolve().parents[2] / "data/fixtures/demo.json").read_text())
+            return json.loads((Path(__file__).resolve().parents[2] / "data/fixtures/demo.json").read_text(encoding="utf-8"))
         with self.lock, self.connect() as db:
             files = [json.loads(row[0]) for row in db.execute("SELECT saved FROM files")]
         # An archived/live copy is one session. Use the most complete normalized copy.

@@ -13,6 +13,7 @@
 - Vercel: the hosting platform. Static build: files served without application server functions.
 - Portable bundle: generated instructions and executable dependencies that run outside this checkout.
 - Claude chat skill: the `claude/` skill in which Claude assesses its own visible conversation in Claude chat, Cowork or Claude Code, and a helper validates and saves the restricted record.
+- Plugin: this repository as installed by an agent's own plugin manager. Marketplace: the list of plugins such a manager reads. PKCE: proof that the program that finishes a login is the one that started it.
 - CI: continuous integration, automated repository checks. Vercel: the fictional demonstration's hosting platform.
 - Host adapter: executable integration with a conversation's application. Runtime binding: host-provided session and invocation identity. Controller: the in-memory owner of that run and its feedback/publication lifecycle.
 - MCP: Model Context Protocol, used by local tools and structured feedback requests. Smoke test: a small controlled end-to-end check. Controlled answers are declared fictional test data, never ratings of real user work.
@@ -52,7 +53,7 @@ python3 scripts/check.py
 
 It runs all Python tests recursively, all browser-code tests, temporary portable and Claude chat skill builds, maintained-source privacy checks and JavaScript syntax checks. Local HTTP tests need permission to bind temporary loopback ports. They use temporary data directories and fictional sources. No model execution, real upload or deployment is part of this command.
 
-Upload checks never read personal upload settings. `tests/__init__.py` and `scripts/check.py` point `FBN_CONFIG_DIR` at a temporary folder with mode `never`, remove `FBN_API_KEY` and set `FBN_BASE_URL` to the closed loopback port `http://127.0.0.1:9`, so no check can reach the built-in production address; `RepositoryDefaultsTests` fails if that isolation is missing. Upload unit tests use the same closed port until they start their fake service. `tests/session_analysis/test_upload.py` runs the client, settings, ledger, decision state machine and command against a loopback fake service, including retries, redirects, rejected keys and service rejections. `test_upload_integration.py` covers the controller hook, the batch `--upload` flag, the Codex MCP elicitation, the OpenCode form and the Claude helper. `pi_extension_upload.test.cjs` and the DSH native adapter tests cover the TypeScript question loops with a stubbed `decide` command. Test API keys are built at runtime (`"flk_" + "a" * 43`) because the privacy scan rejects key-shaped strings in tracked files. These checks establish the client contract as documented by fbn-ui. A manual check on 2026-12-08 confirmed that the deployed service rejects missing and made-up keys with `401`, so the address, HTTPS and status mapping work; the success path needs a real key and was not part of it.
+Upload checks never read personal upload settings. `tests/__init__.py` and `scripts/check.py` point `FBN_CONFIG_DIR` at a temporary folder with mode `never`, remove `FBN_API_KEY` and set `FBN_BASE_URL` to the closed loopback port `http://127.0.0.1:9`, so no check can reach the built-in production address; `RepositoryDefaultsTests` fails if that isolation is missing. Upload unit tests use the same closed port until they start their fake service. `tests/session_analysis/test_upload.py` runs the client, settings, ledger, decision state machine and command against a loopback fake service, including retries, redirects, rejected keys and service rejections. `test_login.py` runs browser login against the same kind of fake service with a fictional browser: PKCE, answers that belong to another login, declining, timeouts, failures and keeping the key out of the output. `test_upload_integration.py` covers the controller hook, the batch `--upload` flag, the Codex MCP elicitation, the OpenCode form and the Claude helper. `pi_extension_upload.test.cjs` and the DSH native adapter tests cover the TypeScript question loops with a stubbed `decide` command. Test API keys are built at runtime (`"flk_" + "a" * 43`) because the privacy scan rejects key-shaped strings in tracked files. These checks establish the client contract as documented by fbn-ui. A manual check on 2026-12-08 confirmed that the deployed service rejects missing and made-up keys with `401`, so the address, HTTPS and status mapping work; the success path needs a real key and was not part of it.
 
 The check also parses maintained TypeScript resources under `.codex/extensions`, `.dsh/extensions` and `scripts/harness`. Pi-specific implementation and tests remain unchanged. Common contract tests cover private input/verification roundtrips over actual child pipes, controller cancellation/publication, source freshness, duplicate/stale feedback and controlled evaluator process-group cleanup. Launcher regressions verify exact protocol bytes, exit-code propagation, cooperative shutdown and a backend ignoring shutdown while an evaluator has its own process group. The forced-cleanup regression requires process-inspection access; use the normal test approval mechanism if the sandbox denies it. An extracted native bridge test runs both semantic stages with a declared fake evaluator outside the checkout. Those checks establish executable integration and packaging, not access to a real model.
 
@@ -97,13 +98,27 @@ Cancellation closes an active OpenCode Go response when available and prevents s
 
 Older Python import/command aliases have been removed. Current commands are `python3 -m fbn session-analysis`, `task-summary`, `batch-summary` and `analytics`, all routed directly to maintained modules. Earlier browser addresses remain centrally mapped or redirected with their query context preserved.
 
+## Plugins
+
+The manifests are `.claude-plugin/plugin.json` and `marketplace.json` for Claude Code, `.codex-plugin/plugin.json` and `.agents/plugins/marketplace.json` for Codex, and `package.json` for pi. They name no version: installed copies follow the default branch, so merge only what is ready to use. `tests/integration/test_plugins.py` checks that they agree and point at maintained files. To try them, serve a copy of the repository from a local git server, or use its path, with separate settings folders so that your own agents are untouched:
+
+```bash
+claude plugin validate .
+CLAUDE_CONFIG_DIR=/tmp/fbn-claude claude plugin install fbn --marketplace /path/to/copy
+CODEX_HOME=/tmp/fbn-codex codex plugin marketplace add /path/to/copy
+CODEX_HOME=/tmp/fbn-codex codex plugin add fbn@flock
+PI_CODING_AGENT_DIR=/tmp/fbn-pi pi install /path/to/copy
+```
+
+Update pi packages with `pi update --extensions`; plain `pi update` updates pi itself.
+
 ## Claude chat skill build
 
 ```bash
 python3 claude/build_skill.py
 ```
 
-Output: ignored `output/build/fbn-session-analysis-chat.zip`, for upload to Claude chat or Cowork, or extraction into a Claude Code skills folder. The builder combines `claude/fbn-session-analysis-chat/`, the three shared analysis prompts and the canonical `fbn/` runtime. Never commit the archive. `--check` builds in a temporary folder; `tests/claude/` runs the helper from source and from an extracted bundle outside the checkout.
+Output: ignored `output/build/fbn-session-analysis-chat.zip`, for upload to Claude chat or Cowork, or extraction into a Claude Code skills folder where the plugin can't be used. The builder combines `claude/fbn-session-analysis-chat/`, the three shared analysis prompts and the canonical `fbn/` runtime. Never commit the archive. `--check` builds in a temporary folder; `tests/claude/` runs the helper from source and from an extracted bundle outside the checkout.
 
 ## Fictional hosted build
 

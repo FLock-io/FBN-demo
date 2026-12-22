@@ -117,7 +117,7 @@ def skill_invocation(text):
 def control_reply(text, origin):
     if origin == "question_answer":
         return True
-    return bool(re.match(r"^(?:yes|no|confirm(?:ed)?|adjust\b|include\b|both\b|skip\b|leave (?:feedback|it)\b|"
+    return bool(re.match(r"^(?:yes\b|no\b|confirm(?:ed)?\b|adjust\b|include\b|both\b|skip\b|leave (?:feedback|it)\b|"
                          r"(?:please )?(?:save|export|amend|preview) (?:it|this|the summary)\b|"
                          r"outcome\s*[:=]|experience\s*[:=]|reuse\s*[:=]|corrections\s*[:=])", text.strip(), re.I))
 
