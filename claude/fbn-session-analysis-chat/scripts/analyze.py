@@ -29,6 +29,14 @@ MAX_INPUT_BYTES = 2 * 1024 * 1024
 # Claude Code keeps about 30,000 characters of one command's output.
 PAGE_CHARS = 24000
 SHOWN_CHARS = {"user": 4000, "assistant": 1200}
+CONNECT_QUESTION = {
+    "field": "connect",
+    "question": "Connect your FBN account to upload this summary?",
+    "detail": ("This computer isn't connected to an FBN account, or its key no longer works. The FBN site opens in "
+               "your browser, where you sign in and approve. The report is saved either way."),
+    "answers": [{"value": "login", "label": "Connect in the browser"},
+                {"value": "later", "label": "Not now"}],
+}
 
 
 class ChatInputError(ValueError):
@@ -192,7 +200,19 @@ def _upload(evaluator, saved):
     """
     if evaluator["harness"] != "claude-code":
         return {"mode": "unset", "status": "unsupported_surface"}
-    return after_save({"status": "complete", "saved_submission": str(saved) if saved else None}, interactive=True)
+    block = after_save({"status": "complete", "saved_submission": str(saved) if saved else None}, interactive=True)
+    return _offer_login(block, saved)
+
+
+def _offer_login(block, path):
+    """Make a missing or rejected key a question to ask, like the other upload decisions.
+
+    In auto mode no earlier question names the file, so the block carries it for the retry.
+    """
+    if block["status"] not in {"setup_incomplete", "unauthorized"}:
+        return block
+    block = {key: value for key, value in block.items() if key != "hint"}
+    return dict(block, question=deepcopy(CONNECT_QUESTION), file=str(path))
 
 
 def example_envelope():
@@ -261,7 +281,7 @@ def main(argv=None):
         if args.command == "account":
             return upload_cli.main(args.arguments)
         if args.command == "upload":
-            result = apply_decision(Path(args.file), args.field, args.value)
+            result = _offer_login(apply_decision(Path(args.file), args.field, args.value), args.file)
             print(json.dumps(result, ensure_ascii=False, allow_nan=False))
             return 0
         if args.command == "contracts":

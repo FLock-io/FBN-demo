@@ -9,6 +9,8 @@ import tempfile
 import unittest
 import zipfile
 
+from tests.session_analysis.test_upload import FAKE_KEY, FakeService, created
+
 ROOT = Path(__file__).resolve().parents[2]
 NAME = "fbn-session-analysis-chat"
 SOURCE_HELPER = ROOT / "claude" / NAME / "scripts" / "analyze.py"
@@ -164,6 +166,40 @@ class ChatSkillTests(unittest.TestCase):
             # A Linux machine without a display stops earlier when a browser is wanted.
             code, login = run(SOURCE_HELPER, ["account", "login", "--json", "--no-browser"], folder, environ=environ)
             self.assertEqual((code, login["status"]), (1, "unreachable"))
+
+    def test_a_missing_or_rejected_key_asks_to_connect(self):
+        """Regression: in auto mode the block had only a hint, so nobody was asked to log in."""
+        envelope = run(SOURCE_HELPER, ["contracts"], ROOT)[1]["example_envelope"]
+        envelope["surface"] = "claude-code"
+        submission = run(SOURCE_HELPER, ["preview"], ROOT, envelope)[1]["submission"]
+        final = {"submission": submission, "feedback": FEEDBACK}
+        service = FakeService([(401, {}, {"error": "Invalid API key."}), (401, {}, {"error": "Invalid API key."}),
+                               (201, {}, created)])
+        self.addCleanup(service.close)
+        with tempfile.TemporaryDirectory() as folder:
+            environ = {"FBN_CONFIG_DIR": folder + "/config", "FBN_BASE_URL": service.url}
+            run(SOURCE_HELPER, ["account", "mode", "auto"], folder, environ=environ)
+
+            def finish(name, **extra):
+                return run(SOURCE_HELPER, ["finalize", "--output-directory", str(Path(folder) / name)], ROOT, final,
+                           dict(environ, **extra))[1]
+
+            for name, extra, status in (("missing", {}, "setup_incomplete"),
+                                        ("rejected", {"FBN_API_KEY": FAKE_KEY}, "unauthorized")):
+                with self.subTest(status=status):
+                    done = finish(name, **extra)
+                    block = done["upload"]
+                    self.assertEqual((done["status"], block["mode"], block["status"]), ("complete", "auto", status))
+                    self.assertEqual((block["question"]["field"], [row["value"] for row in block["question"]["answers"]]),
+                                     ("connect", ["login", "later"]))
+                    self.assertEqual(block["file"], done["saved_submission"])
+                    self.assertNotIn("hint", block)
+            # The retry after a login names that file; a key that still fails asks again rather than hinting.
+            retry = ["upload", "--file", block["file"], "--field", "share", "--value", "upload"]
+            again = run(SOURCE_HELPER, retry, ROOT, environ=dict(environ, FBN_API_KEY=FAKE_KEY))[1]
+            self.assertEqual((again["status"], again["question"]["field"], again["file"]), ("unauthorized", "connect", block["file"]))
+            sent = run(SOURCE_HELPER, retry, ROOT, environ=dict(environ, FBN_API_KEY=FAKE_KEY))[1]
+            self.assertEqual((sent["status"], "question" in sent), ("uploaded", False))
 
     def test_source_helper_previews_and_finalizes(self):
         self.assert_round_trip(SOURCE_HELPER, ROOT)
