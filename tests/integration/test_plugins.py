@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import unittest
 
+from fbn.session_analysis.capture.claude_code import _FBN_SKILL
+
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -51,6 +53,13 @@ class PluginTests(unittest.TestCase):
         self.assertEqual([(ROOT / path).is_file() for path in package["pi"]["extensions"]], [True])
         # pi runs npm install in a git package, so nothing may be installed or run by it.
         self.assertFalse({"dependencies", "devDependencies", "scripts"} & set(package))
+
+    def test_capture_recognises_the_name_claude_code_gives_the_skill(self):
+        # Claude Code records "<plugin>:<skill>". Under any other name, a second run would count the first as work.
+        name = manifest(".claude-plugin/plugin.json")["name"] + ":" + frontmatter(ROOT / "claude" / "SKILL.md")["name"]
+        self.assertRegex(name, _FBN_SKILL)
+        self.assertRegex("/" + name, _FBN_SKILL)
+        self.assertRegex(frontmatter(ROOT / "claude" / "fbn-session-analysis-chat" / "SKILL.md")["name"], _FBN_SKILL)
 
     def test_skill_links_resolve_inside_the_plugin(self):
         for skill in (ROOT / "claude", ROOT / "fbn" / "session_analysis" / "skill"):

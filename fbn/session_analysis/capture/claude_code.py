@@ -52,7 +52,9 @@ _TRAILING = re.compile(r"<(%s)\b[^>]*>(?:(?!<\1\b).)*?</\1>\Z" % _INJECTED, re.S
 _COMMAND = re.compile(r"<command-name>\s*(/?[^<\s]+)\s*</command-name>")
 _COMMAND_ARGS = re.compile(r"<command-args>(.*?)</command-args>", re.S)
 _COMMAND_START = re.compile(r"\A\s*<(?:command-name|command-message|command-args)>")
-_FBN_SKILL = re.compile(r"\A/?(?:[A-Za-z0-9._-]+:)?fbn-session-analysis(?:-chat)?\Z")
+# The plugin's skill is "fbn:session-analysis"; the uploadable bundle and earlier installs use the longer names.
+# Without the "fbn:" prefix, "session-analysis" could be anyone's skill.
+_FBN_SKILL = re.compile(r"\A/?(?:fbn:session-analysis|(?:[A-Za-z0-9._-]+:)?fbn-session-analysis(?:-chat)?)\Z")
 _INTERRUPTED = "[Request interrupted by user"
 
 

@@ -266,6 +266,43 @@ class LiveSessionTests(unittest.TestCase):
         self.assertNotIn("Three questions.", later)
         self.assertNotIn("Yes, positive, 5.", later)
 
+    def after_an_earlier_run(self, name, *, typed):
+        """Read a session whose earlier run started the named skill, then did more work."""
+        log = two_turns()
+        if typed:
+            log.user("<command-message>x</command-message>\n<command-name>/%s</command-name>" % name)
+        else:
+            log.user("Use FBN to analyse this conversation.")
+            log.reply({"type": "tool_use", "name": "Skill", "input": {"skill": name}}, request="req-9", stop="tool_use")
+        log.reply("Three questions.", request="req-10")
+        log.user("Yes, positive, 5.")
+        log.reply("Report saved.", request="req-11")
+        log.user("Now document the parser.")
+        log.reply("Documented.", request="req-12")
+        log.user("<command-message>x</command-message>\n<command-name>/fbn:session-analysis</command-name>")
+        return self.read(log)
+
+    def test_an_earlier_run_is_not_counted_as_work(self):
+        log = two_turns()
+        log.user("Now document the parser.")
+        log.reply("Documented.", request="req-12")
+        log.user("<command-message>x</command-message>\n<command-name>/fbn:session-analysis</command-name>")
+        expected = self.read(log)
+        for name in ("fbn:session-analysis", "fbn:fbn-session-analysis-chat", "fbn-session-analysis-chat"):
+            for typed in (True, False):
+                with self.subTest(name=name, typed=typed):
+                    found = self.after_an_earlier_run(name, typed=typed)
+                    self.assertEqual([row["text"] for row in found["packet"]["messages"]],
+                                     [row["text"] for row in expected["packet"]["messages"]])
+                    self.assertEqual(found["summary"]["usage"], expected["summary"]["usage"])
+
+    def test_another_skill_with_a_similar_name_is_work(self):
+        for name in ("session-analysis", "other:session-analysis", "fbn:session-analysis-notes"):
+            for typed in (True, False):
+                with self.subTest(name=name, typed=typed):
+                    found = self.after_an_earlier_run(name, typed=typed)
+                    self.assertIn("Three questions.", [row["text"] for row in found["packet"]["messages"]])
+
     def test_first_request_has_no_earlier_work(self):
         log = Log()
         log.user("Use FBN to analyse this conversation.")
