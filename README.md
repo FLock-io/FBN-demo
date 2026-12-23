@@ -358,7 +358,7 @@ Existing detailed-capture commands remain available for maintaining older privat
 
 You can send saved restricted submissions to the FBN upload service, where they are linked to the Google account that owns your API key. Only records that pass `validate_submission` are sent: never conversation text, narratives, quotes, file paths, session identifiers or a private archive. Previews are never uploaded.
 
-1. **Connect your account.** When you first choose to upload, Claude Code and Codex offer to do this for you. You can also run it yourself, in a checkout:
+1. **Connect your account.** When an upload needs it, Claude Code and Codex offer to do this for you. You can also run it yourself, in a checkout:
 
    ```bash
    python3 -m fbn login
