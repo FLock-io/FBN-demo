@@ -291,6 +291,58 @@ class DecisionTests(UploadTestCase):
         self.assertEqual(upload.apply_decision(path, "share", "yes-please", environ=self.environ)["status"], "invalid_decision")
         self.assertEqual(len(fake.requests), 1)
 
+    def test_initial_history_denial_does_not_send_and_recovery_uses_saved_record(self):
+        fake = self.service((201, {}, created))
+        config.save_settings(mode="auto", environ=self.environ)
+        path = self.saved()
+        record = json.loads(path.read_text())
+        with mock.patch.object(config, "check_ledger_writable", side_effect=PermissionError()):
+            result = upload.after_save(self.complete(path), interactive=True, environ=self.environ)
+        self.assertEqual(result["status"], "upload_history_permission_denied")
+        self.assertEqual(result["confirmation"], "not_attempted")
+        self.assertEqual(result["file"], str(path))
+        self.assertEqual(result["record_id"], record["record_id"])
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(upload.send_record(upload.read_submission_file(path), environ=self.environ)["status"], "uploaded")
+        self.assertEqual(len(fake.requests), 1)
+
+    def test_remote_acceptance_survives_ledger_failure_and_retry_is_duplicate(self):
+        fake = self.service((201, {}, created), (200, {}, duplicate))
+        config.save_settings(mode="auto", environ=self.environ)
+        path = self.saved()
+        record = json.loads(path.read_text())
+        with mock.patch.object(config, "record_upload", side_effect=PermissionError("private path")):
+            result = upload.after_save(self.complete(path), interactive=True, environ=self.environ)
+        self.assertEqual(result["status"], "uploaded")
+        self.assertEqual(result["confirmation"], "confirmed")
+        self.assertEqual(result["receipt_id"], "cmfictional01")
+        self.assertEqual(result["history_status"], "not_recorded")
+        self.assertEqual(result["file"], str(path))
+        self.assertEqual((result["record_id"], result["revision"]), (record["record_id"], record["revision"]))
+        self.assertNotIn("private path", json.dumps(result))
+        self.assertEqual(config.read_ledger(self.environ), {})
+        retried = upload.send_record(upload.read_submission_file(path), environ=self.environ)
+        self.assertEqual(retried["status"], "duplicate")
+        self.assertEqual(len(fake.requests), 2)
+        self.assertEqual(json.loads(_file_part(fake.requests[0]["body"])),
+                         json.loads(_file_part(fake.requests[1]["body"])))
+        self.assertEqual(config.confirmed_revision(record["record_id"], self.environ), record["revision"])
+
+    def test_lost_confirmation_stays_unconfirmed_and_retry_uses_same_revision(self):
+        # A response may be lost or malformed after the remote write. The
+        # later duplicate confirms the same saved record, not a second evaluation.
+        fake = self.service((201, {}, {"status": "created"}), (200, {}, duplicate))
+        config.save_settings(mode="auto", environ=self.environ)
+        path = self.saved()
+        result = upload.after_save(self.complete(path), interactive=True, environ=self.environ)
+        self.assertEqual(result["status"], "unexpected_response")
+        self.assertEqual(result["confirmation"], "unconfirmed")
+        self.assertEqual(result["file"], str(path))
+        record = upload.read_submission_file(path)
+        self.assertIsNone(config.confirmed_revision(record["record_id"], self.environ))
+        self.assertEqual(upload.send_record(record, environ=self.environ)["status"], "duplicate")
+        self.assertEqual(json.loads(_file_part(fake.requests[0]["body"])), json.loads(_file_part(fake.requests[1]["body"])))
+
     def test_choosing_auto_sends_this_summary(self):
         fake = self.service((201, {}, created))
         result = upload.apply_decision(self.saved(), "upload_mode", "auto", environ=self.environ)
@@ -367,6 +419,23 @@ class CommandTests(UploadTestCase):
         self.assertEqual((code, json.loads(text)["results"][0]["status"]), (1, "invalid_local"))
         code, text = self.run_command("pending", "--root", str(self.root / "data"))
         self.assertEqual(json.loads(text)["count"], 0)
+
+    def test_verify_key_without_changing_it_and_check_history_without_network(self):
+        fake = self.service((200, {}, {"prefix": "flk_abcdefgh"}), (401, {}, {}))
+        config.save_settings(mode="never", environ=self.environ)
+        code, text = self.run_command("status")
+        self.assertEqual((code, json.loads(text)["api_key"]), (0, "env"))
+        self.assertEqual(fake.requests, [])
+        code, text = self.run_command("check-history")
+        self.assertEqual((code, json.loads(text)["history_writable"]), (0, True))
+        self.assertEqual(fake.requests, [])
+        code, text = self.run_command("verify")
+        self.assertEqual((code, json.loads(text)["key_verified"]), (0, True))
+        self.assertNotIn(FAKE_KEY, text)
+        code, text = self.run_command("verify")
+        self.assertEqual((code, json.loads(text)["status"], json.loads(text)["key_verified"]), (1, "unauthorized", False))
+        self.assertEqual([req["path"] for req in fake.requests], ["/api/v1/whoami"] * 2)
+        self.assertEqual(config.load_settings(self.environ).mode, "never")
 
     def test_setup_needs_a_terminal_and_verifies_before_storing(self):
         code, text = self.run_command("setup")

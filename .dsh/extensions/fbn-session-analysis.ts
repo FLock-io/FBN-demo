@@ -230,10 +230,14 @@ export async function resolveUpload(upload: JsonObject | undefined, checkout: st
 export function uploadLine(upload: JsonObject | undefined): string | undefined {
   if (!upload || typeof upload.status !== 'string') return undefined
   const code = /^[a-z][a-z0-9_]{0,80}$/.test(upload.status) ? upload.status : 'unknown'
+  const historyWarning = upload.history_status === 'not_recorded'
+    ? ' Local upload history could not be recorded; preserve the receipt and saved report.' : ''
+  if (upload.confirmation === 'unconfirmed') return `Upload unconfirmed (${code}). Retry only the same saved report with \`python3 -m fbn upload send FILE\`.`
+  if (code === 'upload_history_permission_denied') return 'Not sent: local upload history is not writable. Fix permission and retry the same saved report.'
   switch (code) {
-    case 'uploaded': return `Uploaded to FBN${typeof upload.receipt_id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(upload.receipt_id) ? ` (receipt ${upload.receipt_id})` : ''}.`
-    case 'duplicate': return 'Already uploaded to FBN.'
-    case 'declined': return 'Not uploaded: you chose not to upload this summary.'
+    case 'uploaded': return `Uploaded to FBN${typeof upload.receipt_id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(upload.receipt_id) ? ` (receipt ${upload.receipt_id})` : ''}.${historyWarning}`
+    case 'duplicate': return 'Already uploaded to FBN.' + historyWarning
+    case 'declined': return 'Not uploaded: you chose not to upload this report.'
     case 'off': return upload.mode === 'never' ? 'Uploads are off (mode: never).' : undefined
     case 'not_saved': return undefined
     case 'no_answer': return 'Not uploaded: the upload question was dismissed.'

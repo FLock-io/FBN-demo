@@ -50,10 +50,14 @@ export function uploadLine(upload: Result | undefined, savedFile?: string): stri
   // The full path also works for a copy that pi installed, outside any checkout.
   const command = `${PYTHON} "${UPLOADER}"`;
   const retry = savedFile ? ` Retry later with \`${command} send "${savedFile}"\`.` : "";
+  const historyWarning = upload.history_status === "not_recorded"
+    ? " Local upload history could not be recorded; preserve the receipt and saved report." : "";
+  if (upload.confirmation === "unconfirmed") return `Upload unconfirmed (${upload.status}).${retry}`;
+  if (upload.status === "upload_history_permission_denied") return `Not sent: local upload history is not writable.${retry}`;
   switch (upload.status) {
-    case "uploaded": return `Uploaded to FBN (receipt ${upload.receipt_id ?? "recorded"}).`;
-    case "duplicate": return "Already uploaded to FBN.";
-    case "declined": return "Not uploaded: you chose not to upload this summary.";
+    case "uploaded": return `Uploaded to FBN (receipt ${upload.receipt_id ?? "recorded"}).${historyWarning}`;
+    case "duplicate": return "Already uploaded to FBN." + historyWarning;
+    case "declined": return "Not uploaded: you chose not to upload this report.";
     case "off": return upload.mode === "never" ? "Uploads are off (mode: never)." : undefined;
     case "not_saved": return undefined;
     case "no_answer": return "Not uploaded: the upload question was dismissed.";
@@ -61,7 +65,7 @@ export function uploadLine(upload: Result | undefined, savedFile?: string): stri
     case "unauthorized":
       return `Not uploaded: this computer isn't connected to your FBN account. Run \`${command} login\` in your own terminal to connect it in the browser (never paste a key into a chat).${retry}`;
     case "login_not_finished": return `Not uploaded: ${upload.message ?? "the login didn't finish."}${retry}`;
-    case "rejected": return `Not uploaded: the service rejected the summary (${upload.rejection_code ?? "invalid"}).`;
+    case "rejected": return `Not uploaded: the service rejected the report (${upload.rejection_code ?? "invalid"}).`;
     default: return `Not uploaded (${upload.status}).${retry}`;
   }
 }

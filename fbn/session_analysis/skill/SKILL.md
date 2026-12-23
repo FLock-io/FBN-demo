@@ -103,6 +103,24 @@ Without a private archive, keep application-managed conversation, narrative, evi
 
 Present only the restricted preview, structured stage/error status and requested save links. Do not quote the narrative or private source details into chat. Unknown outcomes are valid analytical results; failed stages are not successful submissions. Preserve previous successful outputs after partial failures. Default retries resume only within the active invocation; a later invocation rereads and recomputes unless an explicitly saved compatible archive is supplied.
 
+### Present the result and recover without re-evaluation
+
+Use "report" in user-facing messages. State the recorded human answers separately
+from the automatic assessment. Explain incomplete source coverage using available
+`quality.retained_message_count`, `quality.inspected_message_count` and
+`quality.excluded_message_count`; never claim full history coverage or fabricate
+counts. Model access/requested profile and verified model identity are different.
+A preview uses the evaluator provider and may consume usage, but does not save or
+upload a report. If the code is no_eligible_work, say there is no completed task to review yet. Do not run on an installation conversation automatically; a later
+explicit request to evaluate its completed work is a separate invocation.
+
+Check save and upload history access in auto mode before analysing. If the
+history is blocked, offer preview or an approved permission correction.
+If the report is saved but upload/history fails, preserve the saved filename,
+record ID, revision and any receipt. A missing response is unconfirmed, not
+proof of no transmission. Retry only that same saved file with the upload
+command when authorised, never run the evaluation again for an upload failure.
+
 The command prepares a local contract, `fbn-session-submission-1`. Uploading it is a separate, opt-in step governed by the person's upload mode:
 
 - **ask**: after a saved in-session run, one question asks whether to upload this summary. **auto**: the saved summary is uploaded right away. **never**: nothing is sent. With no mode chosen yet, an in-session run asks which mode to use. Previews are never uploaded.

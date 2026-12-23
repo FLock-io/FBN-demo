@@ -71,7 +71,10 @@ def _setup(args, environ, stdin, stdout):
     except config.UploadConfigError as error:
         say("That address can't be used (%s). Use https://host, with no path." % error)
         return 1
-    say("FBN upload setup. Summaries are sent only as restricted reports, never conversation text.")
+    say("FBN upload setup. Reports omit conversation text, quotes, file paths and exact timestamps.")
+    say("By setting up uploads, you agree to the Terms of Use and acknowledge the Privacy Policy:")
+    say("https://benchmark.flock.io/FBN%20Terms%20of%20Use.pdf")
+    say("https://benchmark.flock.io/FBN%20Privacy%20Policy.pdf")
     say("Service: %s" % base_url)
     key, source = config.read_api_key(environ)
     if source == "env":
@@ -166,7 +169,9 @@ def main(argv=None, *, environ=None, stdin=None, stdout=None):
     setup = commands.add_parser("setup", help="Add an API key by hand, in your own terminal.")
     setup.add_argument("--base-url", help="Use another service address (default %s); giving the default clears an override." % config.DEFAULT_BASE_URL)
     setup.add_argument("--mode", choices=config.MODES)
-    commands.add_parser("status", help="Show the mode, service and where the key comes from.")
+    commands.add_parser("status", help="Show local upload mode, service and whether a key is configured (not verified live).")
+    commands.add_parser("verify", help="Verify the existing key with the configured service; do not change settings.")
+    commands.add_parser("check-history", help="Check local upload history write access without sending a report.")
     mode = commands.add_parser("mode", help="Choose ask, auto or never.")
     mode.add_argument("value", choices=config.MODES)
     send = commands.add_parser("send", help="Upload saved restricted submissions.")
@@ -186,6 +191,19 @@ def main(argv=None, *, environ=None, stdin=None, stdout=None):
             return _setup(args, environ, stdin, stdout)
         if args.command == "status":
             _emit(dict(config.load_settings(environ).public(), status="ok"), stdout)
+            return 0
+        if args.command == "verify":
+            settings = config.load_settings(environ)
+            key, _source = config.read_api_key(environ)
+            if not key or not settings.base_url:
+                _emit(dict(settings.public(), status="setup_incomplete"), stdout)
+                return 1
+            result = Uploader(settings.base_url, key, timeout=30, retries=1, max_wait=10).whoami()
+            _emit(dict(settings.public(), status=result["status"], key_verified=result["status"] == "ok"), stdout)
+            return 0 if result["status"] == "ok" else 1
+        if args.command == "check-history":
+            config.check_ledger_writable(environ)
+            _emit({"status": "ok", "history_writable": True}, stdout)
             return 0
         if args.command == "mode":
             settings = config.save_settings(mode=args.value, environ=environ)

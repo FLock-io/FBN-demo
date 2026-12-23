@@ -84,7 +84,7 @@ A completed result carries an `upload` block. For the Codex local launcher it is
 When `upload.status` is `awaiting_decision` or `setup_required`, ask `upload.question` through the same kind of choice prompt as the feedback questions. Show `upload.question.detail`, and offer exactly the labels in `upload.question.answers`, in order. In Codex:
 
 ```json
-{"questions":[{"title":"Upload this summary to FBN?","options":["Upload","Don't upload"]}]}
+{"questions":[{"title":"Upload this report to FBN?","options":["Upload","Don't upload"]}]}
 ```
 
 After an explicit selection, run the shared command with the selected answer's `value`, in the invoking conversation's shell:
@@ -93,12 +93,14 @@ After an explicit selection, run the shared command with the selected answer's `
 python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" decide --file "UPLOAD_FILE" --field QUESTION_FIELD --value ANSWER_VALUE
 ```
 
-`UPLOAD_FILE` is `upload.file`. The command prints the next upload block. If that block carries a question again (choosing "Ask me each time" is followed by the share question for this summary), ask it the same way. There are at most two questions. A dismissed, invisible or unanswered prompt is not an answer: do not run `decide`, and report that nothing was uploaded.
+`UPLOAD_FILE` is `upload.file`. The command prints the next upload block. If that block carries a question again (choosing "Ask me each time" is followed by the share question for this report), ask it the same way. There are at most two questions. A dismissed, invisible or unanswered prompt is not an answer: do not run `decide`, and report that nothing was uploaded.
 
 Report the final block in one line:
 
 - `uploaded`: uploaded, with `receipt_id`. `duplicate`: already uploaded. `declined`: not uploaded, by choice. `off`: uploads are switched off. `not_saved`: a preview is never uploaded.
 - `setup_incomplete` or `unauthorized`: offer to connect the person's FBN account. If they agree, run `python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" login --json` and wait for it to finish, up to five minutes. It opens the FBN site in their browser, where they sign in and approve; it needs internet access and a loopback port, so request the host's normal approval if its sandbox blocks them. Its last line has a `status` and a `message`. On `connected` or `already_connected`, run the same `decide` command again. Otherwise relay the message; the report stays saved. Run `login` only when the person agrees, and never approve the page for them. Never ask for the API key in chat, never accept one, and never pass one to a command. If someone pastes a key, do not repeat it; suggest creating a new key on the FBN site.
-- Any other status: not uploaded, with the status code. Where the block includes `retry`, the person can send the file later with `python3 -m fbn upload send FILE`.
+- If `history_status` is `not_recorded`, preserve any confirmed receipt and say local upload history could not be recorded. If `confirmation` is `unconfirmed`, say the upload is unconfirmed, not that nothing was sent. If the upload history was inaccessible before sending, explain that no send was attempted.
+- Report the saved location, record ID, revision and receipt independently of evaluation/upload history. For any retry, use the exact saved report only: `python3 -m fbn upload send FILE` after explicit approval. Never rerun analysis or create another report to retry an upload. A duplicate acknowledgement confirms that same record and revision.
+- Other definitive failures: show the status code and the next action, without inventing an explanation.
 
 Never run `decide` or `send` without the person's explicit selection in this conversation. The key and any service address override come only from the person's own settings or environment; `decide` and `send` accept neither as an argument. Never choose an upload mode for the person. When they ask for one outside a run, set it with `fbn_upload.py mode ask`, `auto` or `never`; `fbn_upload.py pending` lists saved reports that aren't uploaded.
