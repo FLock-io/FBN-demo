@@ -112,6 +112,169 @@ class AntigravityLiveTests(unittest.TestCase):
         self.assertEqual(list(self.root.rglob('antigravity-*.json')), [])
         self.assertEqual([len(q['options']) for q in context.questions()], [3,4,6])
 
+    def truncated_assistant(self):
+        index = next(i for i, row in enumerate(self.rows) if row['type'] == 'PLANNER_RESPONSE')
+        head, middle, tail = 'Fictional answer begins. ', '中文🙂 omitted material', ' Answer ends.'
+        self.rows[index]['content'] = head + '\n<truncated %d bytes>\n' % len(middle.encode('utf-8')) + tail
+        self.rows[index]['truncated_fields'] = ['content']
+        full_rows = json.loads(json.dumps(self.rows))
+        full = full_rows[index]
+        full['content'] = head + middle + tail
+        full.pop('truncated_fields')
+        full['thinking'] = 'private-thinking-sentinel'
+        full['tool_calls'] = [{'name': 'run_command', 'args': {'CommandLine': 'private-tool-sentinel'}}]
+        self.write()
+        companion = self.path.with_name('transcript_full.jsonl')
+        companion.write_text(''.join(json.dumps(row) + '\n' for row in full_rows))
+        return companion, full_rows, index
+
+    def test_truncated_assistant_content_recovers_without_hidden_fields(self):
+        _, full_rows, index = self.truncated_assistant()
+        self.inspect()
+        captured = context.bind('inspect', (self.root / 'reports').resolve()).live_input().reader(120000)
+        messages = captured['summary']['conversation']['messages']
+        self.assertIn(full_rows[index]['content'], [message['text'] for message in messages])
+        serialized = json.dumps(captured)
+        self.assertNotIn('<truncated ', serialized)
+        self.assertNotIn('private-thinking-sentinel', serialized)
+        self.assertNotIn('private-tool-sentinel', serialized)
+        self.assertEqual(captured['summary']['usage']['tool_calls'], 0)
+        self.factory.assert_not_called()
+        self.upload.assert_not_called()
+
+    def test_truncated_assistant_requires_matching_full_record(self):
+        companion, full_rows, index = self.truncated_assistant()
+        variants = []
+        for field, value in [('created_at', self.rows[0]['created_at']), ('status', 'ERROR'),
+                             ('step_index', 999), ('source', 'USER_EXPLICIT')]:
+            variant = json.loads(json.dumps(full_rows))
+            variant[index][field] = value
+            variants.append((field, variant))
+        variants.append(('missing_record', full_rows[:index] + full_rows[index + 1:]))
+        variant = json.loads(json.dumps(full_rows))
+        variant[index]['content'] = variant[index]['content'].replace('中文', 'English')
+        variants.append(('wrong_byte_count', variant))
+        for label, rows in variants:
+            with self.subTest(case=label):
+                companion.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+                code, result = self.invoke('inspect')
+                self.assertEqual(code, 1, result)
+                self.assertEqual(result['error_code'], 'incomplete_source_content')
+        companion.unlink()
+        self.assertEqual(self.invoke('inspect')[1]['error_code'], 'incomplete_source_content')
+        self.factory.assert_not_called()
+        self.upload.assert_not_called()
+
+    def test_changed_recovered_middle_same_size_invalidates_checkpoint(self):
+        companion, full_rows, index = self.truncated_assistant()
+        checkpoint = self.ready()
+        before = companion.read_bytes()
+        full_rows[index]['content'] = full_rows[index]['content'].replace('omitted', 'altered')
+        companion.write_text(''.join(json.dumps(row) + '\n' for row in full_rows))
+        self.assertEqual(len(before), len(companion.read_bytes()))
+        code, result = self.invoke('run', checkpoint)
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result['error_code'], 'source_changed_after_inspect')
+        self.factory.assert_not_called()
+        self.upload.assert_not_called()
+
+    def sandbox_retry(self, encoded=False):
+        first = self.rows[-1]['tool_calls'][0]['args']
+        if encoded:
+            first['CommandLine'] = json.dumps(first['CommandLine'])
+        receipt = self.add('GENERIC', (
+            'Created At: 2026-01-01T00:00:00Z\nCompleted At: 2026-01-01T00:00:01Z\n'
+            'Command exited with code 2.\n\n'
+            'There were sandbox errors that may or may not be related to the failure. '
+            'If you think the failure is because of running in the sandbox, you can run the command '
+            'again with `BypassSandbox` set to true to request explicit user permission.\n\n'
+            'Command output:\n'
+            "/usr/bin/python3: can't open file '/fictional/fbn_antigravity_session.py': "
+            '[Errno 1] Operation not permitted\r\n'), exit_code=2)
+        second = dict(first, BypassSandbox='true' if encoded else True)
+        self.add_call('run_command', second)
+        self.write()
+        self.set_step()
+        return first, receipt, second
+
+    def test_sandbox_denied_before_launch_then_permitted_inspection_runs_once(self):
+        self.sandbox_retry(encoded=True)
+        checkpoint = self.ready()
+        self.factory.assert_not_called()
+        code, result = self.invoke('run', checkpoint)
+        self.assertEqual(code, 0, result)
+        self.assertNotIn('Operation not permitted', json.dumps(self.worker.requests))
+        self.assertEqual(self.invoke('run', checkpoint)[1]['error_code'], 'stale_or_duplicate_invocation')
+        self.assertEqual(len(self.worker.requests), 2)
+        self.upload.assert_called_once()
+
+    def test_permission_on_first_inspection_needs_no_retry(self):
+        self.rows[-1]['tool_calls'][0]['args']['BypassSandbox'] = 'true'
+        self.write()
+        self.inspect()
+        self.factory.assert_not_called()
+
+    def test_intervening_event_blocks_recovery(self):
+        _, _, second = self.sandbox_retry()
+        self.rows.pop()
+        self.add('SYSTEM_MESSAGE', 'Permission refused', source='SYSTEM')
+        self.add_call('run_command', second)
+        self.assert_duplicate_inspect()
+
+    def test_prior_run_blocks_recovery(self):
+        self.rows.pop()
+        self.add_call('run_command', {'CommandLine': 'python3 /fictional/fbn_antigravity_session.py run'})
+        self.add('GENERIC', 'Error', exit_code=1)
+        self.add_call('run_command', {'CommandLine': 'python3 /fictional/fbn_antigravity_session.py inspect'})
+        self.sandbox_retry()
+        self.assert_duplicate_inspect()
+
+    def test_recovered_inspection_binds_denial_and_still_requires_feedback(self):
+        _, receipt, _ = self.sandbox_retry()
+        checkpoint = self.ready(result_status='CANCELED')
+        self.assertEqual(self.invoke('run', checkpoint)[1]['error_code'], 'feedback_required')
+        receipt['content'] = receipt['content'].replace('00:00:01', '00:00:02')
+        self.write()
+        self.assertEqual(self.invoke('run', checkpoint)[1]['error_code'], 'source_changed_after_inspect')
+        self.factory.assert_not_called()
+        self.upload.assert_not_called()
+
+    def test_duplicate_inspections_require_unambiguous_prelaunch_denial(self):
+        first, receipt, second = self.sandbox_retry()
+        message = receipt['content']
+        for change in [
+            {'exit_code': 0, 'content': '{"status":"ready"}'}, {'exit_code': 1}, {'exit_code': 2.0},
+            {'content': '{"status":"deferred"}'}, {'status': 'CANCELED'}, {'source': 'SYSTEM'},
+            {'truncated_fields': ['content']}, {'content': message + 'extra output'},
+            {'content': message.replace('/fictional/', '/other/')},
+            {'content': message.replace('sandbox errors', 'other errors')},
+            {'content': message.replace('sandbox errors', 'sandbox errors and user permission was denied')},
+            {'content': message.replace('Operation not permitted', 'No such file or directory')},
+        ]:
+            with self.subTest(fields=change), patch.dict(receipt, change):
+                self.assert_duplicate_inspect()
+        for args, change in [
+            (first, {'BypassSandbox': True}), (second, {'BypassSandbox': False}),
+            (second, {'BypassSandbox': 1}),
+            (second, {'Cwd': '/other'}),
+            (second, {'CommandLine': first['CommandLine'] + ' --no-save-submission'}),
+            (second, {'CommandLine': first['CommandLine'].replace('/fictional/', '/other/')}),
+        ]:
+            with self.subTest(args=change), patch.dict(args, change):
+                self.assert_duplicate_inspect()
+        self.add('GENERIC', message, exit_code=2)
+        self.add_call('run_command', second)
+        self.assert_duplicate_inspect()
+        self.factory.assert_not_called()
+        self.upload.assert_not_called()
+
+    def assert_duplicate_inspect(self):
+        self.write()
+        self.set_step()
+        code, result = self.invoke('inspect')
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result['error_code'], 'stale_or_duplicate_invocation')
+
     def test_submitted_form_runs_once_with_restricted_save_and_upload_after_save(self):
         checkpoint = self.ready()
         code, result = self.invoke('run', checkpoint)

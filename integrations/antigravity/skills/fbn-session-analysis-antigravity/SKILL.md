@@ -9,14 +9,16 @@ description: Analyses completed work in this Antigravity App conversation when e
 
 - FBN means FLock Benchmark Network. The evaluator uses the signed-in Antigravity CLI with `gemini-4-hydrogen` and medium reasoning for both stages.
 - Antigravity CLI is Google’s command-line client, named `agy`. Google’s client handles the signed-in Google AI plan and credentials.
-- `run_command` runs a shell command in the current chat. `ask_question` displays one native questionnaire.
+- `run_command` runs a shell command in the current chat. `ask_question` displays one native questionnaire. `manage_task` waits for or cancels a background command.
+- The sandbox limits command access to local files and network services. `BypassSandbox: true` requests the host's ordinary permission for one command outside those limits.
 - The checkpoint identifies the selected work before this request. A preview displays the restricted report without saving or uploading.
+- FBN uploads send only a saved restricted report. The default destination is `https://benchmark.flock.io`. The upload helper respects the user's configured service and upload mode.
 
 ## Run in the original conversation
 
 Google’s [CLI installation guide](https://antigravity.google/docs/install/?tab=cli) and [headless guide](https://antigravity.google/docs/cli/headless/) describe setup. The client must be signed in before running this skill. Find `agy` on `PATH` or at `~/.local/bin/agy`, or use an absolute `FBN_AGY_EXECUTABLE` override.
 
-1. Use the parent chat's own `run_command`. Never delegate, set identity variables, find a transcript, read credentials or supply feedback yourself. Explain briefly that even a preview sends the earlier eligible dialogue through the signed-in Antigravity CLI. The CLI can create its own history even for previews. FBN attempts to clean up only its newly created evaluator sessions through `agy conversations clean`. In testing, the CLI retained local transcripts after cleanup. Run the following standalone command, appending `--no-save-submission` for preview only, or `--output-directory '/absolute/path'` for a requested folder.
+1. Use the parent chat's own `run_command`. Never delegate, set identity variables, find a transcript, read credentials or supply feedback yourself. Explain briefly that even a preview sends the earlier eligible dialogue through the signed-in Antigravity CLI. The CLI can create its own history even for previews. FBN attempts to clean up only its newly created evaluator sessions through `agy conversations clean`. In testing, the CLI retained local transcripts after cleanup. For the first inspection, set `BypassSandbox: true` in `run_command` to request the host's ordinary one-command permission for the exact command below. Inspection needs access to the launcher, the parent conversation records and the chosen output directory. Run this inspection once. Respect denials and existing rules, and stop if permission is denied. Never change permissions or request permanent approval. Append `--no-save-submission` for preview only, or `--output-directory '/absolute/path'` for a requested folder.
 
    ```sh
    python3 {{FBN_LAUNCHER}} inspect

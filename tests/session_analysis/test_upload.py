@@ -130,12 +130,12 @@ class SettingsTests(UploadTestCase):
     def test_built_in_service_and_stored_overrides(self):
         environ = {"FBN_CONFIG_DIR": self.environ["FBN_CONFIG_DIR"]}
         settings = config.load_settings(environ)
-        self.assertEqual((settings.base_url, settings.base_url_source), ("https://fbn-interface.vercel.app", "default"))
-        self.assertEqual(settings.public()["service"], "fbn-interface.vercel.app")
+        self.assertEqual((settings.base_url, settings.base_url_source), ("https://benchmark.flock.io", "default"))
+        self.assertEqual(settings.public()["service"], "benchmark.flock.io")
         self.assertEqual(config.normalize_base_url(config.DEFAULT_BASE_URL), config.DEFAULT_BASE_URL)
         config.save_settings(base_url="http://127.0.0.1:8080", environ=environ)
         self.assertEqual(config.load_settings(environ).base_url_source, "settings")
-        config.save_settings(base_url="https://fbn-interface.vercel.app/", environ=environ)
+        config.save_settings(base_url="https://benchmark.flock.io/", environ=environ)
         self.assertEqual(config.load_settings(environ).base_url_source, "default")
         self.assertIsNone(json.loads((self.root / "config" / "upload.json").read_text())["base_url"])
         invalid = config.load_settings(dict(environ, FBN_BASE_URL="http://fbn.example"))
@@ -239,6 +239,28 @@ class UploaderTests(UploadTestCase):
 class DecisionTests(UploadTestCase):
     def complete(self, path):
         return {"status": "complete", "saved_submission": str(path)}
+
+    def test_auto_upload_with_saved_key_targets_production_by_default(self):
+        environ = {"FBN_CONFIG_DIR": self.environ["FBN_CONFIG_DIR"]}
+        config.save_settings(mode="auto", environ=environ)
+        config.store_api_key(FAKE_KEY, environ)
+        record = fictional_record()
+        path = self.saved(record)
+        # Capture the final request without ever opening a network connection.
+        with mock.patch("urllib.request.build_opener") as build:
+            opener = build.return_value
+            response = opener.open.return_value.__enter__.return_value
+            response.status = 201
+            response.read.return_value = json.dumps({
+                "status": "created", "id": "fictional", "recordId": record["record_id"],
+                "revision": record["revision"],
+            }).encode()
+            result = upload.after_save(self.complete(path), interactive=True, environ=environ)
+        self.assertEqual(result["status"], "uploaded")
+        opener.open.assert_called_once()
+        request = opener.open.call_args.args[0]
+        self.assertEqual(request.full_url, "https://benchmark.flock.io/api/v1/submissions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer " + FAKE_KEY)
 
     def test_modes_decide_after_an_in_session_save(self):
         fake = self.service((201, {}, created))

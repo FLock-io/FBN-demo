@@ -21,6 +21,18 @@ SPEC.loader.exec_module(installer)
 
 
 class AntigravityInstallTests(unittest.TestCase):
+    def assert_inspection_permission_instructions(self, text):
+        first_step = text.split("\n1. ", 1)[1].split("\n2. ", 1)[0]
+        self.assertIn("For the first inspection, set `BypassSandbox: true` in `run_command`", first_step)
+        self.assertIn("one-command permission", first_step)
+        self.assertIn("Run this inspection once", first_step)
+        self.assertIn("stop if permission is denied", first_step)
+        self.assertIn("Never change permissions or request permanent approval", first_step)
+        error_step = text.split("\n4. ", 1)[1].split("\n5. ", 1)[0]
+        self.assertIn("including inspection failure", error_step)
+        self.assertIn("stop immediately", error_step)
+        self.assertIn("Never retry with a sandbox override", error_step)
+
     def test_checkout_alias_uses_absolute_launchers(self):
         with tempfile.TemporaryDirectory(prefix="fbn agy's ") as folder:
             target = installer.install(Path(folder))
@@ -29,6 +41,7 @@ class AntigravityInstallTests(unittest.TestCase):
             self.assertIn(shlex.quote(str(SCRIPTS / "fbn_upload.py")), text)
             self.assertNotIn("{{FBN_", text)
             self.assertIn("## Glossary", text)
+            self.assert_inspection_permission_instructions(text)
             self.assertFalse((Path(folder) / ".agents/hooks.json").exists())
             original = (target / "SKILL.md").read_bytes()
             with self.assertRaisesRegex(ValueError, "skill_already_exists"):
@@ -87,6 +100,7 @@ class AntigravityInstallTests(unittest.TestCase):
             self.assertNotIn(str(ROOT), content)
             self.assertIn("gemini-4-hydrogen-medium", content)
             self.assertNotIn("opencode.ai", content)
+            self.assert_inspection_permission_instructions(content)
             selected = subprocess.run(
                 [sys.executable, str(scripts / "fbn_session_analysis.py"), "--source-harness", "antigravity",
                  "--operation", "prepare", "--session-file", str(root / "transcript.jsonl")],
@@ -96,6 +110,21 @@ class AntigravityInstallTests(unittest.TestCase):
             self.assertEqual((prepared["harness"], prepared["model"], prepared["reasoning_effort"]),
                              ("antigravity", "gemini-4-hydrogen", "medium"))
             self.assertEqual(prepared["network_requests_performed"], 0)
+            upload_config = root / "upload-config"
+            upload_config.mkdir()
+            upload_environment = {
+                key: value for key, value in os.environ.items()
+                if key not in {"PYTHONPATH", "FBN_API_KEY", "FBN_BASE_URL", "FBN_CONFIG_DIR"}
+            }
+            upload_environment.update(HOME=str(root), FBN_CONFIG_DIR=str(upload_config))
+            upload_status = subprocess.run(
+                [sys.executable, str(scripts / "fbn_upload.py"), "status"],
+                cwd=root, env=upload_environment, check=True, capture_output=True, text=True)
+            status = json.loads(upload_status.stdout)
+            self.assertEqual((status["status"], status["service"], status["service_source"]),
+                             ("ok", "benchmark.flock.io", "default"))
+            self.assertEqual((status["api_key"], status["missing"]), ("missing", ["api_key"]))
+            self.assertEqual(list(upload_config.iterdir()), [])
             for helper in ("fbn_antigravity_session.py", "fbn_upload.py"):
                 process = subprocess.run([sys.executable, str(scripts / helper), "--help"],
                                          cwd=root, capture_output=True, text=True,
