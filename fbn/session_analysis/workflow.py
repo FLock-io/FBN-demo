@@ -15,7 +15,7 @@ from fbn.session_analysis.narrative import SUMMARY_EVIDENCE_SCHEMA, validate_nar
 from fbn.session_analysis.output_policy import (
     VERSION as SAVE_POLICY_VERSION, OutputPolicyError, atomic_write_json, publish_outputs,
 )
-from fbn.session_analysis.submission import attach_feedback, build_submission, validate_submission
+from fbn.session_analysis.submission import SubmissionError, attach_feedback, build_submission, validate_submission
 
 ARCHIVE_SCHEMA = "fbn-private-session-archive-1"
 WORKFLOW_VERSION = "session-workflow-1"
@@ -407,6 +407,12 @@ def run_session_analysis(source, profile, output_policy, executor=None, feedback
         result.status, result.error_code, result.stages[active] = error.status, error.code, error.status
     except OutputPolicyError as error:
         result.status, result.error_code, result.stages[active] = "failed", str(error), "failed"
+    except SubmissionError as error:
+        # Only expose known diagnostics, never arbitrary exception text.
+        code = str(error)
+        if code not in {"submission_invalid_usage_counts", "submission_invalid_usage_coverage"}:
+            code = "submission_validation_failed"
+        result.status, result.error_code, result.stages[active] = "failed", code, "failed"
     except (KeyboardInterrupt, GeneratorExit):
         result.status, result.error_code, result.stages[active] = "deferred", "cancelled", "deferred"
     except Exception:

@@ -111,6 +111,29 @@ class AntigravityWorkflowTests(unittest.TestCase):
         self.assertEqual(result["submission"]["work_setup"][0]["harness"], "antigravity")
         self.assertIsNone(result["submission"]["human_feedback"])
 
+    def test_cache_heavy_evaluation_saves_inclusive_counts_for_both_stages(self):
+        from fbn.session_analysis.transports.gemini import GeminiExecutor
+        from tests.session_analysis.test_gemini_transport import response
+        executor = GeminiExecutor(self.worker.profile)
+        draft_for = self.worker.call
+
+        def replay(stage, payload, schema):
+            draft, _ = draft_for(stage, payload, schema)
+            events = response(self.root)
+            events[-1]["result"]["structured_output"] = draft
+            events[-1]["result"]["usage"]["cache_read_tokens"] = 100 if stage == "evidence" else 3
+            return executor._response(stage, events, schema)
+
+        saved = self.root / "report.json"
+        with patch.object(self.worker, "call", side_effect=replay):
+            code, result = self.invoke("--save-submission", str(saved))
+        self.assertEqual(code, 0, result)
+        record = json.loads(saved.read_bytes())
+        self.assertEqual(record["provenance"]["evaluation_usage"], {
+            "input_tokens": 123, "cached_input_tokens": 103, "output_tokens": 46,
+            "reasoning_output_tokens": 30, "total_tokens": 169, "missing": False, "partial": False})
+        self.assertEqual(record["work_usage"]["cached_input_tokens"], 0)
+
     def test_preview_writes_no_reports_and_never_prompts(self):
         from fbn.session_analysis.workflow import run_session_analysis
         from fbn.session_analysis.output_policy import OutputPolicy

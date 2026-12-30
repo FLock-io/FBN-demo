@@ -6,6 +6,18 @@ from tests.session_analysis.test_submission import sample, MARKER
 
 
 class AntigravitySubmissionTests(unittest.TestCase):
+    def test_cache_only_input_is_a_lower_bound_across_calls(self):
+        from fbn.session_analysis.transports.gemini import _usage
+        summary, analysis, _, _ = sample()
+        profile = {"harness": "antigravity", "transport": "antigravity-cli",
+                   "model": "gemini-4-hydrogen", "reasoning_effort": "medium"}
+        raw = dict(cache_read_tokens=20, output_tokens=5, thinking_tokens=3, total_tokens=15)
+        calls = [{"usage": _usage(raw)}, {"usage": _usage(dict(raw, input_tokens=10))}]
+        usage = build_submission(summary, analysis, profile, calls)["provenance"]["evaluation_usage"]
+        self.assertEqual(usage["input_tokens"], 50)
+        self.assertEqual(usage["cached_input_tokens"], 40)
+        self.assertTrue(usage["partial"])
+
     def test_overall_and_segment_setups_preserve_distinct_harness_and_mixed_models(self):
         summary, analysis, profile, calls = sample()
         summary['configuration']['harness'] = {'name': 'antigravity', 'provider': 'google', 'runtime': '2.39.0'}

@@ -307,7 +307,7 @@ def _usage(raw, partial=False):
     if result["reasoning_output_tokens"] is None:
         result["reasoning_output_tokens"] = _count(_dict(raw.get("output_tokens_details")).get("reasoning_tokens"))
     result["missing"] = all(value is None for value in result.values())
-    result["partial"] = bool(partial or any(result[key] is None for key in TOKEN_KEYS))
+    result["partial"] = bool(partial or raw.get("partial") is True or any(result[key] is None for key in TOKEN_KEYS))
     return result
 
 

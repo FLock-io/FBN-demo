@@ -13,7 +13,7 @@ from fbn.session_analysis.config import ANTIGRAVITY_HARNESS
 from fbn.session_analysis.transports.memory_codex import ModelError, ProcessExecutor, _prompts
 
 
-ADAPTER_VERSION = "antigravity-cli-1"
+ADAPTER_VERSION = "antigravity-cli-2"
 # These are session-only overrides. Use the client's account provider and
 # disallow all documented file, network, command and external tool actions.
 SETTINGS = {"modelProvider": "", "toolPermission": "strict", "permissions": {"deny": [
@@ -46,9 +46,25 @@ def _usage(raw):
     names = {"input_tokens": "input_tokens", "output_tokens": "output_tokens",
              "thinking_tokens": "reasoning_output_tokens", "cache_read_tokens": "cached_input_tokens",
              "total_tokens": "total_tokens"}
-    # CLI totals already include cache reads and thinking in input and output.
-    return {key: raw[name] if type(raw.get(name)) is int and raw[name] >= 0 else None
-            for name, key in names.items()}
+    usage = {key: raw[name] if type(raw.get(name)) is int and raw[name] >= 0 else None
+             for name, key in names.items()}
+    # The CLI excludes cache reads from both input and total. Thinking is
+    # already included in output. Match the App reader's input lower bound.
+    fresh, cached = usage["input_tokens"], usage["cached_input_tokens"]
+    output, reported = usage["output_tokens"], usage["total_tokens"]
+    if cached and fresh is None:
+        usage["partial"] = True
+        usage["input_tokens"] = cached
+    elif fresh is not None and cached is not None:
+        usage["input_tokens"] = fresh + cached
+    if None not in (fresh, cached, output):
+        # Prefer the components even if a CLI already included cache in its total.
+        usage["total_tokens"] = fresh + cached + output
+        if reported not in (None, fresh + output, usage["total_tokens"]):
+            usage["partial"] = True
+    elif reported is not None and cached:
+        usage["total_tokens"] = reported + cached
+    return usage
 
 
 def _cleanup(executable, events, directory, marker, env):

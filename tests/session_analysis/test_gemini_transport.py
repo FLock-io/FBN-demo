@@ -95,9 +95,9 @@ class GeminiTransportTests(unittest.TestCase):
                 draft, call = self.executor.call(stage, {"work": "fictional work"}, SCHEMA)
                 self.assertEqual(draft, {"answer": "ok"})
                 self.assertNotIn("fictional", str(call))
-                self.assertEqual(call["usage"], {"input_tokens": 10, "cached_input_tokens": 3,
+                self.assertEqual(call["usage"], {"input_tokens": 13, "cached_input_tokens": 3,
                                                 "output_tokens": 23, "reasoning_output_tokens": 15,
-                                                "total_tokens": 33})
+                                                "total_tokens": 36})
                 self.assertEqual(call["stage"], stage)
                 self.assertEqual(call["evaluator"], PROFILE)
                 self.assertEqual(call["reported_model"], PROFILE["model"])
@@ -127,6 +127,35 @@ class GeminiTransportTests(unittest.TestCase):
         with patch.object(self.executor, "_execute", side_effect=subprocess.TimeoutExpired("private", 1)):
             with self.assertRaisesRegex(ModelError, "^model_timeout$"):
                 self.executor.call("assessment", {}, SCHEMA)
+
+    def test_cache_reads_are_additive_and_missing_counters_stay_partial(self):
+        for raw, expected in [
+            (dict(input_tokens=4, cache_read_tokens=90, output_tokens=2, total_tokens=6), (94, 90, 96)),
+            (dict(input_tokens=4, cache_read_tokens=90, output_tokens=2, total_tokens=96), (94, 90, 96)),
+            (dict(input_tokens=4, cache_read_tokens=90, output_tokens=2), (94, 90, 96)),
+            (dict(input_tokens=0, cache_read_tokens=7, total_tokens=0), (7, 7, 7)),
+            (dict(input_tokens=4, cache_read_tokens=0, total_tokens=6), (4, 0, 6)),
+            (dict(input_tokens=4, total_tokens=6), (4, None, 6)),
+            (dict(input_tokens=4, cache_read_tokens=-1), (4, None, None)),
+            (dict(input_tokens=4, cache_read_tokens=True), (4, None, None)),
+            (dict(input_tokens=4, cache_read_tokens="5"), (4, None, None)),
+            (dict(input_tokens=4, cache_read_tokens=1.5), (4, None, None)),
+            (dict(cache_read_tokens=7), (7, 7, None)),
+            (dict(cache_read_tokens=0), (None, 0, None)),
+        ]:
+            with self.subTest(raw=raw):
+                events = response(self.home)
+                events[-1]["result"]["usage"] = raw
+                _, call = self.executor._response("assessment", events, SCHEMA)
+                usage = call["usage"]
+                self.assertEqual((usage["input_tokens"], usage["cached_input_tokens"], usage["total_tokens"]), expected)
+
+    def test_contradictory_total_uses_components_and_flags_partial_usage(self):
+        events = response(self.home)
+        events[-1]["result"]["usage"]["total_tokens"] = 999
+        _, call = self.executor._response("assessment", events, SCHEMA)
+        self.assertEqual(call["usage"]["total_tokens"], 36)
+        self.assertTrue(call["usage"]["partial"])
 
     def test_missing_usage_is_unknown(self):
         events = response(self.home)
