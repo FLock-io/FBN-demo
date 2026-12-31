@@ -25,6 +25,7 @@
 - pi: a coding-agent harness that saves each conversation as a JSONL session file. Its branches form a tree; the last entry is the current position.
 - pi extension: a TypeScript plug-in that adds a command to pi. Thinking level: pi's name for reasoning effort.
 - Upload service: the FBN service that stores restricted submissions sent with a personal FBN API key. Upload mode: `ask`, `auto` or `never`, the setting deciding what happens to a saved submission.
+- An upload fingerprint identifies the complete saved report covered by an upload choice.
 - Upload ledger: a local list of which record revisions the service has confirmed, kept beside the upload settings rather than in summary folders.
 
 
@@ -233,7 +234,7 @@ App and batch analysis find `agy` on `PATH` or at `~/.local/bin/agy`. Set `FBN_A
 
 If context verification fails, run the skill in the original parent chat without delegation or manually supplied identity variables. If `feedback_required` is returned, start a fresh invocation and submit all three native choices. If a checkpoint expires, a source changes, or the run is duplicated, start a fresh invocation. An output permission failure requires a writable destination or preview. An evaluator failure requires restoring model access before retrying. No failure permits selecting a different conversation automatically. Exact host metadata and form compatibility are required, so updated App releases need verification against [the dated evidence](history/2026-12-12-antigravity-verification.md).
 
-To remove the integration, remove only the installed `fbn-session-analysis-antigravity` skill directory created by this installer. No hook or server configuration needs removal. Existing reports remain available. Reinstall after moving the checkout or extracted bundle, using a new destination or first removing the old installer-created alias. Also reinstall aliases generated before the Gemini evaluator change so the host instructions describe the current provider and sign-in route.
+To remove the integration, remove only the installed `fbn-session-analysis-antigravity` skill directory created by this installer. No hook or server configuration needs removal. Existing reports remain available. Reinstall after moving the checkout or extracted bundle, using a new destination or first removing the old installer-created alias. Refresh an older installation if its upload command lacks `--fingerprint`. The current helper refuses a decision without the original fingerprint. This protects a pending choice from applying to a different report.
 
 ## Uploading saved submissions
 
@@ -258,6 +259,8 @@ python3 -m fbn upload status
 Keys are created by signing in with Google at `https://benchmark.flock.io`, which is also the built-in service address. `setup --base-url ADDRESS` stores another address, for example a local test copy, and giving the default address again removes that override. `FBN_BASE_URL` overrides both for one shell without being saved. An address must use `https://`; plain `http://` is accepted only for a loopback address used in local testing.
 
 Settings live in `~/.config/fbn/` (or `FBN_CONFIG_DIR`): `upload.json` holds the mode and any address override, `credentials.json` holds the key with owner-only permissions and `uploads.json` is the upload ledger. `FBN_API_KEY` overrides the stored key without being saved. `setup` refuses to run without a terminal and reports `terminal_required`; `status` never prints the key or any part of it.
+
+An upload question applies only to the report shown for that choice. If the file changes before you answer, the helper returns `submission_changed` and sends nothing. Review the updated file before choosing to share it. A login retry also checks the original upload fingerprint.
 
 After a saved current-conversation run, the mode decides the next step. `ask` presents one choice (upload or don't). `auto` sends at once. `never` does nothing. If no mode has been chosen, the run asks for one first. Each host asks in its own form: Codex's choice prompt or MCP form, the OpenCode session form, the DSH question form, the Antigravity questionnaire, the pi menu and Claude Code's question tool. Dismissing the question sends nothing and the result reports `no_answer`. If the key is missing or the service rejects it, in `auto` mode too, Claude Code asks whether to connect in the browser, then sends the saved report. Claude chat and Cowork report `unsupported_surface`. The upload step runs after the submission is saved, so an upload failure never removes or changes the saved file.
 

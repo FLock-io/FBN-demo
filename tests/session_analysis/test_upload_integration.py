@@ -104,10 +104,10 @@ class ClaudeSurfaceTests(unittest.TestCase):
         finally:
             sys.path.pop(0)
         for surface in ("claude-chat", "claude-cowork"):
-            self.assertEqual(analyze._upload({"harness": surface}, "/fictional/report.json")["status"],
+            self.assertEqual(analyze._upload({"harness": surface}, "/fictional/report.json", {})["status"],
                              "unsupported_surface")
         # The repository test settings switch uploads off for Claude Code too.
-        self.assertEqual(analyze._upload({"harness": "claude-code"}, "/fictional/report.json")["status"], "off")
+        self.assertEqual(analyze._upload({"harness": "claude-code"}, "/fictional/report.json", {})["status"], "off")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ const { pathToFileURL } = require('node:url');
 // Fictional launchers in place of the analysis and the upload command.
 const folder = mkdtempSync(join(tmpdir(), 'fbn-pi-login-'));
 const calls = join(folder, 'calls.txt');
+const fingerprint = 'b'.repeat(64);
 const report = join(folder, 'report.json');
 const session = join(folder, 'session.jsonl');
 process.env.FBN_SESSION_ANALYSIS_LAUNCHER = join(folder, 'fbn_session_analysis.py');
@@ -16,8 +17,8 @@ process.env.FBN_SESSION_ANALYSIS_LAUNCHER = join(folder, 'fbn_session_analysis.p
 let extension;
 test.before(async () => {
   writeFileSync(session, '');
-  writeFileSync(process.env.FBN_SESSION_ANALYSIS_LAUNCHER, `import json
-print(json.dumps({"status": "complete", "saved_submission": ${JSON.stringify(report)}, "submission": {}, "upload": {"mode": "auto", "status": "setup_incomplete"}}))
+  writeFileSync(process.env.FBN_SESSION_ANALYSIS_LAUNCHER, `import json, os
+print(json.dumps({"status": "complete", "saved_submission": ${JSON.stringify(report)}, "submission": {}, "upload": json.loads(os.environ["FICTIONAL_UPLOAD"])}))
 `);
   writeFileSync(join(folder, 'fbn_upload.py'), `import json, os, sys
 open(${JSON.stringify(calls)}, "a").write(" ".join(sys.argv[1:]) + "\\n")
@@ -32,7 +33,8 @@ else:
 });
 test.after(() => rmSync(folder, { recursive: true, force: true }));
 
-async function run(choice, login = 'connected') {
+async function run(choice, login = 'connected', upload = { mode: 'auto', status: 'setup_incomplete', fingerprint }) {
+  process.env.FICTIONAL_UPLOAD = JSON.stringify(upload);
   process.env.FICTIONAL_LOGIN = login;
   rmSync(calls, { force: true });
   let command;
@@ -56,9 +58,22 @@ async function run(choice, login = 'connected') {
 test('an approved login is followed by the upload the person asked for', async () => {
   const seen = await run('Connect in the browser');
   assert.deepEqual(seen.asked, [['Connect your FBN account to upload this summary?', ['Connect in the browser', 'Not now']]]);
-  assert.deepEqual(seen.calls, ['login --json', `decide --file ${report} --field share --value upload`]);
+  assert.deepEqual(seen.calls, ['login --json', `decide --file ${report} --field share --value upload --fingerprint ${fingerprint}`]);
   assert.match(seen.widgets.at(-1), /https:\/\/fbn\.example\/connect/);
   assert.match(seen.notice, /Uploaded to FBN \(receipt cmfictional01\)/);
+});
+
+test('pi passes the reviewed fingerprint and fails closed when it is missing', async () => {
+  const pending = { mode: 'ask', status: 'awaiting_decision', file: report, fingerprint,
+    question: { field: 'share', question: 'Share?', answers: [{ label: 'Yes', value: 'upload' }, { label: 'No', value: 'decline' }] } };
+  const seen = await run('Yes', 'connected', pending);
+  assert.deepEqual(seen.calls, [`decide --file ${report} --field share --value upload --fingerprint ${fingerprint}`]);
+  for (const noFingerprint of [{ ...pending, fingerprint: undefined }, { mode: 'auto', status: 'setup_incomplete' }]) {
+    const stopped = await run('Yes', 'connected', noFingerprint);
+    assert.deepEqual(stopped.asked, []);
+    assert.deepEqual(stopped.calls, []);
+    assert.match(stopped.notice, /Review the summary again/);
+  }
 });
 
 test('an unfinished login uploads nothing and says why', async () => {

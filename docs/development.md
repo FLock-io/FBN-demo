@@ -102,11 +102,12 @@ Older Python import/command aliases have been removed. Current commands are `pyt
 
 ## Antigravity verification
 
+The [acceptance suite](../tests/antigravity_acceptance/README.md) installs the workspace skill and runs its published commands against a fictional chat, a scripted evaluator and a local upload service. It includes the component checks and browser reviewer tests. Run from the checkout under test.
+
 The App adapter targets the observed 2.39.0 parent shell metadata, step boundaries and native questionnaire result format. Keep parser fixtures fictional. Unit tests establish capture, context, feedback and publication rules, while actual App runs establish skill discovery, current conversation identity and rendered form behavior. Record those categories separately from tests using the real evaluator in [the dated verification report](history/2026-12-12-antigravity-verification.md). Successful fixture or bundle tests alone do not establish current-chat parity.
 
 ```bash
-python3 -m unittest discover -s tests/session_analysis -p 'test_antigravity*.py' -v
-node --test tests/task_summary/restricted_review.test.cjs
+python3 -m tests.antigravity_acceptance -v
 python3 scripts/build_skill.py --check
 python3 scripts/check_repository_privacy.py
 python3 scripts/check.py

@@ -2,6 +2,7 @@
 
 ## Glossary
 
+- Upload fingerprint means the value that identifies the exact report covered by the user’s upload choice.
 - Antigravity CLI is Google’s command-line client, named `agy`. Antigravity evaluates through its signed-in Google AI plan with `--model gemini-4-hydrogen-medium`.
 - Antigravity App is Google's desktop agent. `run_command` is its shell tool and `ask_question` presents grouped choices. A checkpoint identifies the frozen input and destination.
 - In-session: invocation inside the source conversation being analysed.
@@ -100,15 +101,15 @@ When `upload.status` is `awaiting_decision` or `setup_required`, ask `upload.que
 After an explicit selection, run the shared command with the selected answer's `value`, in the invoking conversation's shell:
 
 ```bash
-python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" decide --file "UPLOAD_FILE" --field QUESTION_FIELD --value ANSWER_VALUE
+python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" decide --file "UPLOAD_FILE" --field QUESTION_FIELD --value ANSWER_VALUE --fingerprint FINGERPRINT
 ```
 
-`UPLOAD_FILE` is `upload.file`. The command prints the next upload block. If that block carries a question again (choosing "Ask me each time" is followed by the share question for this summary), ask it the same way. There are at most two questions. A dismissed, invisible or unanswered prompt is not an answer: do not run `decide`, and report that nothing was uploaded.
+`UPLOAD_FILE` is `upload.file`. For each upload choice or retry, copy `FINGERPRINT` from the original `upload.fingerprint`. Never calculate a replacement. Stop and request a fresh review if a question or retry lacks that fingerprint, the fingerprint changes, or the helper reports `submission_changed`. The command prints the next upload block. If that block carries a question again (choosing "Ask me each time" is followed by the share question for this summary), ask it the same way. There are at most two questions. A dismissed, invisible or unanswered prompt is not an answer: do not run `decide`, and report that nothing was uploaded.
 
 Report the final block in one line:
 
 - `uploaded`: uploaded, with `receipt_id`. `duplicate`: already uploaded. `declined`: not uploaded, by choice. `off`: uploads are switched off. `not_saved`: a preview is never uploaded.
-- `setup_incomplete` or `unauthorized`: offer to connect the person's FBN account. If they agree, run `python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" login --json` and wait for it to finish, up to five minutes. It opens the FBN site in their browser, where they sign in and approve; it needs internet access and a loopback port, so request the host's normal approval if its sandbox blocks them. Its last line has a `status` and a `message`. On `connected` or `already_connected`, run the same `decide` command again. Otherwise relay the message; the report stays saved. Run `login` only when the person agrees, and never approve the page for them. Never ask for the API key in chat, never accept one, and never pass one to a command. If someone pastes a key, do not repeat it; suggest creating a new key on the FBN site.
+- `setup_incomplete` or `unauthorized`: offer to connect the person's FBN account. If they agree, run `python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" login --json` and wait for it to finish, up to five minutes. It opens the FBN site in their browser, where they sign in and approve; it needs internet access and a loopback port, so request the host's normal approval if its sandbox blocks them. Its last line has a `status` and a `message`. On `connected` or `already_connected`, use `decide` with the original fingerprint, the saved submission path, field `share` and value `upload`. Otherwise relay the message; the report stays saved. Run `login` only when the person agrees, and never approve the page for them. Never ask for the API key in chat, never accept one, and never pass one to a command. If someone pastes a key, do not repeat it; suggest creating a new key on the FBN site.
 - Any other status: not uploaded, with the status code. Where the block includes `retry`, the person can send the file later with `python3 -m fbn upload send FILE`.
 
 Never run `decide` or `send` without the person's explicit selection in this conversation. The key and any service address override come only from the person's own settings or environment; `decide` and `send` accept neither as an argument. Never choose an upload mode for the person. When they ask for one outside a run, set it with `fbn_upload.py mode ask`, `auto` or `never`; `fbn_upload.py pending` lists saved reports that aren't uploaded.

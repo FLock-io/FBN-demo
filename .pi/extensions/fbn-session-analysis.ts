@@ -6,6 +6,7 @@
 // that FBN runs separately; pi's own model is never used for the analysis. Upload mode: the
 // person's choice (ask, auto or never) about sending saved restricted submissions to the FBN
 // upload service; it is set with `python3 -m fbn upload`, never by this extension's arguments.
+// Fingerprint: a value that identifies the exact report covered by an upload choice.
 // Browser login: connecting this computer to an FBN account by approving it on the FBN site.
 //
 // Adds `/fbn-session-analysis` to pi. The command summarises the completed turns of the current
@@ -56,6 +57,8 @@ export function uploadLine(upload: Result | undefined, savedFile?: string): stri
     case "declined": return "Not uploaded: you chose not to upload this summary.";
     case "off": return upload.mode === "never" ? "Uploads are off (mode: never)." : undefined;
     case "not_saved": return undefined;
+    case "submission_changed": return "Not uploaded. The saved summary changed. Review it again before sharing.";
+    case "invalid_upload_question": return "Not uploaded. The upload question was incomplete. Review the summary again.";
     case "no_answer": return "Not uploaded: the upload question was dismissed.";
     case "setup_incomplete":
     case "unauthorized":
@@ -125,8 +128,8 @@ export default function (pi: ExtensionAPI) {
   }
 
   // Applies one explicit answer through the shared Python state machine and returns the next block.
-  function decideUpload(file: string, field: string, value: string): Promise<Result> {
-    return runUploader(["decide", "--file", file, "--field", field, "--value", value]);
+  function decideUpload(file: string, field: string, value: string, fingerprint: string): Promise<Result> {
+    return runUploader(["decide", "--file", file, "--field", field, "--value", value, "--fingerprint", fingerprint]);
   }
 
   pi.on("session_shutdown", async () => {
@@ -247,10 +250,15 @@ export default function (pi: ExtensionAPI) {
       }
       const saved = final.saved_submission ? `Saved: ${final.saved_submission}` : "Preview only; nothing was saved.";
       let upload: Result | undefined = final.upload;
+      const fingerprint = upload?.fingerprint;
+      if (upload && (UPLOAD_QUESTIONS.has(upload.status) || NOT_CONNECTED.has(upload.status))
+          && (typeof fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(fingerprint))) {
+        upload = { status: "invalid_upload_question" };
+      }
       // Ask at most the mode question and then the share question; dismissal sends nothing.
       for (let step = 0; step < 3 && upload && UPLOAD_QUESTIONS.has(upload.status); step++) {
         const question = upload.question;
-        if (!validUploadQuestion(question) || typeof upload.file !== "string") {
+        if (!validUploadQuestion(question) || typeof upload.file !== "string" || upload.fingerprint !== fingerprint) {
           upload = { status: "invalid_upload_question" };
           break;
         }
@@ -258,16 +266,16 @@ export default function (pi: ExtensionAPI) {
         if (question.detail) ctx.ui.setWidget(STATUS_KEY, [question.detail]);
         const choice = await ctx.ui.select(question.question, labels);
         ctx.ui.setWidget(STATUS_KEY, undefined);
-        if (choice === undefined) {
+        if (choice === undefined || !labels.includes(choice)) {
           upload = { status: "no_answer" };
           break;
         }
         ctx.ui.setStatus(STATUS_KEY, "FBN: applying your upload choice…");
-        upload = await decideUpload(upload.file, question.field, question.answers[labels.indexOf(choice)].value);
+        upload = await decideUpload(upload.file, question.field, question.answers[labels.indexOf(choice)].value, fingerprint);
         ctx.ui.setStatus(STATUS_KEY, undefined);
       }
       // The person chose to upload, but this computer isn't connected to their account.
-      if (upload && NOT_CONNECTED.has(upload.status) && typeof final.saved_submission === "string") {
+      if (upload && NOT_CONNECTED.has(upload.status) && upload.fingerprint === fingerprint && typeof final.saved_submission === "string") {
         const connect = "Connect in the browser";
         const choice = await ctx.ui.select("Connect your FBN account to upload this summary?", [connect, "Not now"]);
         if (choice === connect) {
@@ -279,7 +287,7 @@ export default function (pi: ExtensionAPI) {
           });
           ctx.ui.setWidget(STATUS_KEY, undefined);
           upload = CONNECTED.has(login.status)
-            ? await decideUpload(final.saved_submission, "share", "upload")
+            ? await decideUpload(final.saved_submission, "share", "upload", fingerprint)
             : { status: "login_not_finished", message: login.message };
           ctx.ui.setStatus(STATUS_KEY, undefined);
         }

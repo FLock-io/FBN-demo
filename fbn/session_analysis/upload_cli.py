@@ -175,6 +175,7 @@ def main(argv=None, *, environ=None, stdin=None, stdout=None):
     decide.add_argument("--file", type=Path, required=True)
     decide.add_argument("--field", choices=(SHARE_QUESTION["field"], MODE_QUESTION["field"]), required=True)
     decide.add_argument("--value", required=True)
+    decide.add_argument("--fingerprint", required=True, help="Use the fingerprint from the pending upload block.")
     pending = commands.add_parser("pending", help="List saved submissions whose latest revision isn't uploaded.")
     pending.add_argument("--root", type=Path, help="Folder holding task-summary-YYYY-MM-DD folders.")
     commands.add_parser("remove-key", help="Delete the stored API key.")
@@ -199,7 +200,7 @@ def main(argv=None, *, environ=None, stdin=None, stdout=None):
             _emit({"status": "ok", "count": len(rows), "files": rows}, stdout)
             return 0
         if args.command == "decide":
-            block = apply_decision(args.file, args.field, args.value, environ=environ)
+            block = apply_decision(args.file, args.field, args.value, fingerprint=args.fingerprint, environ=environ)
             _emit(block, stdout)
             return 0 if block["status"] in SUCCESS else 1
         results = []

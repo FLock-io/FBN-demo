@@ -12,6 +12,7 @@ description: Analyses completed work in this Antigravity App conversation when e
 - `run_command` runs a shell command in the current chat. `ask_question` displays one native questionnaire. `manage_task` waits for or cancels a background command.
 - The sandbox limits command access to local files and network services. `BypassSandbox: true` requests the host's ordinary permission for one command outside those limits.
 - The checkpoint identifies the selected work before this request. A preview displays the restricted report without saving or uploading.
+- The upload fingerprint identifies the exact report and revision covered by the upload question.
 - FBN uploads send only a saved restricted report. The default destination is `https://benchmark.flock.io`. The upload helper respects the user's configured service and upload mode.
 
 ## Run in the original conversation
@@ -33,4 +34,4 @@ Google’s [CLI installation guide](https://antigravity.google/docs/install/?tab
    ```
 
 4. Require `complete` before reporting success. Show only the restricted submission and the returned save location when present. On any error or deferral, including inspection failure, report the error code and stop immediately. Never retry with a sandbox override. Never invent a report or substitute local evaluation.
-5. Only after a save, if `upload.question` is present, use a separate native `ask_question` with its exact single-choice options. On explicit submission run `python3 {{FBN_UPLOAD}} decide --file 'SAVED_PATH' --field FIELD --value VALUE` with the returned file, field and corresponding value, quoting shell arguments safely. If a second upload question is returned, repeat for it. Dismissal means stop. Report the upload status separately. A failed upload leaves the report saved. Never ask for a key.
+5. Only after a save, if `upload.question` is present, use a separate native `ask_question` with its exact single-choice options. On explicit submission run `python3 {{FBN_UPLOAD}} decide --file 'SAVED_PATH' --field FIELD --value VALUE --fingerprint FINGERPRINT` with the returned file, field and corresponding value, quoting shell arguments safely. Copy `upload.fingerprint` unchanged into FINGERPRINT. If a second upload question is returned, repeat for it using the same fingerprint. Dismissal means stop. Never run `decide` without an explicit choice or with a missing or changed fingerprint. On `submission_changed` stop and explain that the report changed and needs a fresh review. Never recalculate the fingerprint or retry with a different file. Report the upload status separately. A failed upload leaves the report saved. Never ask for a key.

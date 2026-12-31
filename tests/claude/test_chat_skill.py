@@ -9,6 +9,7 @@ import tempfile
 import unittest
 import zipfile
 
+from fbn.session_analysis.analysis.storage import fingerprint
 from tests.session_analysis.test_upload import FAKE_KEY, FakeService, created
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -193,11 +194,22 @@ class ChatSkillTests(unittest.TestCase):
                     self.assertEqual((block["question"]["field"], [row["value"] for row in block["question"]["answers"]]),
                                      ("connect", ["login", "later"]))
                     self.assertEqual(block["file"], done["saved_submission"])
+                    self.assertEqual(block["fingerprint"], fingerprint(done["submission"]))
                     self.assertNotIn("hint", block)
             # The retry after a login names that file; a key that still fails asks again rather than hinting.
-            retry = ["upload", "--file", block["file"], "--field", "share", "--value", "upload"]
+            retry = ["upload", "--file", block["file"], "--field", "share", "--value", "upload",
+                     "--fingerprint", block["fingerprint"]]
             again = run(SOURCE_HELPER, retry, ROOT, environ=dict(environ, FBN_API_KEY=FAKE_KEY))[1]
             self.assertEqual((again["status"], again["question"]["field"], again["file"]), ("unauthorized", "connect", block["file"]))
+            self.assertEqual(again["fingerprint"], block["fingerprint"])
+            saved = Path(block["file"])
+            original = saved.read_bytes()
+            edited = json.loads(original)
+            edited["revision"] += 1
+            saved.write_text(json.dumps(edited))
+            code, changed = run(SOURCE_HELPER, retry, ROOT, environ=dict(environ, FBN_API_KEY=FAKE_KEY))
+            self.assertEqual((code, changed["status"], len(service.requests)), (1, "submission_changed", 2))
+            saved.write_bytes(original)
             sent = run(SOURCE_HELPER, retry, ROOT, environ=dict(environ, FBN_API_KEY=FAKE_KEY))[1]
             self.assertEqual((sent["status"], "question" in sent), ("uploaded", False))
 

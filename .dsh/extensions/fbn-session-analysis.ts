@@ -2,6 +2,7 @@
 // FBN: FLock Benchmark Network. DSH: DeepSeek Harness Desktop, this plugin's host.
 // Native invocation: the host-owned command and receiving conversation.
 // Runner: the shared Python analysis process. Protocol: its validated JSON message exchange.
+// Fingerprint: a value that identifies the exact report covered by an upload choice.
 // Restricted result: the permitted report, excluding private source content.
 // Upload block: the runner's statement of what happens to a saved report next. Upload decision:
 // one explicit answer to its question, applied by the shared Python upload command.
@@ -32,7 +33,7 @@ interface HostContext {
   effect(factory: () => () => Promise<void>, label: string): void
 }
 type UploadQuestion = { field: string; question: string; detail?: string; answers: { value: string; label: string }[] }
-type Decide = (checkout: string, file: string, field: string, value: string, signal: AbortSignal,
+type Decide = (checkout: string, file: string, field: string, value: string, fingerprint: string, signal: AbortSignal,
   config?: Configuration) => Promise<JsonObject>
 type Bridge = (checkout: string, payload: JsonObject,
   ask: (questions: NativeQuestion[], signal: AbortSignal) => Promise<JsonObject>,
@@ -180,10 +181,10 @@ function runtimeDirectory(checkout: string): string {
       : checkout
 }
 
-export async function runDecide(checkout: string, file: string, field: string, value: string, signal: AbortSignal, config: Configuration = {}): Promise<JsonObject> {
+export async function runDecide(checkout: string, file: string, field: string, value: string, fingerprint: string, signal: AbortSignal, config: Configuration = {}): Promise<JsonObject> {
   signal.throwIfAborted()
   const child = spawn(config.python ?? process.env.FBN_PYTHON ?? DEFAULT_PYTHON,
-    ['-B', '-m', 'fbn.session_analysis.upload_cli', 'decide', '--file', file, '--field', field, '--value', value],
+    ['-B', '-m', 'fbn.session_analysis.upload_cli', 'decide', '--file', file, '--field', field, '--value', value, '--fingerprint', fingerprint],
     { cwd: runtimeDirectory(checkout), stdio: ['ignore', 'pipe', 'ignore'] })
   const stop = () => { try { child.kill('SIGTERM') } catch { /* Already settled. */ } }
   signal.addEventListener('abort', stop, { once: true })
@@ -208,9 +209,11 @@ export async function runDecide(checkout: string, file: string, field: string, v
 export async function resolveUpload(upload: JsonObject | undefined, checkout: string,
   ask: (questions: NativeQuestion[], signal: AbortSignal) => Promise<JsonObject>, decide: Decide,
   signal: AbortSignal, config: Configuration = {}): Promise<JsonObject | undefined> {
+  const fingerprint = upload?.fingerprint
   // At most the mode question, then the share question. Dismissal sends nothing.
   for (let step = 0; step < 3 && upload && UPLOAD_QUESTIONS.has(upload.status); step++) {
-    if (typeof upload.file !== 'string') return { status: 'invalid_upload_question' }
+    if (typeof upload.file !== 'string' || typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)
+        || upload.fingerprint !== fingerprint) return { status: 'invalid_upload_question' }
     const question = upload.question as UploadQuestion
     let response: JsonObject
     try {
@@ -222,7 +225,7 @@ export async function resolveUpload(upload: JsonObject | undefined, checkout: st
     }
     const value = uploadAnswer(question, response)
     if (value === null) return { status: 'no_answer' }
-    upload = await decide(checkout, upload.file, question.field, value, signal, config)
+    upload = await decide(checkout, upload.file, question.field, value, fingerprint, signal, config)
   }
   return upload
 }
@@ -236,6 +239,8 @@ export function uploadLine(upload: JsonObject | undefined): string | undefined {
     case 'declined': return 'Not uploaded: you chose not to upload this summary.'
     case 'off': return upload.mode === 'never' ? 'Uploads are off (mode: never).' : undefined
     case 'not_saved': return undefined
+    case 'submission_changed': return 'Not uploaded. The saved summary changed. Review it again before sharing.'
+    case 'invalid_upload_question': return 'Not uploaded. The upload question was incomplete. Review the summary again.'
     case 'no_answer': return 'Not uploaded: the upload question was dismissed.'
     case 'setup_incomplete':
     case 'unauthorized':

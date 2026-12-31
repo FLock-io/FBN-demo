@@ -7,6 +7,7 @@ description: Summarize the current DeepSeek Harness Desktop conversation with FB
 
 ## Glossary
 
+- Upload fingerprint means the value that identifies the exact report covered by the user’s upload choice.
 - FBN means FLock Benchmark Network.
 - DSH means DeepSeek Harness Desktop, the application that records the conversation.
 - Session log means the structured record in the ZIP archive downloaded by DSH.
@@ -58,10 +59,10 @@ Use those example values only as the argument shape. Supply the user's actual an
 Then handle the result's `upload` block. If its status is `awaiting_decision` or `setup_required`, ask `upload.question` with `ask_user_question`: show its `detail` and offer exactly its answer labels, in order. After an explicit selection, run from the same checkout:
 
 ```bash
-python3 -B -m fbn upload decide --file UPLOAD_FILE --field QUESTION_FIELD --value ANSWER_VALUE
+python3 -B -m fbn upload decide --file UPLOAD_FILE --field QUESTION_FIELD --value ANSWER_VALUE --fingerprint FINGERPRINT
 ```
 
-Use `upload.file`, the question's `field` and the selected answer's `value`. If the printed block carries another question (choosing "Ask me each time" is followed by the question for this summary), ask it the same way. A dismissed or unanswered question is not an answer: do not run the command, and report that nothing was uploaded. Report the final status in one line. For `setup_incomplete` or `unauthorized`, tell the user to run `python3 -m fbn login` in their own terminal, in the FBN checkout: it connects their account in the browser. Never ask for, accept or repeat an API key in chat. The native `/fbn-session-analysis` command asks these questions itself.
+For each upload choice or retry, copy `FINGERPRINT` from the original `upload.fingerprint`. Never calculate a replacement. Stop and request a fresh review if a question or retry lacks that fingerprint, the fingerprint changes, or the helper reports `submission_changed`. Use `upload.file`, the question's `field` and the selected answer's `value`. If the printed block carries another question (choosing "Ask me each time" is followed by the question for this summary), ask it the same way. A dismissed or unanswered question is not an answer: do not run the command, and report that nothing was uploaded. Report the final status in one line. For `setup_incomplete` or `unauthorized`, tell the user to run `python3 -m fbn login` in their own terminal, in the FBN checkout: it connects their account in the browser. Never ask for, accept or repeat an API key in chat. The native `/fbn-session-analysis` command asks these questions itself.
 
 ## Analyse a selected export
 

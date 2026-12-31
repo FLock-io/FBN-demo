@@ -18,6 +18,7 @@ import urllib.request
 import uuid
 
 from . import upload_config as config
+from .analysis.storage import fingerprint as report_fingerprint
 from .submission import SCHEMA, SKILL_VERSION, SubmissionError, validate_submission
 
 
@@ -243,6 +244,15 @@ def read_submission_file(path):
         return None
 
 
+def _send_reviewed(record, fingerprint, *, environ, uploader, settings, interactive):
+    """Keep login retries bound to the same validated report as the initial attempt."""
+    options = IN_SESSION if interactive else {}
+    block = send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None, **options)
+    if block["status"] in {"setup_incomplete", "unauthorized"}:
+        block["fingerprint"] = fingerprint
+    return block
+
+
 def after_save(result, *, interactive, explicit=False, environ=None, uploader=None):
     """Decide what happens to a just-saved submission; return the upload block.
 
@@ -254,44 +264,50 @@ def after_save(result, *, interactive, explicit=False, environ=None, uploader=No
     saved = result.get("saved_submission") if isinstance(result, dict) else None
     if not isinstance(result, dict) or result.get("status") != "complete" or not saved:
         return _block(mode, "not_saved")
-    if not explicit:
-        if mode == "never" or not interactive:
-            return _block(mode, "off")
-        if mode is None:
-            return _block(mode, "setup_required", question=deepcopy(MODE_QUESTION), file=saved)
-        if mode == "ask":
-            return _block(mode, "awaiting_decision", question=deepcopy(SHARE_QUESTION), file=saved)
+    if not explicit and (mode == "never" or not interactive):
+        return _block(mode, "off")
+
     record = read_submission_file(saved)
     if record is None:
         return _block(mode, "invalid_local")
-    options = {} if explicit and not interactive else IN_SESSION
-    return send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None, **options)
+    # Hosts that only supply a path start the review from this validated snapshot.
+    fingerprint = report_fingerprint(result.get("submission", record))
+    if fingerprint != report_fingerprint(record):
+        return _block(mode, "submission_changed")
+    if not explicit and mode is None:
+        return _block(mode, "setup_required", question=deepcopy(MODE_QUESTION), file=saved, fingerprint=fingerprint)
+    if not explicit and mode == "ask":
+        return _block(mode, "awaiting_decision", question=deepcopy(SHARE_QUESTION), file=saved, fingerprint=fingerprint)
+    return _send_reviewed(record, fingerprint, environ=environ, uploader=uploader, settings=settings,
+                          interactive=interactive)
 
 
-def apply_decision(path, field, value, *, environ=None, uploader=None, interactive=True):
-    """Apply one explicit answer to SHARE_QUESTION or MODE_QUESTION.
-
-    Returns the next upload block, which may carry another question (choosing
-    "ask each time" is followed by the share question for this summary).
-    """
+def apply_decision(path, field, value, *, fingerprint=None, environ=None, uploader=None, interactive=True):
+    """Bind an explicit choice to the complete restricted report shown to the user."""
     settings = config.load_settings(environ)
+    if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+        return _block(settings.mode, "invalid_decision")
+    # Read once, before changing any preference or ledger entry. Send this exact object.
+    record = read_submission_file(path)
+    if record is None:
+        return _block(settings.mode, "invalid_local")
+    if report_fingerprint(record) != fingerprint:
+        return _block(settings.mode, "submission_changed")
     if field == MODE_QUESTION["field"] and value in config.MODES:
         settings = config.save_settings(mode=value, environ=environ)
         if value == "never":
             return _block("never", "off")
         if value == "ask":
-            return _block("ask", "awaiting_decision", question=deepcopy(SHARE_QUESTION), file=str(path))
+            return _block("ask", "awaiting_decision", question=deepcopy(SHARE_QUESTION), file=str(path),
+                          fingerprint=fingerprint)
         value, field = "upload", SHARE_QUESTION["field"]
     if field != SHARE_QUESTION["field"] or value not in {"upload", "decline"}:
         return _block(settings.mode, "invalid_decision")
-    record = read_submission_file(path)
-    if record is None:
-        return _block(settings.mode, "invalid_local")
     if value == "decline":
         config.record_upload(record["record_id"], record["revision"], "declined", environ=environ)
         return _block(settings.mode, "declined")
-    options = IN_SESSION if interactive else {}
-    return send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None, **options)
+    return _send_reviewed(record, fingerprint, environ=environ, uploader=uploader, settings=settings,
+                          interactive=interactive)
 
 
 def after_feedback(record, *, environ=None, uploader=None):
@@ -328,7 +344,8 @@ def resolve_interactively(block, choose, *, environ=None, uploader=None, limit=3
             value = None
         if value is None:
             return _block(block.get("mode"), "no_answer")
-        block = apply_decision(block["file"], block["question"]["field"], value, environ=environ, uploader=uploader)
+        block = apply_decision(block["file"], block["question"]["field"], value,
+                               fingerprint=block.get("fingerprint"), environ=environ, uploader=uploader)
     return block
 
 

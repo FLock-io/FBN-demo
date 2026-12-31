@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from fbn.session_analysis import upload, upload_cli, upload_config as config
+from fbn.session_analysis.analysis.storage import fingerprint
 from fbn.session_analysis.config import resolve_profile
 from fbn.session_analysis.submission import attach_feedback, build_submission
 
@@ -300,23 +301,119 @@ class DecisionTests(UploadTestCase):
         self.assertEqual((result["status"], result["missing"]), ("setup_incomplete", ["api_key"]))
         self.assertIn("own terminal", result["hint"])
 
+    def ask(self, path):
+        return upload.after_save(self.complete(path), interactive=True, environ=self.environ)
+
+    def decide(self, block, value):
+        return upload.apply_decision(block["file"], block["question"]["field"], value,
+                                     fingerprint=block["fingerprint"], environ=self.environ)
+
     def test_answers_drive_the_state_machine(self):
         fake = self.service((201, {}, created))
         path = self.saved()
-        then = upload.apply_decision(path, "upload_mode", "ask", environ=self.environ)
+        setup = self.ask(path)
+        then = self.decide(setup, "ask")
         self.assertEqual((then["status"], then["question"]["field"]), ("awaiting_decision", "share"))
+        self.assertEqual(then["fingerprint"], setup["fingerprint"])
         self.assertEqual(config.load_settings(self.environ).mode, "ask")
-        self.assertEqual(upload.apply_decision(path, "share", "decline", environ=self.environ)["status"], "declined")
+        self.assertEqual(self.decide(then, "decline")["status"], "declined")
         self.assertEqual(fake.requests, [])
-        self.assertEqual(upload.apply_decision(path, "share", "upload", environ=self.environ)["status"], "uploaded")
-        self.assertEqual(upload.apply_decision(path, "upload_mode", "never", environ=self.environ)["status"], "off")
-        self.assertEqual(upload.apply_decision(path, "share", "yes-please", environ=self.environ)["status"], "invalid_decision")
+        self.assertEqual(self.decide(self.ask(path), "upload")["status"], "uploaded")
+        self.assertEqual(self.decide(then, "yes-please")["status"], "invalid_decision")
         self.assertEqual(len(fake.requests), 1)
 
     def test_choosing_auto_sends_this_summary(self):
         fake = self.service((201, {}, created))
-        result = upload.apply_decision(self.saved(), "upload_mode", "auto", environ=self.environ)
+        result = self.decide(self.ask(self.saved()), "auto")
         self.assertEqual((result["status"], result["mode"], len(fake.requests)), ("uploaded", "auto", 1))
+
+    def test_choosing_never_turns_uploads_off(self):
+        fake = self.service()
+        result = self.decide(self.ask(self.saved()), "never")
+        self.assertEqual((result["status"], config.load_settings(self.environ).mode), ("off", "never"))
+        self.assertEqual(fake.requests, [])
+
+    def test_changed_report_before_prompt_or_auto_send_is_not_accepted(self):
+        fake = self.service()
+        result = dict(self.complete(self.saved()), submission=fictional_record())
+        for mode in ("ask", "auto"):
+            config.save_settings(mode=mode, environ=self.environ)
+            block = upload.after_save(result, interactive=True, environ=self.environ)
+            self.assertEqual(block, {"mode": mode, "status": "submission_changed"})
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+
+    def test_stale_setup_does_not_change_preferences_or_send(self):
+        fake = self.service()
+        path = self.saved()
+        setup = self.ask(path)
+        path.write_text(json.dumps(fictional_record()))
+        for value in config.MODES:
+            self.assertEqual(self.decide(setup, value)["status"], "submission_changed")
+        path.write_text("{}")
+        self.assertEqual(self.decide(setup, "auto")["status"], "invalid_local")
+        self.assertFalse((self.root / "config").exists())
+        self.assertEqual(fake.requests, [])
+
+    def test_changed_revision_identity_or_feedback_invalidates_pending_share(self):
+        fake = self.service()
+        original = fictional_record()
+        path = self.saved(original)
+        block = self.decide(self.ask(path), "ask")
+        revised = attach_feedback(original, {"will_use": True, "happy_with_work": None, "worked_score": 4})
+        changes = (dict(original, revision=revised["revision"]),
+                   dict(original, record_id=fictional_record()["record_id"]),
+                   dict(original, human_feedback=revised["human_feedback"]))
+        for changed in changes:
+            path.write_text(json.dumps(changed))
+            self.assertEqual(upload.read_submission_file(path), changed)
+            for choice in ("decline", "upload"):
+                self.assertEqual(self.decide(block, choice)["status"], "submission_changed")
+            self.assertEqual(json.loads(path.read_text()), changed)
+        self.assertEqual(config.read_ledger(self.environ), {})
+        self.assertEqual(fake.requests, [])
+
+    def test_missing_or_invalid_fingerprint_cannot_start_auto_mode(self):
+        fake = self.service()
+        path = self.saved()
+        for options in ({}, {"fingerprint": ""}, {"fingerprint": "bad"}, {"fingerprint": 1}):
+            result = upload.apply_decision(path, "upload_mode", "auto", environ=self.environ, **options)
+            self.assertEqual(result["status"], "invalid_decision")
+        self.assertFalse((self.root / "config").exists())
+        self.assertEqual(fake.requests, [])
+
+    def test_login_retry_keeps_original_fingerprint(self):
+        fake = self.service((401, {}, {}))
+        record = fictional_record()
+        path = self.saved(record)
+        config.save_settings(mode="auto", environ=self.environ)
+        self.environ.pop("FBN_API_KEY")
+        first = self.ask(path)
+        self.assertEqual((first["status"], first["fingerprint"]), ("setup_incomplete", fingerprint(record)))
+        self.environ["FBN_API_KEY"] = FAKE_KEY
+        retry = upload.apply_decision(path, "share", "upload", fingerprint=first["fingerprint"], environ=self.environ)
+        self.assertEqual((retry["status"], retry["fingerprint"]), ("unauthorized", first["fingerprint"]))
+        path.write_text(json.dumps(fictional_record()))
+        stale = upload.apply_decision(path, "share", "upload", fingerprint=retry["fingerprint"], environ=self.environ)
+        self.assertEqual(stale["status"], "submission_changed")
+        self.assertEqual(len(fake.requests), 1)
+
+    def test_one_validated_snapshot_is_sent_even_if_file_changes_after_read(self):
+        fake = self.service((201, {}, created))
+        original = fictional_record()
+        path = self.saved(original)
+        block = self.ask(path)
+        read = upload.read_submission_file
+
+        def replace_after_read(file):
+            record = read(file)
+            path.write_text(json.dumps(fictional_record()))
+            return record
+
+        with mock.patch.object(upload, "read_submission_file", side_effect=replace_after_read) as opened:
+            self.assertEqual(self.decide(block, "auto")["status"], "uploaded")
+        opened.assert_called_once()
+        self.assertEqual(json.loads(_file_part(fake.requests[0]["body"])), original)
 
     def test_dismissal_sends_nothing(self):
         fake = self.service((201, {}, created))
@@ -361,8 +458,9 @@ class DecisionTests(UploadTestCase):
     def test_pending_lists_unconfirmed_latest_revisions(self):
         self.service((201, {}, created))
         first, second = self.saved(name="one.json"), self.saved(name="two.json")
-        upload.apply_decision(first, "share", "upload", environ=self.environ)
-        upload.apply_decision(second, "share", "decline", environ=self.environ)
+        config.save_settings(mode="ask", environ=self.environ)
+        self.decide(self.ask(first), "upload")
+        self.decide(self.ask(second), "decline")
         rows = upload.pending_files(self.root / "data", self.environ)
         self.assertEqual([(Path(row["file"]).name, row["last_status"]) for row in rows], [("two.json", "declined")])
 
@@ -372,6 +470,19 @@ class CommandTests(UploadTestCase):
         output = io.StringIO()
         code = upload_cli.main(list(argv), environ=self.environ, stdin=stdin or io.StringIO(), stdout=output)
         return code, output.getvalue()
+
+    def test_decide_requires_original_fingerprint_before_changing_mode(self):
+        fake = self.service()
+        path = self.saved()
+        args = ["decide", "--file", str(path), "--field", "upload_mode", "--value", "auto"]
+        with mock.patch("sys.stdout", new=io.StringIO()), self.assertRaises(SystemExit) as stopped:
+            self.run_command(*args)
+        self.assertEqual(stopped.exception.code, 2)
+        for token, status in (("", "invalid_decision"), (fingerprint(fictional_record()), "submission_changed")):
+            code, text = self.run_command(*args, "--fingerprint", token)
+            self.assertEqual((code, json.loads(text)["status"]), (1, status))
+        self.assertFalse((self.root / "config").exists())
+        self.assertEqual(fake.requests, [])
 
     def test_status_mode_send_and_decide_print_json_without_the_key(self):
         self.service((201, {}, created), (200, {}, duplicate))
@@ -383,7 +494,8 @@ class CommandTests(UploadTestCase):
         self.assertEqual((status["api_key"], status["missing"]), ("env", []))
         code, text = self.run_command("send", str(path))
         self.assertEqual((code, json.loads(text)["results"][0]["status"]), (0, "uploaded"))
-        code, text = self.run_command("decide", "--file", str(path), "--field", "share", "--value", "upload")
+        code, text = self.run_command("decide", "--file", str(path), "--field", "share", "--value", "upload",
+                                      "--fingerprint", fingerprint(json.loads(path.read_text())))
         self.assertEqual((code, json.loads(text)["status"]), (0, "duplicate"))
         code, text = self.run_command("send", str(self.root / "missing.json"))
         self.assertEqual((code, json.loads(text)["results"][0]["status"]), (1, "invalid_local"))
