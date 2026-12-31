@@ -40,6 +40,7 @@ def run_checks(verbose):
     loader = unittest.TestLoader()
     groups = {name: loader.loadTestsFromNames(["tests.session_analysis." + module for module in modules])
               for name, modules in GROUPS.items()}
+    groups["install"].addTests(loader.loadTestsFromName("tests.integration.test_install_session_skill"))
     groups["acceptance"] = loader.discover(str(Path(__file__).parent), top_level_dir=str(ROOT))
     totals = {}
     passed = True

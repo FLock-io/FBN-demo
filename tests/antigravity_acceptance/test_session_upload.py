@@ -183,7 +183,7 @@ class SessionUploadTests(unittest.TestCase):
         self.assertEqual(block["fingerprint"], setup["fingerprint"])
         self.assertEqual(block["status"], "awaiting_decision")
         self.assertEqual(block["question"]["field"], "share")
-        self.assertEqual(block["question"]["question"], "Upload this summary to FBN?")
+        self.assertEqual(block["question"]["question"], "Upload this report to FBN?")
         self.assertEqual(block["file"], str(self.path))
         self.assertEqual(self.service.requests, [])
         self.assertEqual(self.decide(block, "Upload")["status"], "uploaded")

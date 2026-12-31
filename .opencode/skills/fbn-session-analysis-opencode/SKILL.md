@@ -8,6 +8,7 @@ description: Summarise the current OpenCode Desktop conversation through FBN and
 ## Glossary
 
 - FBN means FLock Benchmark Network.
+- The upload fingerprint identifies the exact report and revision reviewed for upload.
 - Session means the conversation in which the user invokes this skill.
 - `OPENCODE_SESSION_ID` is the runtime session identifier OpenCode Desktop injects into its built-in `shell` tool environment.
 - Local launcher means `fbn/session_analysis/skill/scripts/fbn_opencode_session.py`, the Python helper that reads `OPENCODE_SESSION_ID`, exports the session, runs FBN and opens the native feedback form.
@@ -23,9 +24,9 @@ description: Summarise the current OpenCode Desktop conversation through FBN and
 
 ## Summarise this conversation
 
-Run the local FBN OpenCode helper directly from this conversation using OpenCode's built-in `shell` tool (with `timeout: 1800000`). No MCP server or OpenCode plugin registration is needed.
+Use only this dedicated OpenCode skill, never the generic Codex shortcut. Run the local FBN OpenCode helper directly from this conversation using OpenCode's built-in `shell` tool (with `timeout: 1800000`). No MCP server or OpenCode plugin registration is needed.
 
-Resolve the absolute FBN checkout from the real path of this skill file (for a symlinked skill, resolve the symlink first): the checkout root is three directories above this skill folder. Run:
+Resolve the absolute FBN checkout from the real path of this skill file (for a symlinked skill, resolve the symlink first): the checkout root is three directories above this skill folder (verify README.md and fbn/session_analysis/skill/scripts/fbn_opencode_session.py exist there). Run:
 
 ```bash
 python3 -B /resolved/checkout/fbn/session_analysis/skill/scripts/fbn_opencode_session.py
@@ -60,3 +61,29 @@ After saving, the helper itself applies the user's upload mode: it may open one 
 Report the recorded work-token total from `work_usage.total_tokens`. Label it partial when `work_usage.partial` is true and a total is available. If the total is null, report it as unavailable.
 
 The submission preserves the OpenCode `variant`. If the export lacks a valid reasoning effort, the submission uses a recognized variant such as `max` as the original work's `reasoning_effort`. Reasoning effort is `unknown` when neither field supplies a recognized level. Report the saved work setting separately from the evaluator's reasoning effort.
+
+
+## Report and recover
+
+Use "report" in user-facing explanations. Report actual user feedback separately
+from automated outcomes, and explain partial coverage using the retained,
+inspected and excluded message counts when available. Do not treat unknown
+automated outcomes as absence of user feedback or a requested model as verified
+model identity. Preview sends selected work to the evaluator provider and may
+consume usage, but saves/uploads no report. Do not evaluate installation chats
+automatically; a later explicit request to analyse completed work is a new run.
+
+If local history could not be recorded, retain the saved path, record ID,
+revision and any service receipt. Explain what the service confirmed.
+If the response was lost, say "upload unconfirmed". When the helper offers
+recovery and the user explicitly agrees, show them this command to run
+in their own terminal from the same checkout.
+
+```sh
+python3 -m fbn upload retry FILE --fingerprint FINGERPRINT
+```
+
+Use the original `upload.file` and `upload.fingerprint`. Quote the path safely. If either value is missing or changed, or the helper reports
+`submission_changed` or `upload_mode_changed`, stop for a fresh review.
+Never substitute `send`, recalculate the fingerprint or rerun evaluation.
+A duplicate response with a receipt confirms that same record and revision.

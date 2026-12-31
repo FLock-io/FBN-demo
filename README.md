@@ -2,23 +2,23 @@
 
 **FBN-demo** (FLock Benchmark Network) is a local-first Python and browser application for capturing completed work from AI coding/agent conversations, evaluating session outcomes with a configured evaluation model, recording human review feedback, and comparing model/reasoning configurations.
 
-- **Zero external Python dependencies:** runs on Python 3.9+ standard library and vanilla HTML/CSS/JavaScript.
-- **Privacy by default:** FBN holds detailed transcripts, narratives, and evidence in memory; the Antigravity CLI may retain its own history; only an allowlisted, restricted JSON report (`fbn-session-submission-1`) is saved locally unless you explicitly opt into a private archive. Nothing is uploaded unless you set up uploads and choose to send reports (see [Uploading Summaries](#uploading-summaries-optional)).
-- **Multi-harness support:** works with **Codex**, **OpenCode Desktop**, **DeepSeek Harness Desktop (DSH)**, **Antigravity App**, **Pi**, and **Claude** (Claude chat, Cowork, and Claude Code).
+## Install with your coding agent
+
+Copy this into the coding agent where you want to use FBN (it must have access to your computer).
 
 ```text
-Agent conversations (Codex / OpenCode / DSH / Antigravity / Pi / Claude) or saved exports
-                              ↓
-       01 Task Summary   — capture, inspect, add human review feedback
-                              ↓
-       02 Task Analytics — browse classifications, outcomes, signals & coverage
-                              ↓
-       03 Dashboard      — aggregate & compare configurations (model × reasoning)
+Reuse my existing local copy of https://github.com/FLock-io/FBN-demo, or clone it into a persistent folder outside unrelated projects.
+Verify the branch and commit. If I specified a checkout or revision, use that exact version.
+Follow docs/ai-assisted-installation.md to check this coding app, verify its required evaluation model, and configure FBN upload and local settings.
+Confirm the setup with me, then install, configure, and verify FBN for this app.
 ```
 
----
+[Read the full installation instructions](docs/ai-assisted-installation.md)
 
 ## Glossary
+
+<details>
+<summary>Show terms used in this guide</summary>
 
 - **AI / Harness:** Artificial intelligence / the application hosting an agent conversation.
 - **API / HTTP:** Application programming interface / Hypertext Transfer Protocol, used for local browser and tool requests.
@@ -49,6 +49,24 @@ Agent conversations (Codex / OpenCode / DSH / Antigravity / Pi / Claude) or save
 - **Antigravity App** is Google’s desktop conversation host. The **parent conversation** is the chat in which the user invokes the skill.
 - **Checkpoint** means a short-lived reference that binds the earlier work, current invocation and output choice.
 
+</details>
+
+## Overview
+
+- **Zero external Python dependencies:** runs on Python 3.9+ standard library and vanilla HTML/CSS/JavaScript.
+- **Privacy by default:** FBN holds detailed transcripts, narratives, and evidence in memory; the Antigravity CLI may retain its own history; only an allowlisted, restricted JSON report (`fbn-session-submission-1`) is saved locally unless you explicitly opt into a private archive. Even a preview can send selected content to the evaluator. Reports go to FBN only when you enable uploads (see [Uploading Summaries](#uploading-summaries-optional)).
+- **Multi-harness support:** works with **Codex**, **OpenCode Desktop**, **DeepSeek Harness Desktop (DSH)**, **Antigravity App**, **Pi**, and **Claude** (Claude chat, Cowork, and Claude Code).
+
+```text
+Agent conversations (Codex / OpenCode / DSH / Antigravity / Pi / Claude) or saved exports
+                              ↓
+       01 Task Summary   — capture, inspect, add human review feedback
+                              ↓
+       02 Task Analytics — browse classifications, outcomes, signals & coverage
+                              ↓
+       03 Dashboard      — aggregate & compare configurations (model × reasoning)
+```
+
 ---
 
 ## Contents
@@ -70,7 +88,6 @@ Agent conversations (Codex / OpenCode / DSH / Antigravity / Pi / Claude) or save
 - [Environment Variables](#environment-variables)
 - [Portable Bundles, Verification & Hosted Demo](#portable-bundles-verification--hosted-demo)
 - [Repository Layout & Further Documentation](#repository-layout--further-documentation)
-- [Glossary](#glossary)
 
 ---
 
@@ -84,7 +101,7 @@ Agent conversations (Codex / OpenCode / DSH / Antigravity / Pi / Claude) or save
 | **`zstd` CLI** *(optional)* | DSH compatibility skill reading compressed local logs | Only needed if using `.dsh/skills/fbn-session-analysis-dsh`. |
 | **CodexBar** *(optional)* | Local companion usage capture on macOS | Optional; the app works without it. |
 
-> **Note on evaluators:** Default evaluator profiles are configured in [`fbn/session_analysis/skill/models.json`](fbn/session_analysis/skill/models.json) with silent fallback disabled — missing credentials or an inaccessible model stop with an explicit error instead of silently switching models.
+> **Note on evaluators:** Evaluator profiles are pinned in [`fbn/session_analysis/config.py`](fbn/session_analysis/config.py) and [`fbn/session_analysis/skill/models.json`](fbn/session_analysis/skill/models.json) with silent fallback disabled — unsupported profiles, missing credentials, or an inaccessible model stop with an explicit error instead of silently switching models.
 
 ---
 
@@ -145,8 +162,8 @@ In-conversation skills and native extensions run **independently** of the browse
 | **Codex** | Plugin or local skill *(no server/hook needed)* | `$fbn:fbn-session-analysis` for the plugin, `$fbn-session-analysis` for the linked skill | Codex (`gpt-6-luna`, medium) | Built-in choice prompt (`request_user_input_async`) |
 | **Codex** *(optional)* | MCP server + `PreToolUse` hook | Ask assistant to call `summarize_current_session` | Codex (`gpt-6-luna`, medium) | Native MCP elicitation form |
 | **OpenCode Desktop** | Local skill *(no MCP server or plugin needed)* | `@fbn-session-analysis-opencode` or point OpenCode at `SKILL.md` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native OpenCode grouped form |
-| **DSH** | Native TS extension *(SDK/developer profile)* | `/fbn-session-analysis` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native DSH grouped form |
-| **DSH** *(Desktop compat)* | Local Bash skill | Select `fbn-session-analysis-dsh` | OpenCode Go (`deepseek-v4.1-flash`, high) | DSH `ask_user_question` choice form |
+| **DSH** *(Desktop compat)* | Local Bash skill *(works in DSH Desktop today)* | Select `fbn-session-analysis-dsh` | OpenCode Go (`deepseek-v4.1-flash`, high) | DSH `ask_user_question` choice form |
+| **DSH** *(developer / SDK)* | Native TS extension | `/fbn-session-analysis` | OpenCode Go (`deepseek-v4.1-flash`, high) | Native DSH grouped form |
 | **Google Antigravity App** | Local Python skill | `/fbn-session-analysis-antigravity` | Antigravity CLI (`gemini-4-hydrogen-medium`) | One native three-page questionnaire |
 | **Pi** | Plugin *(native TS extension)* | `/fbn-session-analysis` | Codex (`gpt-6-luna`, medium) | Sequential Pi menus *(shows preview above editor)* |
 | **Claude Code** | Plugin | *"Use FBN to analyse this conversation"* or `/fbn:session-analysis` | Claude (self-evaluation of the session's own log) | Question tool |
@@ -166,18 +183,20 @@ In-conversation skills and native extensions run **independently** of the browse
 <a id="codex-use-the-local-skill"></a>
 #### Option A: Local Skill *(Recommended — no MCP server or hook setup)*
 
-1. **Install globally** across projects via a symlink (if an older FBN skill link already exists, point it at this checkout instead of creating a duplicate):
+1. **Install across all your projects** from the FBN checkout after confirming scope and checking for an existing plugin or shortcut:
 
    ```bash
-   mkdir -p ~/.agents/skills
-   ln -s /absolute/path/to/FBN-demo/fbn/session_analysis/skill ~/.agents/skills/fbn-session-analysis
+   python3 scripts/install_session_skill.py inspect --harness codex --scope user
+   python3 scripts/install_session_skill.py install --harness codex --scope user
    ```
+
+   Use `--scope project --project /absolute/project` for project-only installation. A stale FBN shortcut requires separate confirmation before adding `--replace-link`; never overwrite an unrelated skill folder.
 
    *(For a single-project install, link into that project's `.agents/skills/fbn-session-analysis` instead. You can also ask Codex directly to read `/absolute/path/to/FBN-demo/fbn/session_analysis/skill/SKILL.md`.)*
 
 2. **Invoke in your conversation:**
-   - **CLI / IDE:** type `$fbn-session-analysis`
-   - **Desktop app:** select the `fbn-session-analysis` skill
+   - **CLI / IDE:** select the discovered FBN skill (some Codex versions display even the linked skill as `$fbn:fbn-session-analysis`)
+   - **Desktop app:** select the discovered FBN skill and verify its actual linked checkout
 
 3. **Save options:** Ask naturally for a preview only (`--no-save-submission`) or an explicit absolute output directory (`--output-directory /absolute/path/to/reports`).
 
@@ -213,11 +232,11 @@ Requires Python 3.9+ and an OpenCode Go credential (either already configured in
 1. **Install globally** across projects via a standard OpenCode skill symlink (or use automatically inside the `FBN-demo` checkout via `.opencode/skills/`):
 
    ```bash
-   mkdir -p ~/.config/opencode/skills
-   ln -s /absolute/path/to/FBN-demo/.opencode/skills/fbn-session-analysis-opencode ~/.config/opencode/skills/fbn-session-analysis-opencode
+   python3 scripts/install_session_skill.py inspect --harness opencode --scope user
+   python3 scripts/install_session_skill.py install --harness opencode --scope user
    ```
 
-   *(OpenCode Desktop also auto-discovers `~/.agents/skills/` and `~/.claude/skills/`, or you can ask OpenCode directly to read `/absolute/path/to/FBN-demo/.opencode/skills/fbn-session-analysis-opencode/SKILL.md` without installing anything.)*
+   *(OpenCode Desktop also auto-discovers shared Codex/Claude skills. Use its dedicated `fbn-session-analysis-opencode` route, never modify the generic Codex link for OpenCode. To restrict installation to this project, use `--scope project --project /absolute/project`.)*
 
 2. **Invoke in the conversation to analyse:**
 
@@ -238,12 +257,12 @@ DSH currently offers two routes depending on how you run it:
 1. **Install across workspaces** (or use automatically inside the `FBN-demo` workspace):
 
    ```bash
-   mkdir -p ~/.dsh/skills
-   ln -s /absolute/path/to/FBN-demo/.dsh/skills/fbn-session-analysis-dsh ~/.dsh/skills/fbn-session-analysis-dsh
+   python3 scripts/install_session_skill.py inspect --harness dsh --scope user
+   python3 scripts/install_session_skill.py install --harness dsh --scope user
    ```
 
 2. **Invoke:** Select `fbn-session-analysis-dsh` or ask DSH to run it in the current conversation. Ask for preview-only or an absolute output folder as needed.
-3. **Workspace Write permissions:** In DSH's **Workspace Write** mode, saving to a folder outside the chat's workspace (such as `FBN-demo/data/local/`) returns `output_permission_denied` before any model call. To allow an external report folder, add it to your Desktop profile's `sandbox-policy.config.additionalWritableRoots`, choose a writable folder inside the workspace, or request a preview.
+3. **Workspace Write permissions:** In DSH's **Workspace Write** mode, saving to a folder outside the chat's workspace (such as `FBN-demo/data/local/`) returns `output_permission_denied` before any model call. Choose a writable folder inside the workspace or request a preview. With automatic uploads, the local upload history must also be writable; otherwise stop before evaluation. Broaden writable roots only if you explicitly choose to do so.
 
 #### Option B: Native TypeScript Extension *(Developer / SDK profile)*
 
@@ -282,7 +301,15 @@ DSH currently offers two routes depending on how you run it:
 
 ### Google Antigravity App
 
-For a local conversation in the macOS app, install the skill for one existing workspace. Run from this checkout and replace the workspace path.
+For the macOS app, the [assisted installation guide](docs/ai-assisted-installation.md) uses the dedicated Antigravity installer. To inspect, install and verify it for one existing workspace, run these commands from the same checkout. Replace the workspace path.
+
+```bash
+python3 scripts/install_session_skill.py inspect --harness antigravity --scope project --project /absolute/path/to/project
+python3 scripts/install_session_skill.py install --harness antigravity --scope project --project /absolute/path/to/project
+python3 scripts/install_session_skill.py inspect --harness antigravity --scope project --project /absolute/path/to/project
+```
+
+An `installed` result verifies the generated skill and its absolute launcher paths. Keep that checkout in place. For manual installation on a fresh workspace, you can also call the dedicated installer directly.
 
 ```bash
 python3 fbn/session_analysis/skill/scripts/install_antigravity.py --workspace /absolute/path/to/project
@@ -512,16 +539,15 @@ FBN-demo/
 ├── api/                   # Thin serverless entry point for fictional hosted demo
 ├── data/fixtures/         # Fictional example inputs (data/local/ is git-ignored private data)
 ├── tests/                 # Python and Node.js component & integration test suites
-├── docs/                  # Usage, architecture, development, proposals & history
+├── docs/                  # AI-assisted install, usage, architecture, development, examples & history
 └── run.py, README.md, AGENTS.md
 ```
 
 ### Detailed Guides
 
+- **[AI-Assisted Installation (`docs/ai-assisted-installation.md`)](docs/ai-assisted-installation.md)** — Agent-guided setup, evaluator verification, FBN upload/local configuration, and per-harness checks for the coding app you are using.
 - **[Usage Guide (`docs/usage.md`)](docs/usage.md)** — Complete operational details for all harnesses, feedback contracts, CLI options, and web views.
 - **[Architecture Guide (`docs/architecture.md`)](docs/architecture.md)** — Component ownership, data/record schemas, storage boundaries, and browser route mapping.
 - **[Development Guide (`docs/development.md`)](docs/development.md)** — Test gates, controlled native smoke checks, portable builds, hosted demo, and snapshot staging.
 - **[Codex MCP Registration (`.codex/README.md`)](.codex/README.md)** — Optional Codex MCP server, `PreToolUse` hook trust review, and smoke-test instructions.
 - **[Historical Reference (`docs/history/README.md`)](docs/history/README.md)** — Dated designs, verification checkpoints, and archived evidence.
-
----

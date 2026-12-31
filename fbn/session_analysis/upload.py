@@ -39,16 +39,16 @@ RETRYABLE = {"unreachable", "rate_limited", "server_error", "unexpected_response
 
 SHARE_QUESTION = {
     "field": "share",
-    "question": "Upload this summary to FBN?",
-    "detail": ("Sends only the saved restricted report: dates, model and settings, token and tool counts, "
+    "question": "Upload this report to FBN?",
+    "detail": ("Sends only the saved report: dates, model and settings, token and tool counts, "
                "outcome labels and your feedback answers. It never contains conversation text, quotes, "
                "file paths or session identifiers. The upload is linked to the account that owns your API key."),
     "answers": [{"value": "upload", "label": "Upload"}, {"value": "decline", "label": "Don't upload"}],
 }
 MODE_QUESTION = {
     "field": "upload_mode",
-    "question": "How should FBN handle uploading your summaries?",
-    "detail": ("FBN can send each saved restricted report (no conversation text) to the FBN upload service, "
+    "question": "How should FBN upload your reports?",
+    "detail": ("FBN can send each saved report (no conversation text) to the FBN upload service, "
                "linked to the account that owns your API key. You can change this later with "
                "`python3 -m fbn upload mode`."),
     "answers": [{"value": "ask", "label": "Ask me each time"},
@@ -185,19 +185,20 @@ class Uploader:
         if status in (200, 201):
             expected = "created" if status == 201 else "duplicate"
             if (isinstance(body, dict) and body.get("status") == expected and body.get("recordId") == record_id
-                    and body.get("revision") == revision and isinstance(body.get("id"), str)
+                    and type(body.get("revision")) is int and body["revision"] == revision
+                    and isinstance(body.get("id"), str)
                     and RECEIPT_ID.fullmatch(body["id"])):
                 return dict(result, status="uploaded" if status == 201 else "duplicate", receipt_id=body["id"])
             return dict(result, status="unexpected_response")
         if status == 409:
-            code = body.get("code") if isinstance(body, dict) else None
+            code = _response_code(body)
             return dict(result, status=code if code in {"stale_revision", "revision_conflict"} else "conflict")
         if status == 422:
-            code = body.get("code") if isinstance(body, dict) else None
+            code = _response_code(body)
             issues = []
             for issue in (body.get("issues") if isinstance(body, dict) and isinstance(body.get("issues"), list) else [])[:20]:
                 if (isinstance(issue, dict) and isinstance(issue.get("path"), str) and ISSUE_PATH.fullmatch(issue["path"])
-                        and issue.get("code") in ISSUE_CODES):
+                        and _response_code(issue) in ISSUE_CODES):
                     issues.append({"path": issue["path"], "code": issue["code"]})
             return dict(result, status="rejected", rejection_code=code if code in REJECTION_CODES else "unknown",
                         issues=issues)
@@ -206,10 +207,15 @@ class Uploader:
         return dict(result, status=known.get(status, "unexpected_response"))
 
 
+def _response_code(entry):
+    code = entry.get("code") if isinstance(entry, dict) else None
+    return code if isinstance(code, str) else None
+
+
 def _json(raw):
     try:
         return json.loads(raw.decode("utf-8")) if raw else None
-    except (UnicodeError, ValueError):
+    except (UnicodeError, ValueError, RecursionError):
         return None
 
 

@@ -174,6 +174,19 @@ class UploaderTests(UploadTestCase):
         self.assertIn(('filename="%s.json"' % record["record_id"]).encode(), request["body"])
         self.assertEqual(json.loads(_file_part(request["body"])), record)
 
+    def test_noninteger_receipt_cannot_confirm_revision_one(self):
+        record = fictional_record()
+        client = upload.Uploader(CLOSED_SERVICE, FAKE_KEY)
+        for status, outcome in ((201, "created"), (200, "duplicate")):
+            for revision in (True, 1.0):
+                with self.subTest(status=status, revision=revision):
+                    body = json.dumps({"status": outcome, "recordId": record["record_id"],
+                                       "revision": revision, "id": "cmfictional01"}).encode()
+                    with mock.patch.object(client, "_request", return_value=(status, {}, body)):
+                        result = client.send(record)
+                    self.assertEqual(result["status"], "unexpected_response")
+                    self.assertNotIn("receipt_id", result)
+
     def test_service_outcomes_map_to_fixed_codes_without_echoing_values(self):
         record = fictional_record()
         cases = [
@@ -189,6 +202,8 @@ class UploaderTests(UploadTestCase):
                 fake = self.service(response)
                 self.assertEqual(self.uploader(fake).send(record)["status"], expected)
         fake = self.service((422, {}, {"error": "PRIVATE_MESSAGE", "code": "invalid_structure", "issues": [
+            {"path": "/timing", "code": ["PRIVATE_MESSAGE"]},
+            {"path": "/analytics", "code": {"detail": "PRIVATE_MESSAGE"}},
             {"path": "/analytics/outcomes", "code": "unknown_field"},
             {"path": "/PRIVATE VALUE with spaces", "code": "type"},
             {"path": "/timing", "code": "not-a-code"}]}))
@@ -196,6 +211,34 @@ class UploaderTests(UploadTestCase):
         self.assertEqual((result["status"], result["rejection_code"]), ("rejected", "invalid_structure"))
         self.assertEqual(result["issues"], [{"path": "/analytics/outcomes", "code": "unknown_field"}])
         self.assertNotIn("PRIVATE", json.dumps(result))
+
+    def test_malformed_codes_and_issues_are_filtered_independently(self):
+        record = fictional_record()
+        client = upload.Uploader(CLOSED_SERVICE, FAKE_KEY)
+        valid = {"path": "/timing", "code": "missing"}
+        invalid = {"path": "/analytics", "code": ["PRIVATE_MESSAGE"]}
+        cases = [
+            (422, {"code": {}, "issues": [invalid, valid]},
+             {"status": "rejected", "rejection_code": "unknown", "issues": [valid]}),
+            (422, {"code": "invalid_structure", "issues": valid},
+             {"status": "rejected", "rejection_code": "invalid_structure", "issues": []}),
+            (409, {"code": ["stale_revision"]}, {"status": "conflict"}),
+            (409, {"code": "PRIVATE_MESSAGE"}, {"status": "conflict"}),
+        ]
+        for status, body, expected in cases:
+            with self.subTest(status=status, body=body):
+                response = (status, {}, json.dumps(body).encode())
+                with mock.patch.object(client, "_request", return_value=response) as request:
+                    result = client.send(record)
+                request.assert_called_once()
+                self.assertEqual(result, dict(expected, record_id=record["record_id"], revision=record["revision"]))
+
+    def test_deeply_nested_error_code_uses_rejection_fallback(self):
+        payload = b'{"code":' + b"[" * 2048 + b"]" * 2048 + b"}"
+        fake = self.service((422, {}, payload))
+        result = self.uploader(fake).send(fictional_record())
+        self.assertEqual((result["status"], result["rejection_code"], result["issues"]), ("rejected", "unknown", []))
+        self.assertEqual(len(fake.requests), 1)
 
     def test_rate_limit_waits_only_for_a_bounded_retry_after(self):
         fake = self.service((429, {"Retry-After": "1"}, {"error": "x"}), (201, {}, created))
@@ -881,6 +924,90 @@ class CommandTests(UploadTestCase):
         self.assertEqual((code, json.loads(text)["results"][0]["status"]), (1, "invalid_local"))
         code, text = self.run_command("pending", "--root", str(self.root / "data"))
         self.assertEqual(json.loads(text)["count"], 0)
+
+    def test_standalone_failures_do_not_offer_recovery_under_unset_or_never(self):
+        fake = self.service(*([(401, {}, {}), (201, {}, {})] * 2))
+        path = self.saved()
+        for mode in ("unset", "never"):
+            if mode == "never":
+                config.save_settings(mode=mode, environ=self.environ)
+            code, text = self.run_command("send", str(self.root / "absent"))
+            missing = json.loads(text)["results"][0]
+            self.assertEqual((code, missing["status"], missing["mode"]), (1, "invalid_local", mode))
+            for status in ("unauthorized", "unexpected_response"):
+                code, text = self.run_command("send", str(path))
+                result = json.loads(text)["results"][0]
+                self.assertEqual((code, result["status"], result["mode"]), (1, status, mode))
+                self.assertNotIn("retry", result)
+                code, text = self.run_command("retry", str(path), "--fingerprint", result["fingerprint"])
+                self.assertEqual((code, json.loads(text)["status"]), (1, "upload_mode_changed"))
+        self.assertEqual(len(fake.requests), 4)
+
+    def test_standalone_send_authorizes_current_file_but_recovery_is_bound_to_it(self):
+        fake = self.service((201, {}, {}), (201, {}, created))
+        config.save_settings(mode="ask", environ=self.environ)
+        original = fictional_record()
+        path = self.saved(original)
+        code, text = self.run_command("send", str(path))
+        attempt = json.loads(text)["results"][0]
+        self.assertEqual((code, attempt["confirmation"]), (1, "unconfirmed"))
+        self.assertEqual(attempt["retry"], "python3 -m fbn upload retry FILE --fingerprint FINGERPRINT")
+        self.assertEqual(attempt["fingerprint"], fingerprint(original))
+        revised = attach_feedback(original, {"will_use": True, "happy_with_work": None, "worked_score": 4})
+        path.write_text(json.dumps(revised))
+        code, text = self.run_command("retry", attempt["file"], "--fingerprint", attempt["fingerprint"])
+        self.assertEqual((code, json.loads(text)["status"], len(fake.requests)), (1, "submission_changed", 1))
+        code, text = self.run_command("send", str(path))
+        self.assertEqual((code, json.loads(text)["status"]), (0, "complete"))
+        self.assertEqual([json.loads(_file_part(r["body"])) for r in fake.requests], [original, revised])
+
+    def test_retry_requires_one_file_and_the_original_fingerprint(self):
+        fake = self.service((201, {}, {"status": "created"}), (200, {}, duplicate))
+        config.save_settings(mode="ask", environ=self.environ)
+        original = fictional_record()
+        path = self.saved(original)
+        token = fingerprint(original)
+        code, text = self.run_command("decide", "--file", str(path), "--field", "share", "--value", "upload",
+                                      "--fingerprint", token)
+        attempt = json.loads(text)
+        self.assertEqual((code, attempt["confirmation"], attempt["fingerprint"]), (1, "unconfirmed", token))
+        ledger = config.read_ledger(self.environ)
+        for args in ([str(path)], [str(path), str(path), "--fingerprint", token]):
+            with mock.patch("sys.stdout", new=io.StringIO()), self.assertRaises(SystemExit) as stopped:
+                self.run_command("retry", *args)
+            self.assertEqual(stopped.exception.code, 2)
+        args = ["retry", attempt["file"], "--fingerprint"]
+        code, text = self.run_command(*args, "bad")
+        self.assertEqual((code, json.loads(text)["status"]), (1, "invalid_decision"))
+        revised = attach_feedback(original, {"will_use": True, "happy_with_work": None, "worked_score": 4})
+        edited = dict(original, human_feedback=revised["human_feedback"])
+        for content, status in ((revised, "submission_changed"), (edited, "submission_changed"), ({}, "invalid_local")):
+            path.write_text(json.dumps(content))
+            code, text = self.run_command(*args, token)
+            self.assertEqual((code, json.loads(text)["status"]), (1, status))
+        self.assertEqual(len(fake.requests), 1)
+        self.assertEqual(config.read_ledger(self.environ), ledger)
+        path.write_text(json.dumps(original))
+        code, text = self.run_command(*args, token)
+        self.assertEqual((code, json.loads(text)["status"]), (0, "duplicate"))
+        self.assertEqual([json.loads(_file_part(req["body"])) for req in fake.requests], [original, original])
+
+    def test_verify_key_without_changing_it_and_check_history_without_network(self):
+        fake = self.service((200, {}, {"prefix": "flk_abcdefgh"}), (401, {}, {}))
+        config.save_settings(mode="never", environ=self.environ)
+        code, text = self.run_command("status")
+        self.assertEqual((code, json.loads(text)["api_key"]), (0, "env"))
+        self.assertEqual(fake.requests, [])
+        code, text = self.run_command("check-history")
+        self.assertEqual((code, json.loads(text)["history_writable"]), (0, True))
+        self.assertEqual(fake.requests, [])
+        code, text = self.run_command("verify")
+        self.assertEqual((code, json.loads(text)["key_verified"]), (0, True))
+        self.assertNotIn(FAKE_KEY, text)
+        code, text = self.run_command("verify")
+        self.assertEqual((code, json.loads(text)["status"], json.loads(text)["key_verified"]), (1, "unauthorized", False))
+        self.assertEqual([req["path"] for req in fake.requests], ["/api/v1/whoami"] * 2)
+        self.assertEqual(config.load_settings(self.environ).mode, "never")
 
     def test_setup_needs_a_terminal_and_verifies_before_storing(self):
         code, text = self.run_command("setup")

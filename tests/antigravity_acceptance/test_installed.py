@@ -10,7 +10,7 @@ from fbn.session_analysis import upload_config
 from fbn.session_analysis.submission import attach_feedback, validate_submission
 from tests.antigravity_acceptance.isolation import child_environment
 from tests.session_analysis import test_antigravity_live as live
-from tests.session_analysis.test_antigravity_install import SCRIPTS
+from tests.session_analysis.test_antigravity_install import ROOT, SCRIPTS
 from tests.session_analysis.test_gemini_transport import response
 from tests.session_analysis.test_upload import FAKE_KEY, FakeService, _file_part, created, duplicate
 
@@ -52,11 +52,15 @@ class InstalledWorkflowTests(unittest.TestCase):
         self.addCleanup(self.service.close)
         self.env = child_environment(host.home, service=self.service.url)
         self.env.update(FBN_API_KEY=FAKE_KEY, FBN_AGY_EXECUTABLE=fake_client(host), TMPDIR=str(host.guard))
-        result = self.command(["python3", str(SCRIPTS / "install_antigravity.py"), "--workspace", str(self.workspace)])
-        self.assertEqual(result["status"], "installed")
-        skill = self.workspace / ".agents/skills/fbn-session-analysis-antigravity"
-        self.assertEqual(Path(result["skill_directory"]), skill)
-        instructions = (skill / "SKILL.md").read_text(encoding="utf-8")
+        installer = str(ROOT / "scripts/install_session_skill.py")
+        options = ["--harness", "antigravity", "--scope", "project", "--project", str(self.workspace)]
+        self.assertEqual(self.command(["python3", installer, "inspect", *options])["status"], "not_installed")
+        self.skill = self.workspace / ".agents/skills/fbn-session-analysis-antigravity"
+        for action in ("install", "inspect"):
+            result = self.command(["python3", installer, action, *options])
+            self.assertEqual(result["status"], "installed")
+            self.assertEqual(Path(result["installation_folder"]), self.skill)
+        instructions = (self.skill / "SKILL.md").read_text(encoding="utf-8")
         # Parse the published commands, then allow only the known launchers and arguments.
         commands = [shlex.split(line) for line in re.findall(r"(?:^ *|`)(python3 [^\n`]+)", instructions, re.M)]
         session = ["python3", str(SCRIPTS / "fbn_antigravity_session.py")]
@@ -147,6 +151,78 @@ class InstalledWorkflowTests(unittest.TestCase):
         self.assertEqual(self.command(self.choice(share, "upload"))["status"], "uploaded")
         self.assertEqual(len(self.service.requests), 1)
         self.assertEqual(json.loads(_file_part(self.service.requests[0]["body"])), self.record)
+
+    def test_assisted_installer_publishes_the_same_skill_and_commands(self):
+        project = self.host.root / "dedicated installer workspace"
+        project.mkdir()
+        result = self.command(["python3", str(SCRIPTS / "install_antigravity.py"), "--workspace", str(project)])
+        self.assertEqual(result["status"], "installed")
+        direct = project / ".agents/skills/fbn-session-analysis-antigravity"
+        self.assertEqual(Path(result["skill_directory"]), direct)
+        self.assertEqual((direct / "SKILL.md").read_bytes(), (self.skill / "SKILL.md").read_bytes())
+        self.assertEqual(self.service.requests, [])
+        self.assertFalse((self.host.root / "calls").exists())
+
+    def unconfirmed_attempt(self):
+        share = self.ask()
+        self.service.responses[:] = [(201, {}, {"status": "created"}), (200, {}, duplicate)]
+        result = self.command(self.choice(share, "upload"), expected=1)
+        self.assertEqual((result["status"], result["confirmation"]), ("unexpected_response", "unconfirmed"))
+        self.assertEqual(result["file"], str(self.saved))
+        self.assertTrue(result["retry"])
+        self.assertEqual(len(self.service.requests), 1)
+        self.assertIsNone(upload_config.confirmed_revision(self.record["record_id"], self.env))
+
+        self.assertEqual(result["fingerprint"], share["fingerprint"])
+        values = {"SAVED_PATH": result["file"], "FINGERPRINT": result["fingerprint"]}
+        return [values.get(arg, arg) for arg in self.retry]
+
+    def test_explicit_retry_confirms_the_same_saved_report_without_reevaluation(self):
+        retry = self.command(self.unconfirmed_attempt())
+        self.assertEqual((retry["status"], retry["confirmation"]), ("duplicate", "confirmed"))
+        self.assertTrue(retry["receipt_id"])
+        self.assertEqual(upload_config.confirmed_revision(self.record["record_id"], self.env), self.record["revision"])
+        self.assertEqual([json.loads(_file_part(req["body"])) for req in self.service.requests],
+                         [self.record, self.record])
+        self.assertEqual(json.loads(self.saved.read_bytes()), self.record)
+        self.assertEqual((self.host.root / "calls").read_text().splitlines(), ["evidence", "assessment"])
+
+    def test_retry_requires_the_original_report_even_at_the_same_path_and_revision(self):
+        retry = self.unconfirmed_attempt()
+        original_history = upload_config.read_ledger(self.env)
+        self.command(retry[:-2], expected=2)
+        revised = attach_feedback(self.record, {"will_use": False, "happy_with_work": None, "worked_score": 1})
+        for record in (revised, dict(self.record, human_feedback=revised["human_feedback"])):
+            self.saved.write_text(json.dumps(validate_submission(record)))
+            response = self.command(retry, expected=1)
+            self.assertEqual(response["status"], "submission_changed")
+            self.assertNotIn("retry", response)
+            self.assertEqual(json.loads(self.saved.read_bytes()), record)
+        self.assertEqual(upload_config.read_ledger(self.env), original_history)
+        self.assertEqual(len(self.service.requests), 1)
+        self.assertEqual((self.host.root / "calls").read_text().splitlines(), ["evidence", "assessment"])
+
+    def test_new_never_setting_invalidates_both_pending_questions(self):
+        setup = self.save()
+        share = self.command(self.choice(setup, "ask"))
+        upload_config.save_settings(mode="never", environ=self.env)
+        for question, value in ((setup, "auto"), (share, "upload"), (share, "decline")):
+            response = self.command(self.choice(question, value), expected=1)
+            self.assertEqual(response["status"], "upload_mode_changed")
+            self.assertNotIn("retry", response)
+            self.assertEqual(upload_config.load_settings(self.env).mode, "never")
+        self.assertEqual(self.service.requests, [])
+        self.assertEqual(upload_config.read_ledger(self.env), {})
+        self.assertEqual(json.loads(self.saved.read_bytes()), self.record)
+
+    def test_new_never_setting_stops_recovery_after_an_unconfirmed_upload(self):
+        retry = self.unconfirmed_attempt()
+        original_history = upload_config.read_ledger(self.env)
+        upload_config.save_settings(mode="never", environ=self.env)
+        self.assertEqual(self.command(retry, expected=1)["status"], "upload_mode_changed")
+        self.assertEqual(upload_config.load_settings(self.env).mode, "never")
+        self.assertEqual(upload_config.read_ledger(self.env), original_history)
+        self.assertEqual(len(self.service.requests), 1)
 
     def test_installed_command_refuses_a_newer_revision(self):
         share = self.ask()

@@ -5,10 +5,10 @@ from datetime import datetime
 import re
 
 from fbn.session_analysis.analysis.contracts import ASSESSMENT_SCHEMA, EVIDENCE_SCHEMA, ContractError, unknown_claim, validate
-from fbn.session_analysis.analysis.configuration_activity import extract_work_turn_activity
+from fbn.session_analysis.analysis.configuration_activity import extract_work_turn_activity, positive_integer
 from fbn.session_analysis.analysis.storage import now
 
-VERSION = "reducer-2"
+VERSION = "reducer-4"
 WEAK_ONLY = re.compile(r"^(?:yes|ok|okay|thanks|thankyou|goahead|pleasegoahead|continue|proceed|sure|好的|好|谢谢|继续|可以|行)$", re.I)
 
 
@@ -71,14 +71,15 @@ def validate_events(normalized, entries, evidence):
     for raw in entries:
         event = deepcopy(raw)
         ref = event["message_ref"]
-        if ref not in sources or sources[ref]["role"] != "user" or ref in seen_messages:
+        if ref not in positions or ref not in sources or sources[ref]["role"] != "user" or ref in seen_messages:
             raise ContractError("Duplicate or invalid event message reference")
         if any(e["id"] == event["id"] for e in result):
             raise ContractError("Duplicate event identity")
         seen_messages.add(ref)
         valid_ids = [q for q in event["evidence_ids"] if q in evidence and evidence[q]["source_ref"] == ref
                      and evidence[q]["speaker_context"] == "own_user_statement"]
-        targets_valid = all(t in sources and sources[t]["role"] == "assistant" and positions[t] < positions[ref]
+        targets_valid = all(t in positions and t in sources and sources[t]["role"] == "assistant"
+                            and positions[t] < positions[ref]
                             for t in event["target_output_refs"])
         if not valid_ids or not targets_valid or not event["intents"]:
             event.update(event_types=[], intents=["unknown"], target_output_refs=[])
@@ -119,6 +120,20 @@ def validate_extraction(normalized, draft):
             "rejected_evidence": rejected, "warnings": warnings}
 
 
+def _has_current_check(cited, outputs, sources):
+    """A tool check can support a result from its own turn or an earlier turn."""
+    turns = [sources.get(ref, {}).get("turn") for ref in outputs]
+    if not turns or not all(positive_integer(turn) for turn in turns):
+        return False
+    latest_turn = max(turns)
+    for item in cited:
+        if item["speaker_context"] == "tool_output":
+            turn = sources[item["source_ref"]].get("turn")
+            if positive_integer(turn) and turn >= latest_turn:
+                return True
+    return False
+
+
 def reduce_assessment(normalized, extracted, draft, calls):
     validate(draft, ASSESSMENT_SCHEMA)
     messages, sources = normalized["packet"]["messages"], normalized["sources"]
@@ -144,7 +159,9 @@ def reduce_assessment(normalized, extracted, draft, calls):
     if any(ref not in positions or sources[ref]["role"] != "assistant" for ref in latest):
         raise ContractError("Invalid substantive output reference")
     current = [e for e in events if e["target_scope"] == "current_session" and e["evidence_ids"]]
-    by_evidence = {q: [e for e in current if q in e["evidence_ids"]] for q in evidence}
+    # Validation allows one event per user message. Requests and intent-only
+    # events can explain the objective without being reactions to a result.
+    reactions = {q: e for e in current if e["event_types"] for q in e["evidence_ids"]}
     required_types = {"accepted": {"acceptance"}, "partially_accepted": {"partial_acceptance"},
                       "rejected": {"rejection"}, "positive": {"positive_experience"},
                       "negative": {"negative_experience"}, "mixed": {"positive_experience", "negative_experience"},
@@ -169,26 +186,44 @@ def reduce_assessment(normalized, extracted, draft, calls):
             reasons.append("multiple_objectives_unresolved")
         if any(t not in sources or sources[t]["role"] != "assistant" for t in claim["target_output_refs"]):
             reasons.append("invalid_target")
+        feedback = [reactions[q] for q in valid_ids if q in reactions]
+        if claim["basis"] == "explicit_user_statement":
+            feedback = [e for e in feedback if required_types[claim["label"]].intersection(e["event_types"])]
+            if not feedback:
+                reasons.append("no_matching_current_user_statement")
+            matched = {t for e in feedback for t in e["event_types"]}
+            if claim["label"] == "mixed" and not required_types["mixed"] <= matched:
+                reasons.append("no_explicit_mixed_appraisal")
         if name in {"acceptance", "task_success"}:
             if claim["applies_to_latest_scope"] is not True:
                 reasons.append("latest_result_unreviewed")
-            user_positions = [positions[evidence[q]["source_ref"]] for q in valid_ids
-                              if evidence[q]["source_ref"] in positions and evidence[q]["role"] == "user"]
-            if user_positions and latest and max(positions[t] for t in latest) > max(user_positions):
+            feedback_positions = [positions[e["message_ref"]] for e in feedback]
+            if feedback_positions and latest and max(positions[t] for t in latest) > max(feedback_positions):
                 reasons.append("substantive_result_after_feedback")
-        if claim["basis"] == "explicit_user_statement":
-            own = [q for q in valid_ids if evidence[q]["speaker_context"] == "own_user_statement"]
-            matched = set(t for q in own for e in by_evidence[q] for t in e["event_types"])
-            if not matched.intersection(required_types[claim["label"]]):
-                reasons.append("no_matching_current_user_statement")
-            if claim["label"] == "mixed" and not required_types["mixed"] <= matched:
-                reasons.append("no_explicit_mixed_appraisal")
         if claim["basis"] == "contextual_inference" and name in {"acceptance", "satisfaction"}:
-            if not any(by_evidence.get(q) for q in valid_ids):
+            if not feedback:
                 reasons.append("no_relevant_current_user_reaction")
-        if claim["basis"] == "recorded_check":
-            if name != "task_success" or not any(evidence[q]["role"] == "tool" for q in valid_ids):
+        if name == "task_success" and claim["basis"] in {"contextual_inference", "recorded_check"}:
+            # A request describes the goal. Naming an output does not cite its result.
+            targets = claim["target_output_refs"]
+            outputs = set(latest or targets)
+            if targets:
+                outputs.intersection_update(targets)
+            cited = [evidence[q] for q in valid_ids]
+            result_cited = any(e["source_ref"] in outputs and e["speaker_context"] == "assistant_claim"
+                               for e in cited)
+            check_cited = _has_current_check(cited, outputs, sources)
+            report_cited = any(required_types[claim["label"]].intersection(e["event_types"])
+                               and (not e["target_output_refs"] or outputs.intersection(e["target_output_refs"]))
+                               for e in feedback)
+            if targets and not outputs:
+                reasons.append("latest_result_unreviewed")
+            elif claim["basis"] == "recorded_check" and not check_cited:
                 reasons.append("no_recorded_check_evidence")
+            elif not (result_cited or check_cited or report_cited):
+                reasons.append("no_success_evidence")
+        elif claim["basis"] == "recorded_check":
+            reasons.append("no_recorded_check_evidence")
         if name == "satisfaction" and claim["basis"] == "recorded_check":
             reasons.append("checks_do_not_establish_satisfaction")
         if reasons:

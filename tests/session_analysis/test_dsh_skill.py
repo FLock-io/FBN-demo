@@ -9,6 +9,8 @@ import unittest
 from unittest.mock import patch
 
 from fbn.session_analysis.config import resolve_profile
+from fbn.session_analysis import upload_config, upload
+from tests.session_analysis.test_upload import FakeService, FAKE_KEY, created, duplicate, _file_part
 from fbn.session_analysis.dsh_skill import main
 from fbn.session_analysis.submission import validate_submission
 from tests.session_analysis.test_dsh_capture import _ID, _index, _response, _row, _user
@@ -88,6 +90,73 @@ class DshSkillTests(unittest.TestCase):
         self.assertEqual(submission["timing"]["work_turns"], 3)
         self.assertEqual(submission["work_usage"]["total_tokens"], 51)
         self.assertEqual(submission["provenance"]["evaluator"]["reasoning_effort"], "high")
+
+    def test_auto_upload_preflight_checks_history_before_evaluator(self):
+        variables = {"FBN_CONFIG_DIR": str(self.root / "config"), "FBN_BASE_URL": "http://127.0.0.1:9"}
+        with patch.dict("os.environ", variables):
+            upload_config.save_settings(mode="auto")
+            with patch("fbn.session_analysis.upload_config.check_ledger_writable",
+                       side_effect=upload_config.UploadConfigError("upload_history_permission_denied")):
+                code, result, executor = self.invoke(["inspect", "--output-directory", str(self.root)])
+                self.assertEqual((code, result["error_code"]), (1, "upload_history_permission_denied"))
+                executor.assert_not_called()
+                # Preview is still available without any upload or save.
+                self.assertEqual(self.invoke(["inspect", "--preview"])[0], 0)
+
+    def test_accepted_send_with_late_history_denial_keeps_saved_report_and_receipt(self):
+        fake = FakeService([(201, {}, created), (200, {}, duplicate)])
+        self.addCleanup(fake.close)
+        variables = {"FBN_CONFIG_DIR": str(self.root / "config"), "FBN_BASE_URL": fake.url, "FBN_API_KEY": FAKE_KEY}
+        with patch.dict("os.environ", variables):
+            upload_config.save_settings(mode="auto")
+            reports = self.root / "reports"
+            reports.mkdir()
+            destination = ["--output-directory", str(reports)]
+            command = self.inspect(*destination)
+            with patch("fbn.session_analysis.upload_config.record_upload", side_effect=PermissionError()):
+                code, result, _ = self.invoke(command + ["--feedback-json", "null", *destination])
+            self.assertEqual((code, result["status"]), (0, "complete"))
+            self.assertEqual(result["upload"]["status"], "uploaded")
+            self.assertEqual(result["upload"]["receipt_id"], "cmfictional01")
+            self.assertEqual(result["upload"]["history_status"], "not_recorded")
+            path = Path(result["saved_submission"])
+            self.assertEqual(result["upload"]["file"], str(path))
+            self.assertEqual(len(list(reports.iterdir())), 1)
+            self.assertEqual(len(fake.requests), 1)
+            # No rerun of evaluation; retry the same saved report.
+            retry = upload.retry_reviewed(path, fingerprint=result["upload"]["fingerprint"])
+            self.assertEqual(retry["status"], "duplicate")
+            self.assertEqual(len(fake.requests), 2)
+            self.assertEqual(json.loads(_file_part(fake.requests[0]["body"])),
+                             json.loads(_file_part(fake.requests[1]["body"])))
+            self.assertEqual([call[0] for call in self.worker.requests], ["evidence", "assessment"])
+
+    def test_malformed_upload_error_keeps_completed_analysis_and_saved_report(self):
+        variables = {"FBN_CONFIG_DIR": str(self.root / "config"), "FBN_BASE_URL": "http://127.0.0.1:9",
+                     "FBN_API_KEY": FAKE_KEY}
+        with patch.dict("os.environ", variables):
+            upload_config.save_settings(mode="auto")
+            for status, malformed, expected in ((409, {}, "conflict"), (422, [], "rejected")):
+                with self.subTest(status=status), contextlib.redirect_stderr(StringIO()) as stderr:
+                    reports = self.root / str(status)
+                    reports.mkdir()
+                    destination = ["--output-directory", str(reports)]
+                    body = json.dumps({"code": malformed, "error": "PRIVATE_MESSAGE"}).encode()
+                    with patch.object(upload.Uploader, "_request", return_value=(status, {}, body)) as request:
+                        command = self.inspect(*destination)
+                        code, result, _ = self.invoke(command + ["--feedback-json", "null", *destination])
+                    request.assert_called_once()
+                    self.assertEqual((code, result["status"]), (0, "complete"))
+                    self.assertEqual(result["upload"]["status"], expected)
+                    if status == 422:
+                        self.assertEqual(result["upload"]["rejection_code"], "unknown")
+                    self.assertNotIn("PRIVATE_MESSAGE", json.dumps(result))
+                    self.assertNotIn("PRIVATE_MESSAGE", stderr.getvalue())
+                    saved = Path(result["saved_submission"])
+                    self.assertEqual(list(reports.iterdir()), [saved])
+                    record = json.loads(saved.read_text())
+                    validate_submission(record)
+                    self.assertEqual(record, result["submission"])
 
     def test_explicit_skip_with_preview(self):
         command = self.inspect()

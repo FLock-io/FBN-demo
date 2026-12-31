@@ -47,6 +47,15 @@ class AntigravityInstallTests(unittest.TestCase):
                 installer.install(Path(folder))
             self.assertEqual(original, (target / "SKILL.md").read_bytes())
 
+    def test_failed_publication_does_not_leave_partial_skill(self):
+        with tempfile.TemporaryDirectory() as folder:
+            workspace = Path(folder)
+            with patch.object(installer.os, "link", side_effect=PermissionError()):
+                with self.assertRaises(PermissionError):
+                    installer.install(workspace)
+            self.assertEqual(list((workspace / ".agents/skills").iterdir()), [])
+            self.assertTrue((installer.install(workspace) / "SKILL.md").is_file())
+
     def test_existing_symlink_is_preserved(self):
         with tempfile.TemporaryDirectory() as folder:
             workspace = Path(folder)

@@ -95,7 +95,7 @@ A completed result carries an `upload` block. For the Codex local launcher it is
 When `upload.status` is `awaiting_decision` or `setup_required`, ask `upload.question` through the same kind of choice prompt as the feedback questions. Show `upload.question.detail`, and offer exactly the labels in `upload.question.answers`, in order. In Codex:
 
 ```json
-{"questions":[{"title":"Upload this summary to FBN?","options":["Upload","Don't upload"]}]}
+{"questions":[{"title":"Upload this report to FBN?","options":["Upload","Don't upload"]}]}
 ```
 
 After an explicit selection, run the shared command with the selected answer's `value`, in the invoking conversation's shell:
