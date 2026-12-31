@@ -23,14 +23,15 @@ PATTERNS = {
         re.I),
 }
 PRIVATE_PARTS = {".codex", ".agents", ".aws", ".vercel"}
-PUBLIC_CODEX_RESOURCES = {".codex/extensions/fbn-session-analysis.ts", ".codex/hooks.json", ".codex/README.md"}
+PUBLIC_RESOURCES = {".codex/extensions/fbn-session-analysis.ts", ".codex/hooks.json", ".codex/README.md",
+                    ".agents/plugins/marketplace.json"}
 
 
 def findings(name, data, depth=0):
     """Return locations and categories only; never echo a sensitive value."""
     issues = []
     parts = PurePosixPath(name).parts
-    if any((p in PRIVATE_PARTS and not (p == ".codex" and "/".join(parts[index:]) in PUBLIC_CODEX_RESOURCES))
+    if any((p in PRIVATE_PARTS and not ("/".join(parts[index:]) in PUBLIC_RESOURCES))
            or p.startswith(".env") for index, p in enumerate(parts)):
         issues.append((name, "private configuration file"))
     if any("/".join(parts[i:i+2]) in {"data/local", "output/local"} for i in range(len(parts)-1)):
@@ -68,7 +69,8 @@ def main():
     names = set(subprocess.check_output(["git", "ls-files", "-z"], cwd=args.root).decode().split("\0"))
     source_paths = ["fbn", "web", "tests", "scripts", "api", ".github", "docs/history", "docs/examples", "docs/proposals",
                     "integrations", ".codex/extensions", ".codex/hooks.json", ".codex/README.md",
-                    ".dsh/extensions", ".dsh/skills", ".opencode/skills",
+                    ".dsh/extensions", ".dsh/skills", ".pi/extensions", ".opencode/skills", "claude",
+                    ".claude-plugin", ".codex-plugin", ".agents/plugins/marketplace.json", "package.json",
                     "README.md", "AGENTS.md", "docs/architecture.md", "docs/usage.md", "docs/development.md"]
     names.update(subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z", "--"] + source_paths,
                                         cwd=args.root).decode().split("\0"))

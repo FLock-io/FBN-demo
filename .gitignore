@@ -20,6 +20,7 @@ output/local/
 
 # Private source documents and local installers
 specification/
+docs/proposals/
 
 # Generated hosted build and Vercel checkout metadata
 public/

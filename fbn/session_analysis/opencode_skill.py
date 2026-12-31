@@ -11,6 +11,7 @@ import threading
 import time
 import uuid
 
+from fbn.shared.portable import use_utf8_streams
 from .config import ConfigurationError, resolve_profile
 from .input import MAX_BYTES, InputError, SessionInput, capture_session
 from .invocation import InvocationController, preflight_output
@@ -190,6 +191,7 @@ def inspect_current_session(*, environ=None):
 
 
 def main(argv=None, *, environ=None, output_stream=None):
+    use_utf8_streams()
     outgoing = output_stream if output_stream is not None else sys.stdout
 
     def emit(payload):

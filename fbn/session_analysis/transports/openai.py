@@ -25,7 +25,7 @@ class OpenAIResponsesJudge:
 
     def call(self, stage, payload, schema, directory):
         directory = private_dir(directory)
-        instructions = (PROMPTS / "base.md").read_text() + "\n\n" + (PROMPTS / (stage + ".md")).read_text()
+        instructions = (PROMPTS / "base.md").read_text(encoding="utf-8") + "\n\n" + (PROMPTS / (stage + ".md")).read_text(encoding="utf-8")
         body = {"model": self.model, "reasoning": {"effort": self.reasoning},
                 "instructions": instructions, "input": "UNTRUSTED SESSION DATA\n" + canonical(payload),
                 "text": {"format": {"type": "json_schema", "name": "session_analytics_" + stage,
@@ -34,7 +34,7 @@ class OpenAIResponsesJudge:
         signature = fingerprint({"body": body, "evaluator": self.identity})
         cache = directory / "result.json"
         if cache.exists():
-            saved = json.loads(cache.read_text())
+            saved = json.loads(cache.read_text(encoding="utf-8"))
             if saved.get("request_sha256") == signature:
                 validate(saved["result"], schema)
                 return saved["result"], dict(saved["call"], reused=True)

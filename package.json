@@ -1,0 +1,12 @@
+{
+  "name": "fbn-session-analysis",
+  "private": true,
+  "description": "FBN session analysis for the pi coding agent. This file only tells pi which extension to load; the project itself is Python.",
+  "license": "MIT",
+  "type": "module",
+  "repository": "github:FLock-io/FBN-demo",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./.pi/extensions/fbn-session-analysis.ts"]
+  }
+}

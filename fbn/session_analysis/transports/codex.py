@@ -39,12 +39,12 @@ class CodexJudge:
 
     def call(self, stage, payload, schema, directory):
         directory = private_dir(directory)
-        instruction = (PROMPTS / (stage + ".md")).read_text()
-        signature = fingerprint({"instruction": instruction, "base": (PROMPTS / "base.md").read_text(),
+        instruction = (PROMPTS / (stage + ".md")).read_text(encoding="utf-8")
+        signature = fingerprint({"instruction": instruction, "base": (PROMPTS / "base.md").read_text(encoding="utf-8"),
                                  "payload": payload, "schema": schema, "evaluator": self.identity})
         cache = directory / "result.json"
         if cache.exists():
-            saved = json.loads(cache.read_text())
+            saved = json.loads(cache.read_text(encoding="utf-8"))
             if saved.get("request_sha256") == signature:
                 validate(saved["result"], schema)
                 return saved["result"], dict(saved["call"], reused=True)

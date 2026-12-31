@@ -16,6 +16,8 @@ import re
 import tempfile
 from urllib.parse import urlsplit
 
+from fbn.shared.portable import restrict_to_owner
+
 
 SETTINGS_VERSION = 1
 MODES = ("ask", "auto", "never")
@@ -107,8 +109,7 @@ def _write_json(path, value):
     descriptor, temporary = tempfile.mkstemp(prefix=".fbn-config-", dir=str(path.parent))
     try:
         with os.fdopen(descriptor, "wb") as stream:
-            if hasattr(os, "fchmod"):
-                os.fchmod(stream.fileno(), 0o600)
+            restrict_to_owner(stream.fileno())
             stream.write((json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8"))
             stream.flush()
             os.fsync(stream.fileno())

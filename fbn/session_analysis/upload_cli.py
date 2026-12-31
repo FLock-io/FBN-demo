@@ -1,8 +1,10 @@
-"""Manage FBN summary uploads: setup, mode, status, sending and pending files.
+"""Manage FBN summary uploads: login, setup, mode, status, sending and pending files.
 
-`setup` runs only in the person's own terminal and reads the API key without
-echoing it. Every other command prints one JSON line with fixed status codes, so
-agents and host extensions can read it. No command prints the key.
+`login` connects an account in the browser. `setup` runs only in the person's own
+terminal and reads an API key without echoing it. Every other command prints one
+JSON line with fixed status codes, so agents and host extensions can read it;
+`login` does too when it isn't run in a terminal, after a first line with the
+address to open. No command prints the key.
 """
 import argparse
 import getpass
@@ -10,10 +12,31 @@ import json
 from pathlib import Path
 import sys
 
+from fbn.shared.portable import use_utf8_streams
+from . import login as browser_login
 from . import upload_config as config
 from .upload import (MODE_QUESTION, SETUP_HINT, SHARE_QUESTION, Uploader, apply_decision,
                      pending_files, read_submission_file, send_record)
 
+
+LOGIN_MESSAGES = {
+    "connected": "Connected. The key is stored owner-only on this computer.",
+    "already_connected": "This computer is already connected. Use --new to connect it again, for example to another account.",
+    "env_key_in_use": "FBN_API_KEY is set, and it takes the place of a login. Unset it to connect in the browser.",
+    "invalid_base_url": "FBN_BASE_URL isn't a usable address. Use https://host with no path, or unset it.",
+    "browser_unavailable": "There's no browser on this computer that can finish the login. Create an API key on the FBN site "
+                           "and add it with `upload setup` in your own terminal.",
+    "login_unsupported": "This service doesn't offer browser login. Create an API key on its site and add it with `upload setup`.",
+    "login_timeout": "Nobody approved the connection in time. Run the login again when you're ready.",
+    "login_declined": "You declined the connection. Nothing was changed.",
+    "login_cancelled": "The login was stopped. Nothing was changed.",
+    "login_failed": "The service didn't accept the login. Run it again.",
+    "key_limit_reached": "This account already has the most keys allowed. Revoke one on the FBN site, then run the login again.",
+    "key_not_saved": "The service created a key, but it couldn't be saved on this computer. Revoke it on the FBN site, "
+                     "check the FBN settings folder, then run the login again.",
+    "unreachable": "Couldn't reach the service. Check your connection.",
+    "rate_limited": "The service is rate limiting requests. Try again later.",
+}
 
 SUCCESS = {"uploaded", "duplicate", "declined", "off", "awaiting_decision", "complete", "ok"}
 
@@ -72,10 +95,7 @@ def _setup(args, environ, stdin, stdout):
     if source != "env":
         config.store_api_key(key, environ)
     key = None
-    mode = args.mode or settings.mode
-    while mode not in config.MODES:
-        answer = input("Upload mode — ask (each time), auto (always) or never [ask]: ").strip().lower() or "ask"
-        mode = answer if answer in config.MODES else None
+    mode = args.mode or settings.mode or _ask_mode()
     settings = config.save_settings(mode=mode, base_url=args.base_url, environ=environ)
     say("Key verified (%s). Upload mode: %s. Service: %s." % (check["prefix"], settings.mode, base_url))
     if source != "env":
@@ -83,12 +103,67 @@ def _setup(args, environ, stdin, stdout):
     return 0
 
 
+def _ask_mode():
+    while True:
+        answer = input("Upload mode — ask (each time), auto (always) or never [ask]: ").strip().lower() or "ask"
+        if answer in config.MODES:
+            return answer
+
+
+def _login(args, environ, stdin, stdout):
+    terminal = stdin.isatty() and stdout.isatty() and not args.json
+
+    def waiting(url, opened):
+        if terminal:
+            stdout.write(("Approve the connection in your browser. If no page opened, open this address on this computer:\n%s\n"
+                          if opened else "Open this address on this computer to approve the connection:\n%s\n") % url)
+            stdout.flush()
+        else:
+            _emit({"status": "waiting", "url": url, "browser_opened": opened, "expires_in_seconds": args.timeout}, stdout)
+
+    try:
+        status = browser_login.login(environ=environ, new=args.new, use_browser=not args.no_browser,
+                                     timeout=args.timeout, waiting=waiting)
+    except KeyboardInterrupt:
+        status = "login_cancelled"
+    connected = status in {"connected", "already_connected"}
+    settings = config.load_settings(environ)
+    message = LOGIN_MESSAGES.get(status, "The service gave an unexpected answer (%s)." % status)
+    if terminal:
+        stdout.write(message + "\n")
+        stdout.flush()
+        if connected and (args.mode or settings.mode is None):
+            settings = config.save_settings(mode=args.mode or _ask_mode(), environ=environ)
+        if connected:
+            stdout.write("Upload mode: %s. Service: %s.\n" % (settings.mode, settings.base_url))
+    else:
+        if connected and args.mode:
+            settings = config.save_settings(mode=args.mode, environ=environ)
+        _emit(dict(settings.public(), status=status, message=message), stdout)
+    return 0 if connected else 1
+
+
+def _seconds(value):
+    number = int(value)
+    if not 10 <= number <= 900:
+        raise ValueError(value)
+    return number
+
+
 def main(argv=None, *, environ=None, stdin=None, stdout=None):
+    use_utf8_streams()
     stdin = stdin or sys.stdin
     stdout = stdout or sys.stdout
     parser = _Parser(prog="python3 -m fbn upload", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    setup = commands.add_parser("setup", help="Add your API key, in your own terminal.")
+    login = commands.add_parser("login", help="Connect your account in the browser.")
+    login.add_argument("--new", action="store_true", help="Connect again although this computer already has a working key.")
+    login.add_argument("--no-browser", action="store_true", help="Print the address instead of opening it.")
+    login.add_argument("--mode", choices=config.MODES, help="Also choose the upload mode.")
+    login.add_argument("--json", action="store_true", help="Print JSON lines in a terminal too, and ask nothing.")
+    login.add_argument("--timeout", type=_seconds, default=browser_login.DEFAULT_TIMEOUT,
+                       help="Seconds to wait for the approval, 10 to 900 (default %(default)s).")
+    setup = commands.add_parser("setup", help="Add an API key by hand, in your own terminal.")
     setup.add_argument("--base-url", help="Use another service address (default %s); giving the default clears an override." % config.DEFAULT_BASE_URL)
     setup.add_argument("--mode", choices=config.MODES)
     commands.add_parser("status", help="Show the mode, service and where the key comes from.")
@@ -105,6 +180,8 @@ def main(argv=None, *, environ=None, stdin=None, stdout=None):
     commands.add_parser("remove-key", help="Delete the stored API key.")
     args = parser.parse_args(argv)
     try:
+        if args.command == "login":
+            return _login(args, environ, stdin, stdout)
         if args.command == "setup":
             return _setup(args, environ, stdin, stdout)
         if args.command == "status":

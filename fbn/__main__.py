@@ -11,6 +11,9 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "upload":
         from fbn.session_analysis.upload_cli import main as upload_main
         raise SystemExit(upload_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "login":
+        from fbn.session_analysis.upload_cli import main as upload_main
+        raise SystemExit(upload_main(sys.argv[1:]))
     if len(sys.argv) > 1 and sys.argv[1] == "analytics":
         from fbn.session_analysis.analysis.cli import main as analytics_main
         raise SystemExit(analytics_main(sys.argv[2:]))

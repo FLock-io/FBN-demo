@@ -23,7 +23,7 @@ STALE_SUMMARY = 'The summary changed. Reload and review the current version.'
 
 
 def _read_regular_file(path):
-    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
     with os.fdopen(os.open(path, flags), 'rb') as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ValueError('The summary must be a regular file.')

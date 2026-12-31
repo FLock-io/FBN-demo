@@ -6,6 +6,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import json
 
+from fbn.session_analysis.output_policy import SHANGHAI
+
 
 WINDOWS = (7, 30, 60)
 
@@ -100,7 +102,7 @@ def build_configuration_activity(records, as_of=None, timezone='Asia/Shanghai'):
         if not isinstance(endpoint, datetime) or endpoint.utcoffset() is None:
             raise ValueError('as_of must be an ISO timestamp with a timezone offset')
     try:
-        zone = ZoneInfo(timezone)
+        zone = SHANGHAI if timezone == str(SHANGHAI) else ZoneInfo(timezone)
     except ZoneInfoNotFoundError as error:
         raise ValueError('Unknown reporting timezone') from error
     endpoint = endpoint.astimezone(zone)

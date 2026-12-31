@@ -6,10 +6,12 @@
 // that FBN runs separately; pi's own model is never used for the analysis. Upload mode: the
 // person's choice (ask, auto or never) about sending saved restricted submissions to the FBN
 // upload service; it is set with `python3 -m fbn upload`, never by this extension's arguments.
+// Browser login: connecting this computer to an FBN account by approving it on the FBN site.
 //
 // Adds `/fbn-session-analysis` to pi. The command summarises the completed turns of the current
 // conversation, asks the three feedback questions in pi, and saves the restricted submission.
-// When the upload mode asks for it, it then asks one upload question in pi.
+// When the upload mode asks for it, it then asks one upload question in pi, and offers browser
+// login if this computer isn't connected to an account yet.
 // Usage: `/fbn-session-analysis` (default save), `/fbn-session-analysis no-save` (preview only),
 // or `/fbn-session-analysis /absolute/directory` (save in that directory).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -25,10 +27,12 @@ const CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const LAUNCHER =
   process.env.FBN_SESSION_ANALYSIS_LAUNCHER ||
   join(CHECKOUT, "fbn", "session_analysis", "skill", "scripts", "fbn_session_analysis.py");
-const PYTHON = process.env.FBN_PYTHON || "python3";
+const PYTHON = process.env.FBN_PYTHON || (process.platform === "win32" ? "python" : "python3");
 const UPLOADER = join(dirname(LAUNCHER), "fbn_upload.py");
 const STATUS_KEY = "fbn-session-analysis";
 const UPLOAD_QUESTIONS = new Set(["awaiting_decision", "setup_required"]);
+const NOT_CONNECTED = new Set(["setup_incomplete", "unauthorized"]);
+const CONNECTED = new Set(["connected", "already_connected"]);
 
 type Question = { field: string; question: string; answers: unknown[]; scale?: string };
 type Result = Record<string, any>;
@@ -43,7 +47,9 @@ function validUploadQuestion(question: unknown): question is UploadQuestion {
 
 export function uploadLine(upload: Result | undefined, savedFile?: string): string | undefined {
   if (!upload || typeof upload.status !== "string") return undefined;
-  const retry = savedFile ? ` Retry later with \`python3 -m fbn upload send ${savedFile}\`.` : "";
+  // The full path also works for a copy that pi installed, outside any checkout.
+  const command = `${PYTHON} "${UPLOADER}"`;
+  const retry = savedFile ? ` Retry later with \`${command} send "${savedFile}"\`.` : "";
   switch (upload.status) {
     case "uploaded": return `Uploaded to FBN (receipt ${upload.receipt_id ?? "recorded"}).`;
     case "duplicate": return "Already uploaded to FBN.";
@@ -53,7 +59,8 @@ export function uploadLine(upload: Result | undefined, savedFile?: string): stri
     case "no_answer": return "Not uploaded: the upload question was dismissed.";
     case "setup_incomplete":
     case "unauthorized":
-      return "Not uploaded: run `python3 -m fbn upload setup` in your own terminal (never paste the key into a chat).";
+      return `Not uploaded: this computer isn't connected to your FBN account. Run \`${command} login\` in your own terminal to connect it in the browser (never paste a key into a chat).${retry}`;
+    case "login_not_finished": return `Not uploaded: ${upload.message ?? "the login didn't finish."}${retry}`;
     case "rejected": return `Not uploaded: the service rejected the summary (${upload.rejection_code ?? "invalid"}).`;
     default: return `Not uploaded (${upload.status}).${retry}`;
   }
@@ -90,10 +97,10 @@ function previewLines(submission: Result | undefined): string[] {
 export default function (pi: ExtensionAPI) {
   let running: ChildProcess | undefined;
 
-  // Applies one explicit answer through the shared Python state machine and returns the next block.
-  async function decideUpload(file: string, field: string, value: string): Promise<Result> {
+  // Runs one upload command, which prints JSON lines, and returns the last one.
+  async function runUploader(args: string[], onLine?: (line: Result) => void): Promise<Result> {
     if (!existsSync(UPLOADER)) return { status: "upload_launcher_missing" };
-    const child = spawn(PYTHON, ["-B", UPLOADER, "decide", "--file", file, "--field", field, "--value", value],
+    const child = spawn(PYTHON, ["-B", UPLOADER, ...args],
       { cwd: dirname(UPLOADER), stdio: ["ignore", "pipe", "ignore"], env: process.env });
     running = child;
     let last: Result = { status: "upload_command_failed" };
@@ -105,6 +112,7 @@ export default function (pi: ExtensionAPI) {
         } catch {
           continue;
         }
+        onLine?.(last);
       }
       await new Promise<void>((done) => {
         if (child.exitCode !== null || child.signalCode !== null) done();
@@ -114,6 +122,11 @@ export default function (pi: ExtensionAPI) {
       running = undefined;
     }
     return last;
+  }
+
+  // Applies one explicit answer through the shared Python state machine and returns the next block.
+  function decideUpload(file: string, field: string, value: string): Promise<Result> {
+    return runUploader(["decide", "--file", file, "--field", field, "--value", value]);
   }
 
   pi.on("session_shutdown", async () => {
@@ -252,6 +265,24 @@ export default function (pi: ExtensionAPI) {
         ctx.ui.setStatus(STATUS_KEY, "FBN: applying your upload choice…");
         upload = await decideUpload(upload.file, question.field, question.answers[labels.indexOf(choice)].value);
         ctx.ui.setStatus(STATUS_KEY, undefined);
+      }
+      // The person chose to upload, but this computer isn't connected to their account.
+      if (upload && NOT_CONNECTED.has(upload.status) && typeof final.saved_submission === "string") {
+        const connect = "Connect in the browser";
+        const choice = await ctx.ui.select("Connect your FBN account to upload this summary?", [connect, "Not now"]);
+        if (choice === connect) {
+          ctx.ui.setStatus(STATUS_KEY, "FBN: waiting for you to approve in the browser…");
+          const login = await runUploader(["login", "--json"], (line) => {
+            if (line.status === "waiting" && typeof line.url === "string") {
+              ctx.ui.setWidget(STATUS_KEY, ["If no page opened, open this address on this computer:", line.url]);
+            }
+          });
+          ctx.ui.setWidget(STATUS_KEY, undefined);
+          upload = CONNECTED.has(login.status)
+            ? await decideUpload(final.saved_submission, "share", "upload")
+            : { status: "login_not_finished", message: login.message };
+          ctx.ui.setStatus(STATUS_KEY, undefined);
+        }
       }
       const uploaded = uploadLine(upload, final.saved_submission);
       ctx.ui.notify(["FBN analysis complete.", ...previewLines(final.submission), saved,

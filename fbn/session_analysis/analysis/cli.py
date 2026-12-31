@@ -38,7 +38,7 @@ def main(argv=None):
         command.add_argument("--output-dir", type=Path, required=True)
         if name == 'report':
             command.add_argument('--as-of', help='Window endpoint as an ISO timestamp with timezone offset; defaults to now')
-            command.add_argument('--timezone', default='Asia/Shanghai', help='Timezone used to display rolling window boundaries')
+            command.add_argument('--timezone', default='Asia/Shanghai', help='Timezone used to display rolling window boundaries; on Windows, any other needs the tzdata package')
     args = parser.parse_args(argv)
     if args.command == "prepare":
         preview = prepare_preview(args.input_dir, args.output_dir, args.model, args.expect_count, args.tool_excerpts,

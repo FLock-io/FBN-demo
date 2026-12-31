@@ -64,6 +64,24 @@ class DefaultSavingTests(unittest.TestCase):
             self.assertEqual(default_submission_directory(moment=moment), self.root.resolve() / "portable" / "data" / "local" / "task-summary-2026-11-05")
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_an_installed_plugin_saves_where_an_update_does_not_reach(self):
+        moment = datetime(2026, 11, 5, tzinfo=timezone.utc)
+        reports = self.root.absolute() / "config" / "reports" / "task-summary-2026-11-05"
+        checkout = Path("data", "local", "task-summary-2026-11-05")
+        home, module = self.root / "home", Path("fbn", "session_analysis", "output_policy.py")
+        installed = [(".claude", "plugins", "cache", "flock", "fbn", "0a1b2c3d4e5f"), (".codex", "plugins", "cache", "flock", "fbn", "local"),
+                     (".pi", "agent", "git", "github.com", "FLock-io", "FBN-demo"), (".pi", "git", "github.com", "FLock-io", "FBN-demo"),
+                     (".pi", "agent", "npm", "node_modules", "fbn-session-analysis"), ("pi-custom", "git", "github.com", "FLock-io", "FBN-demo")]
+        ordinary = [("projects", "FBN-demo"), ("agent", "git", "FBN-demo"), ("plugins", "FBN-demo"), ("pi-custom", "FBN-demo")]
+        environment = {"FBN_CONFIG_DIR": str(self.root.absolute() / "config"), "PI_CODING_AGENT_DIR": str(home / "pi-custom")}
+        with patch.dict(os.environ, environment):
+            for parts in installed + ordinary:
+                root = home.joinpath(*parts)
+                expected = reports if parts in installed else root.resolve() / checkout
+                with self.subTest(parts=parts), patch.object(output_policy, "__file__", str(root / module)):
+                    self.assertEqual(default_submission_directory(moment=moment), expected)
+        self.assertEqual(list(self.root.iterdir()), [])
+
     def test_source_basename_is_indicative_and_reruns_use_distinct_random_files(self):
         source_file = self.root / "fictional-weekly-report.json"
         source_file.write_text(json.dumps(self.data))

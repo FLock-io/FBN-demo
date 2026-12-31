@@ -61,7 +61,7 @@ Then handle the result's `upload` block. If its status is `awaiting_decision` or
 python3 -B -m fbn upload decide --file UPLOAD_FILE --field QUESTION_FIELD --value ANSWER_VALUE
 ```
 
-Use `upload.file`, the question's `field` and the selected answer's `value`. If the printed block carries another question (choosing "Ask me each time" is followed by the question for this summary), ask it the same way. A dismissed or unanswered question is not an answer: do not run the command, and report that nothing was uploaded. Report the final status in one line. For `setup_incomplete` or `unauthorized`, tell the user to run `python3 -m fbn upload setup` in their own terminal. Never ask for, accept or repeat an API key in chat. The native `/fbn-session-analysis` command asks these questions itself.
+Use `upload.file`, the question's `field` and the selected answer's `value`. If the printed block carries another question (choosing "Ask me each time" is followed by the question for this summary), ask it the same way. A dismissed or unanswered question is not an answer: do not run the command, and report that nothing was uploaded. Report the final status in one line. For `setup_incomplete` or `unauthorized`, tell the user to run `python3 -m fbn login` in their own terminal, in the FBN checkout: it connects their account in the browser. Never ask for, accept or repeat an API key in chat. The native `/fbn-session-analysis` command asks these questions itself.
 
 ## Analyse a selected export
 

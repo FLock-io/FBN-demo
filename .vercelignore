@@ -3,6 +3,9 @@
 .env*
 .codex/
 .agents/
+.claude-plugin/
+.codex-plugin/
+/package.json
 .opencode/skills/
 .pi/
 .dsh/

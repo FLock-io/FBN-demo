@@ -54,9 +54,10 @@ MODE_QUESTION = {
                 {"value": "auto", "label": "Upload automatically"},
                 {"value": "never", "label": "Never upload (keep local)"}],
 }
-SETUP_HINT = ("Run `python3 -m fbn upload setup` from the FBN checkout (or `python3 scripts/fbn_upload.py setup` "
-              "from an extracted skill bundle) in your own terminal to add your API key. "
-              "Never paste the key into a chat.")
+SETUP_HINT = ("Run `python3 -m fbn login` from the FBN checkout (or `python3 scripts/fbn_upload.py login` "
+              "from an extracted skill bundle) to connect your account in the browser. Where this computer has no "
+              "browser, run `upload setup` (or `fbn_upload.py setup`) in your own terminal instead. "
+              "Never paste an API key into a chat.")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

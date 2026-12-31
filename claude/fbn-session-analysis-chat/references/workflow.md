@@ -7,12 +7,13 @@
 - Narrative evidence: the first analysis draft, containing a grounded account, exact quotes and interpreted user events.
 - Assessment: the second draft, containing work classification and separate outcome judgments.
 - Preview: a validated restricted submission awaiting explicit feedback.
+- Session log: the record Claude Code keeps of this conversation on the user's computer. `session_freeze`: a value that identifies exactly the part of it before this invocation.
 - Surface: the current Claude environment: `claude-chat`, `claude-cowork` or `claude-code`.
 - Heredoc: a shell construct that passes the following lines to a command's standard input; a quoted delimiter prevents shell expansion.
 
 ## Locate the helper and contracts
 
-Set `SKILL_DIR` to this skill's actual loaded directory. Python 3.9 or later and code execution must be available. The uploadable bundle includes its runtime; no repository checkout, package installation, API key or external model is required.
+Set `SKILL_DIR` to this skill's actual loaded directory. On Windows, use `python` or `py -3` where these commands say `python3`. Python 3.9 or later and code execution must be available. The uploadable bundle includes its runtime; no repository checkout, package installation, API key or external model is required.
 
 ```bash
 python3 "$SKILL_DIR/scripts/analyze.py" contracts
@@ -20,7 +21,26 @@ python3 "$SKILL_DIR/scripts/analyze.py" contracts
 
 This prints the current narrative-evidence and assessment schemas plus a fictional example envelope. Use the schemas as the field contract. The example illustrates structure only; replace its contents completely with this conversation's evidence. Do not report fixture data as personal results.
 
+## Claude Code: read this session's log
+
+In Claude Code, run this first:
+
+```bash
+python3 "$SKILL_DIR/scripts/analyze.py" session
+```
+
+The helper finds the log of the session it runs in and no other. It stops before this invocation and leaves out tool content, injected context and earlier FBN dialogue. Never open or search the log files yourself: they hold private content, and other sessions.
+
+- `status: ready`: `messages` holds the dialogue with its references (`m1`, `m2`, …) and `work_setup` the measured model and reasoning effort. Keep `session_freeze`: every later call uses it.
+  - If `next_after` isn't `null`, read the next page with `session --freeze SESSION_FREEZE --after NEXT_AFTER`, until it is.
+  - A message with `omitted_characters` is shortened. Before you quote or judge a part you can't see, read it in full with `session --freeze SESSION_FREEZE --message REF`.
+  - Skip the next section, and use these references and texts in both drafts.
+- `status: unavailable`: the log can't be used, for example after a change in Claude Code's format. Continue with the next section.
+- `status: failed`: report the error code and stop.
+
 ## Freeze the visible source
+
+Use this section in Claude chat and Cowork, and in Claude Code when `session` returned `unavailable`.
 
 Use only messages actually available from the current conversation before the invocation. Copy their text faithfully into ordered `{ "role": "user" | "assistant", "text": "..." }` entries. The helper assigns `m1` to the first retained entry, `m2` to the next, and so on; use those same references in both drafts.
 
@@ -30,7 +50,7 @@ In Claude Code, retain the user's typed prompts and Claude's text replies. Tool 
 
 Start the retained sequence with an actual visible user request; at least one assistant response must follow it. If compacted or missing messages prevent faithful extraction, do not invent their text. Analyse only the actual retained messages when they support a useful partial assessment; otherwise report that the source is unavailable. The helper always labels this source partial: quote checks establish consistency with the supplied text, not authentication or completeness of a native chat export.
 
-The envelope deliberately has no slots for guessed timestamps, token counts, model IDs, reasoning effort, hidden tool activity or session identifiers. Those remain unknown. Do not search settings, logs or other conversations to fill them.
+The envelope deliberately has no slots for guessed timestamps, token counts, model IDs, reasoning effort, hidden tool activity or session identifiers. Without a session log, those remain unknown. Do not search settings, logs or other conversations to fill them.
 
 ## Prepare both analysis drafts
 
@@ -48,7 +68,13 @@ Run:
 python3 "$SKILL_DIR/scripts/analyze.py" preview
 ```
 
-Supply one JSON object on standard input with exactly these fields:
+After a `ready` session log, supply one JSON object on standard input with exactly these fields:
+
+- `surface`: `claude-code`.
+- `session_freeze`: the value `session` returned. The helper reads the same messages again, so don't repeat them.
+- `narrative_evidence` and `assessment`: the complete drafts.
+
+Otherwise, supply exactly these fields:
 
 - `surface`: `claude-chat`, `claude-cowork` or `claude-code`, matching the current environment.
 - `messages`: the ordered role/text entries described above.
@@ -61,7 +87,7 @@ In Claude Code, pass the JSON in one Bash call with a quoted heredoc whose delim
 
 ```bash
 python3 "$SKILL_DIR/scripts/analyze.py" preview <<'FBN_ENVELOPE'
-{"surface": "claude-code", ...}
+{"surface": "claude-code", "session_freeze": "...", ...}
 FBN_ENVELOPE
 ```
 
@@ -109,6 +135,6 @@ python3 "$SKILL_DIR/scripts/analyze.py" finalize --no-save
 
 Do not assume Claude chat can write a path on the user's physical computer. In Cowork, if no working folder is selected and saving is requested, obtain the destination before finalizing. An inaccessible destination is a save failure; do not silently choose a different directory.
 
-The helper saves only restricted JSON, using a generic `session-<random-id>.json` filename. Claude chat's default destination is `/mnt/data/task-summary-YYYY-MM-DD/`, with the date in Shanghai. Claude Code's default is `data/local/task-summary-YYYY-MM-DD/` inside `$SKILL_DIR`, or inside the repository when the checkout helper runs; a user-named folder takes precedence. An explicit `--output-directory` saves directly inside the specified folder; Cowork requires that explicit destination. The helper does not save the raw conversation or narrative. Present the returned save path using the platform's file-link mechanism. If no file was requested, present the validated result and say it was not saved.
+The helper saves only restricted JSON, using a generic `session-<random-id>.json` filename. Claude chat's default destination is `/mnt/data/task-summary-YYYY-MM-DD/`, with the date in Shanghai. Claude Code's default is `task-summary-YYYY-MM-DD/` under `~/.config/fbn/reports/` for the installed plugin, and under `data/local/` in `$SKILL_DIR`, or in the repository when the checkout helper runs, otherwise; a user-named folder takes precedence. An explicit `--output-directory` saves directly inside the specified folder; Cowork requires that explicit destination. The helper does not save the raw conversation or narrative. Present the returned save path using the platform's file-link mechanism. If no file was requested, present the validated result and say it was not saved.
 
-Report original work-token totals as unavailable when `work_usage.total_tokens` is `null`; a non-null total must be labeled partial when `work_usage.partial` is true. Keep original work settings distinct from evaluator provenance. This version performs the assessment inside Claude, with unverified model identity and no measured external model-request count.
+Report original work-token totals as unavailable when `work_usage.total_tokens` is `null`; a non-null total must be labeled partial when `work_usage.partial` is true. Keep original work settings distinct from evaluator provenance. The model and settings from a session log are what Claude Code recorded, not proof of the model that was served. This version performs the assessment inside Claude, with unverified model identity and no measured external model-request count.

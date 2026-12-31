@@ -3,10 +3,11 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
-import fcntl
 import json
 import os
 import tempfile
+
+from fbn.shared.portable import try_lock
 
 
 def now():
@@ -59,9 +60,7 @@ def run_lock(directory):
     directory = private_dir(directory)
     descriptor = os.open(str(directory / ".run.lock"), os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not try_lock(descriptor):
             raise ValueError("Another run owns this output directory")
         yield
     finally:
