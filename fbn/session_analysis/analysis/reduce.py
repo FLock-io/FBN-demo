@@ -5,10 +5,10 @@ from datetime import datetime
 import re
 
 from fbn.session_analysis.analysis.contracts import ASSESSMENT_SCHEMA, EVIDENCE_SCHEMA, ContractError, unknown_claim, validate
-from fbn.session_analysis.analysis.configuration_activity import extract_work_turn_activity
+from fbn.session_analysis.analysis.configuration_activity import extract_work_turn_activity, positive_integer
 from fbn.session_analysis.analysis.storage import now
 
-VERSION = "reducer-3"
+VERSION = "reducer-4"
 WEAK_ONLY = re.compile(r"^(?:yes|ok|okay|thanks|thankyou|goahead|pleasegoahead|continue|proceed|sure|好的|好|谢谢|继续|可以|行)$", re.I)
 
 
@@ -120,6 +120,20 @@ def validate_extraction(normalized, draft):
             "rejected_evidence": rejected, "warnings": warnings}
 
 
+def _has_current_check(cited, outputs, sources):
+    """A tool check can support a result from its own turn or an earlier turn."""
+    turns = [sources.get(ref, {}).get("turn") for ref in outputs]
+    if not turns or not all(positive_integer(turn) for turn in turns):
+        return False
+    latest_turn = max(turns)
+    for item in cited:
+        if item["speaker_context"] == "tool_output":
+            turn = sources[item["source_ref"]].get("turn")
+            if positive_integer(turn) and turn >= latest_turn:
+                return True
+    return False
+
+
 def reduce_assessment(normalized, extracted, draft, calls):
     validate(draft, ASSESSMENT_SCHEMA)
     messages, sources = normalized["packet"]["messages"], normalized["sources"]
@@ -189,9 +203,27 @@ def reduce_assessment(normalized, extracted, draft, calls):
         if claim["basis"] == "contextual_inference" and name in {"acceptance", "satisfaction"}:
             if not feedback:
                 reasons.append("no_relevant_current_user_reaction")
-        if claim["basis"] == "recorded_check":
-            if name != "task_success" or not any(evidence[q]["role"] == "tool" for q in valid_ids):
+        if name == "task_success" and claim["basis"] in {"contextual_inference", "recorded_check"}:
+            # A request describes the goal. Naming an output does not cite its result.
+            targets = claim["target_output_refs"]
+            outputs = set(latest or targets)
+            if targets:
+                outputs.intersection_update(targets)
+            cited = [evidence[q] for q in valid_ids]
+            result_cited = any(e["source_ref"] in outputs and e["speaker_context"] == "assistant_claim"
+                               for e in cited)
+            check_cited = _has_current_check(cited, outputs, sources)
+            report_cited = any(required_types[claim["label"]].intersection(e["event_types"])
+                               and (not e["target_output_refs"] or outputs.intersection(e["target_output_refs"]))
+                               for e in feedback)
+            if targets and not outputs:
+                reasons.append("latest_result_unreviewed")
+            elif claim["basis"] == "recorded_check" and not check_cited:
                 reasons.append("no_recorded_check_evidence")
+            elif not (result_cited or check_cited or report_cited):
+                reasons.append("no_success_evidence")
+        elif claim["basis"] == "recorded_check":
+            reasons.append("no_recorded_check_evidence")
         if name == "satisfaction" and claim["basis"] == "recorded_check":
             reasons.append("checks_do_not_establish_satisfaction")
         if reasons:

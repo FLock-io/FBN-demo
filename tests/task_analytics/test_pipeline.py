@@ -132,17 +132,76 @@ class AnalyticsTests(unittest.TestCase):
         second["classification"].update(objective="Compute the total", primary_category="other",
                                         task_type="arithmetic", rationale="Simple addition")
         second["assessment"].update(acceptance=unknown_claim("no_feedback"), satisfaction=unknown_claim("no_feedback"))
+        success = second["assessment"]["task_success"]
+        success.update(label="succeeded", basis="contextual_inference", scope="whole_session",
+                       applies_to_latest_scope=True, confidence="high", target_output_refs=["m2"],
+                       unknown_reasons=[], rationale="The answer matches the sum.")
         for ids in (["q1", "q2"], ["q2"]):
             with self.subTest(evidence=ids):
-                second["assessment"]["task_success"].update(
-                    label="succeeded", basis="contextual_inference", scope="whole_session",
-                    applies_to_latest_scope=True, confidence="high", evidence_ids=ids, target_output_refs=["m2"],
-                    unknown_reasons=[], rationale="The answer matches the sum.")
+                success["evidence_ids"] = ids
                 result = self.result(first, second)
                 self.assertEqual(result["events"], [])
                 self.assertEqual(result["quality"]["downgraded_claims"], [])
                 self.assertEqual(result["assessment"]["task_success"]["label"], "succeeded")
                 self.assertEqual(result["assessment"]["acceptance"]["label"], "unknown")
+
+        # The evaluator still claims success, but cites only the request.
+        messages[1]["text"] = first["evidence"][1]["quote"] = "17"
+        self.save()
+        success["evidence_ids"] = ["q1"]
+        claim = self.result(first, second)["assessment"]["task_success"]
+        self.assertEqual((claim["label"], claim["confidence"]), ("unknown", "unknown"))
+        self.assertEqual(claim["unknown_reasons"], ["no_success_evidence"])
+
+    def test_contextual_success_needs_evidence_of_the_current_result(self):
+        first, second = evidence_draft(self.data), assessment_draft()
+        claim = second["assessment"]["task_success"]
+        claim.update(label="succeeded", basis="contextual_inference", scope="specific_result",
+                     applies_to_latest_scope=True, confidence="high", target_output_refs=["m4"],
+                     unknown_reasons=[], rationale="The revised report has the correct dates.")
+        for ref, quote, context in (("m2", "The report is ready.", "assistant_claim"),
+                                    ("m4", "The dates are corrected.", "assistant_claim")):
+            second["additional_evidence"].append(dict(first["evidence"][0], id=ref, source_ref=ref,
+                                                       quote=quote, speaker_context=context))
+        for ref, expected in (("m2", "unknown"), ("m4", "succeeded"), ("q3", "unknown")):
+            with self.subTest(citation=ref):
+                claim["evidence_ids"] = [ref]
+                self.assertEqual(self.result(first, second)["assessment"]["task_success"]["label"], expected)
+
+        # A user can report success separately from willingness to use the result.
+        first["events"][1]["event_types"].append("success_report")
+        first["events"][1]["evidence_ids"].append("q5")
+        first["evidence"].append(dict(first["evidence"][2], id="q5", quote="The dates are right now."))
+        self.data["conversation"]["messages"][4]["text"] += " The dates are right now."
+        self.save()
+        claim["evidence_ids"] = ["q5"]
+        for label, expected in (("succeeded", "succeeded"), ("partially_succeeded", "partially_succeeded"),
+                                ("failed", "unknown"), ("unknown", "unknown")):
+            with self.subTest(label=label):
+                claim["label"] = label
+                self.assertEqual(self.result(first, second)["assessment"]["task_success"]["label"], expected)
+        claim.update(label="succeeded", applies_to_latest_scope=False)
+        self.assertEqual(self.result(first, second)["assessment"]["task_success"]["label"], "unknown")
+
+    def test_tool_check_must_cover_the_current_result(self):
+        first, second = evidence_draft(self.data), assessment_draft()
+        check = {"detail": {"stdout": "Date check passed"}}
+        self.data["conversation"]["tool_events"] = [check]
+        second["additional_evidence"] = [dict(id="check", source_ref="tool1", occurrence=0,
+                                              quote="Date check passed", speaker_context="tool_output")]
+        claim = second["assessment"]["task_success"]
+        claim.update(label="succeeded", scope="specific_result", applies_to_latest_scope=True,
+                     confidence="high", evidence_ids=["check"], unknown_reasons=[], rationale="Dates verified.")
+        # m2 is the first draft in turn 1, m4 the revision in turn 2.
+        for basis in ("contextual_inference", "recorded_check"):
+            for turn, targets, expected in ((1, ["m4"], "unknown"), (1, [], "unknown"),
+                                             (None, ["m4"], "unknown"), (2, ["m2"], "unknown"),
+                                             (2, ["m4"], "succeeded"), (3, [], "succeeded")):
+                with self.subTest(basis=basis, turn=turn, targets=targets):
+                    check["turn"] = turn
+                    self.save()
+                    claim.update(basis=basis, target_output_refs=targets)
+                    self.assertEqual(self.result(first, second)["assessment"]["task_success"]["label"], expected)
 
     def test_later_unrelated_quote_cannot_extend_feedback_to_a_new_result(self):
         first, second = evidence_draft(self.data), assessment_draft()

@@ -13,7 +13,7 @@
 - Antigravity CLI is Google’s command-line client, named `agy`. It runs the independent evaluator using the signed-in Google AI plan.
 - Claude Code is Anthropic's coding agent; it keeps a JSONL log of each session. Plugin: this repository as installed by an agent's own plugin manager.
 - Browser login: connecting this computer to an FBN account by approving it on the FBN site. Loopback: the address `127.0.0.1`, which only this computer can reach.
-- DSH means DeepSeek Harness Desktop, which exports a structured session log in a ZIP archive.
+- DSH means DeepSeek Harness Desktop, which exports a structured session log in a ZIP archive. `DSH_HOME` selects its profile directory.
 - An OpenCode variant is a named model setting. Reasoning effort is the configured level of reasoning.
 - Model Context Protocol (MCP) is the interface used by the optional Codex local tool integration.
 - API key: the credential used to authenticate model requests.
@@ -184,11 +184,13 @@ python3 -m fbn session-analysis --source-harness dsh --session-file EXPORT_FILE
 
 For the command-line workflow, set `FBN_OPENCODE_GO_API_KEY` in the process environment. To review the generated JSON or add feedback, open it in FBN's Task Summary view.
 
-For the existing skill compatibility path, use `fbn-session-analysis-dsh` with the Desktop Standard preset. DSH discovers it from `.dsh/skills` in the FBN workspace. To make that skill available across workspaces, link it into the DSH home directory (default `~/.dsh`). Replace the checkout path in the following command.
+For the existing skill compatibility path, use `fbn-session-analysis-dsh` with the Desktop Standard preset. DSH discovers it from `.dsh/skills` in the FBN workspace. To make the skill available across workspaces, run the following commands from the FBN checkout. Check the installation folder shown by `inspect` before continuing.
+
+Leave `DSH_HOME` unset for the default `~/.dsh` folder. For a custom profile or a symbolic link to a profile, set `DSH_HOME` to its absolute path in the same shell before inspecting, installing or removing the skill. The installer rejects empty or relative values and refuses to follow links below the selected root. Project installations use the selected project independently of `DSH_HOME`.
 
 ```bash
-mkdir -p ~/.dsh/skills
-ln -s /absolute/path/to/FBN-demo/.dsh/skills/fbn-session-analysis-dsh ~/.dsh/skills/fbn-session-analysis-dsh
+python3 scripts/install_session_skill.py inspect --harness dsh --scope user
+python3 scripts/install_session_skill.py install --harness dsh --scope user
 ```
 
 Select the skill or ask DSH to use `fbn-session-analysis-dsh` in the conversation you want to analyse. DSH passes that conversation's ID to Bash. The skill opens the matching local log, freezes turns that ended before the invocation and presents three feedback questions in the same chat. Answer or explicitly skip to continue. Dismissing the questions defers the run. Ask for preview only or specify an absolute output folder. In Workspace Write mode, a save outside the chat's workspace requires DSH to allow that directory. The helper checks write access before asking for feedback or running the evaluator. If it reports `output_permission_denied`, use a writable folder, authorise the requested directory through DSH, or request a preview.

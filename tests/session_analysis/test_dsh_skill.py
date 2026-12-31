@@ -131,6 +131,33 @@ class DshSkillTests(unittest.TestCase):
                              json.loads(_file_part(fake.requests[1]["body"])))
             self.assertEqual([call[0] for call in self.worker.requests], ["evidence", "assessment"])
 
+    def test_malformed_upload_error_keeps_completed_analysis_and_saved_report(self):
+        variables = {"FBN_CONFIG_DIR": str(self.root / "config"), "FBN_BASE_URL": "http://127.0.0.1:9",
+                     "FBN_API_KEY": FAKE_KEY}
+        with patch.dict("os.environ", variables):
+            upload_config.save_settings(mode="auto")
+            for status, malformed, expected in ((409, {}, "conflict"), (422, [], "rejected")):
+                with self.subTest(status=status), contextlib.redirect_stderr(StringIO()) as stderr:
+                    reports = self.root / str(status)
+                    reports.mkdir()
+                    destination = ["--output-directory", str(reports)]
+                    body = json.dumps({"code": malformed, "error": "PRIVATE_MESSAGE"}).encode()
+                    with patch.object(upload.Uploader, "_request", return_value=(status, {}, body)) as request:
+                        command = self.inspect(*destination)
+                        code, result, _ = self.invoke(command + ["--feedback-json", "null", *destination])
+                    request.assert_called_once()
+                    self.assertEqual((code, result["status"]), (0, "complete"))
+                    self.assertEqual(result["upload"]["status"], expected)
+                    if status == 422:
+                        self.assertEqual(result["upload"]["rejection_code"], "unknown")
+                    self.assertNotIn("PRIVATE_MESSAGE", json.dumps(result))
+                    self.assertNotIn("PRIVATE_MESSAGE", stderr.getvalue())
+                    saved = Path(result["saved_submission"])
+                    self.assertEqual(list(reports.iterdir()), [saved])
+                    record = json.loads(saved.read_text())
+                    validate_submission(record)
+                    self.assertEqual(record, result["submission"])
+
     def test_explicit_skip_with_preview(self):
         command = self.inspect()
         code, result, _ = self.invoke(command + ["--feedback-json", "null", "--preview"])

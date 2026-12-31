@@ -174,6 +174,19 @@ class UploaderTests(UploadTestCase):
         self.assertIn(('filename="%s.json"' % record["record_id"]).encode(), request["body"])
         self.assertEqual(json.loads(_file_part(request["body"])), record)
 
+    def test_noninteger_receipt_cannot_confirm_revision_one(self):
+        record = fictional_record()
+        client = upload.Uploader(CLOSED_SERVICE, FAKE_KEY)
+        for status, outcome in ((201, "created"), (200, "duplicate")):
+            for revision in (True, 1.0):
+                with self.subTest(status=status, revision=revision):
+                    body = json.dumps({"status": outcome, "recordId": record["record_id"],
+                                       "revision": revision, "id": "cmfictional01"}).encode()
+                    with mock.patch.object(client, "_request", return_value=(status, {}, body)):
+                        result = client.send(record)
+                    self.assertEqual(result["status"], "unexpected_response")
+                    self.assertNotIn("receipt_id", result)
+
     def test_service_outcomes_map_to_fixed_codes_without_echoing_values(self):
         record = fictional_record()
         cases = [
@@ -189,6 +202,8 @@ class UploaderTests(UploadTestCase):
                 fake = self.service(response)
                 self.assertEqual(self.uploader(fake).send(record)["status"], expected)
         fake = self.service((422, {}, {"error": "PRIVATE_MESSAGE", "code": "invalid_structure", "issues": [
+            {"path": "/timing", "code": ["PRIVATE_MESSAGE"]},
+            {"path": "/analytics", "code": {"detail": "PRIVATE_MESSAGE"}},
             {"path": "/analytics/outcomes", "code": "unknown_field"},
             {"path": "/PRIVATE VALUE with spaces", "code": "type"},
             {"path": "/timing", "code": "not-a-code"}]}))
@@ -196,6 +211,34 @@ class UploaderTests(UploadTestCase):
         self.assertEqual((result["status"], result["rejection_code"]), ("rejected", "invalid_structure"))
         self.assertEqual(result["issues"], [{"path": "/analytics/outcomes", "code": "unknown_field"}])
         self.assertNotIn("PRIVATE", json.dumps(result))
+
+    def test_malformed_codes_and_issues_are_filtered_independently(self):
+        record = fictional_record()
+        client = upload.Uploader(CLOSED_SERVICE, FAKE_KEY)
+        valid = {"path": "/timing", "code": "missing"}
+        invalid = {"path": "/analytics", "code": ["PRIVATE_MESSAGE"]}
+        cases = [
+            (422, {"code": {}, "issues": [invalid, valid]},
+             {"status": "rejected", "rejection_code": "unknown", "issues": [valid]}),
+            (422, {"code": "invalid_structure", "issues": valid},
+             {"status": "rejected", "rejection_code": "invalid_structure", "issues": []}),
+            (409, {"code": ["stale_revision"]}, {"status": "conflict"}),
+            (409, {"code": "PRIVATE_MESSAGE"}, {"status": "conflict"}),
+        ]
+        for status, body, expected in cases:
+            with self.subTest(status=status, body=body):
+                response = (status, {}, json.dumps(body).encode())
+                with mock.patch.object(client, "_request", return_value=response) as request:
+                    result = client.send(record)
+                request.assert_called_once()
+                self.assertEqual(result, dict(expected, record_id=record["record_id"], revision=record["revision"]))
+
+    def test_deeply_nested_error_code_uses_rejection_fallback(self):
+        payload = b'{"code":' + b"[" * 2048 + b"]" * 2048 + b"}"
+        fake = self.service((422, {}, payload))
+        result = self.uploader(fake).send(fictional_record())
+        self.assertEqual((result["status"], result["rejection_code"], result["issues"]), ("rejected", "unknown", []))
+        self.assertEqual(len(fake.requests), 1)
 
     def test_rate_limit_waits_only_for_a_bounded_retry_after(self):
         fake = self.service((429, {"Retry-After": "1"}, {"error": "x"}), (201, {}, created))

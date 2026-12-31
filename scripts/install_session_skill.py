@@ -29,6 +29,18 @@ ROUTES = {
 }
 
 
+def _parent_in_scope(base, parent):
+    # Permit an alias for the selected root, but no redirects below it.
+    # Non-strict resolve can leave a looping symlink unchanged on Python 3.13.
+    relative = parent.relative_to(base)
+    folder = base
+    for part in relative.parts:
+        folder = folder / part
+        if folder.is_symlink():
+            return False
+    return parent.resolve() == base.resolve() / relative
+
+
 def _same_link(link, source):
     return link.is_symlink() and link.resolve() == source.resolve()
 
@@ -101,15 +113,15 @@ def run(args):
             return {"status": "unexpected_project", "harness": args.harness}
         base = Path.home()
         link = base / user_path
-        # OpenCode honors XDG_CONFIG_HOME (including isolated profiles).
         if args.harness == "opencode" and os.environ.get("XDG_CONFIG_HOME"):
             base = Path(os.environ["XDG_CONFIG_HOME"]).expanduser().absolute()
             link = base / "opencode/skills/fbn-session-analysis-opencode"
-    # A symlink in a parent path would send a change outside the selected
-    # installation folder. Resolve before creating any directories.
-    try:
-        link.parent.resolve().relative_to(base.resolve())
-    except ValueError:
+        elif args.harness == "dsh" and "DSH_HOME" in os.environ:
+            base = Path(os.environ["DSH_HOME"])
+            if not base.is_absolute():
+                return {"status": "invalid_dsh_home", "harness": args.harness}
+            link = base / "skills" / skill
+    if not _parent_in_scope(base, link.parent):
         return {"status": "installation_folder_outside_scope", "harness": args.harness}
     info = {"harness": args.harness, "scope": args.scope, "skill": skill,
             "installation_folder": str(link), "source": str(source),

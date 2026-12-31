@@ -27,12 +27,13 @@ class InstallSessionSkillTests(unittest.TestCase):
         self.project.mkdir()
         self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home),
                         XDG_CONFIG_HOME=str(self.home / ".config"))
+        self.env.pop("DSH_HOME", None)
 
     def invoke(self, action, harness, scope, *extra, expect=0):
         args = [sys.executable, str(SCRIPT), action, "--harness", harness, "--scope", scope]
         if scope == "project":
             args += ["--project", str(self.project)]
-        result = subprocess.run(args + list(extra), env=self.env, capture_output=True, text=True)
+        result = subprocess.run(args + list(extra), cwd=self.home, env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, expect, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
@@ -90,6 +91,66 @@ class InstallSessionSkillTests(unittest.TestCase):
             self.invoke(action, "antigravity", "user", expect=1)
         self.assertTrue(skill.is_symlink())
         self.assertTrue(original.is_file())
+
+    def test_codex_user_scope_cannot_follow_redirect_into_project_under_home(self):
+        self.project = self.home / "project"
+        self.project.mkdir()
+        (self.project / ".agents").mkdir()
+        (self.home / ".agents").symlink_to(self.project / ".agents", target_is_directory=True)
+        result = self.invoke("install", "codex", "user", expect=1)
+        self.assertEqual(result["status"], "installation_folder_outside_scope")
+        self.assertFalse((self.project / ".agents/skills").exists())
+
+        target = Path(self.invoke("install", "codex", "project")["installation_folder"])
+        original = target.readlink()
+        for action in ("inspect", "remove"):
+            result = self.invoke(action, "codex", "user", expect=1)
+            self.assertEqual(result["status"], "installation_folder_outside_scope")
+            self.assertEqual(target.readlink(), original)
+
+    def test_codex_refuses_looping_parent(self):
+        (self.home / ".agents").symlink_to(".agents", target_is_directory=True)
+        for action in ("inspect", "install", "remove"):
+            result = self.invoke(action, "codex", "user", expect=1)
+            self.assertEqual(result["status"], "installation_folder_outside_scope")
+
+    def test_dsh_user_operations_only_touch_selected_profile(self):
+        default = Path(self.invoke("install", "dsh", "user")["installation_folder"])
+        original = default.readlink()
+        profile = Path(self.temp.name) / "selected profile"
+        self.env["DSH_HOME"] = str(profile)
+        target = profile / "skills/fbn-session-analysis-dsh"
+        self.assertEqual(self.invoke("inspect", "dsh", "user")["status"], "not_installed")
+        self.assertFalse(profile.exists())
+        for action in ("install", "inspect", "remove"):
+            result = self.invoke(action, "dsh", "user")
+            self.assertEqual(Path(result["installation_folder"]), target)
+            self.assertEqual(result["status"], "removed" if action == "remove" else "installed")
+            self.assertEqual(target.is_symlink(), action != "remove")
+            self.assertEqual(default.readlink(), original)
+
+    def test_dsh_allows_profile_alias_but_refuses_redirected_skills(self):
+        alias = self.home / "alias"
+        alias.symlink_to(self.project, target_is_directory=True)
+        self.env["DSH_HOME"] = str(alias)
+        self.assertEqual(self.invoke("install", "dsh", "user")["status"], "installed")
+        skills = self.project / "skills"
+        moved = skills.rename(self.project / "other")
+        skills.symlink_to(moved, target_is_directory=True)
+        result = self.invoke("remove", "dsh", "user", expect=1)
+        self.assertEqual(result["status"], "installation_folder_outside_scope")
+        self.assertTrue((moved / "fbn-session-analysis-dsh").is_symlink())
+
+    def test_invalid_dsh_home_blocks_user_operations_only(self):
+        for profile in ("", "relative-profile"):
+            self.env["DSH_HOME"] = profile
+            for action in ("inspect", "install", "remove"):
+                result = self.invoke(action, "dsh", "user", expect=1)
+                self.assertEqual(result["status"], "invalid_dsh_home")
+        self.assertFalse((self.home / ".dsh").exists())
+        self.assertFalse((self.home / "relative-profile").exists())
+        self.assertEqual(self.invoke("install", "dsh", "project")["status"], "installed")
+        self.assertTrue((self.project / PATHS["dsh"][1]).is_symlink())
 
     def test_clean_existing_reinstall_and_shared_removal_for_every_harness(self):
         for scope, base, idx in (("user", self.home, 0), ("project", self.project, 1)):
