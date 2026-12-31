@@ -66,8 +66,8 @@ def main(argv=None):
                 record = attach_feedback(record, json.loads(args.feedback_json))
                 upload = None
                 if save_submission:
-                    atomic_write_json(submission_path or args.submission_file, record, validator=validate_submission)
-                    upload = after_feedback(record)
+                    saved = atomic_write_json(submission_path or args.submission_file, record, validator=validate_submission)
+                    upload = after_feedback(record, path=saved)
                 _emit({"status": "complete", "valid": True, "submission": record, "upload": upload})
                 return 0
             _emit({"status": "complete", "valid": True, "submission": record})

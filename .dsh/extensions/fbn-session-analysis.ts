@@ -227,25 +227,35 @@ export async function resolveUpload(upload: JsonObject | undefined, checkout: st
     if (value === null) return { status: 'no_answer' }
     upload = await decide(checkout, upload.file, question.field, value, fingerprint, signal, config)
   }
+  // Keep any receipt, but never suggest retrying with a replacement fingerprint.
+  if (upload?.retry && upload.fingerprint !== fingerprint) return { ...upload, retry: undefined }
   return upload
 }
 
 export function uploadLine(upload: JsonObject | undefined): string | undefined {
   if (!upload || typeof upload.status !== 'string') return undefined
   const code = /^[a-z][a-z0-9_]{0,80}$/.test(upload.status) ? upload.status : 'unknown'
+  const retry = upload.retry && typeof upload.file === 'string' && upload.file
+    && typeof upload.fingerprint === 'string' && /^[a-f0-9]{64}$/.test(upload.fingerprint)
+    ? ` To retry the same report, replace FILE with the quoted saved path in \`python3 -m fbn upload retry FILE --fingerprint ${upload.fingerprint}\`.` : ''
+  const historyWarning = upload.history_status === 'not_recorded'
+    ? ' Local upload history could not be recorded; preserve the receipt and saved report.' + retry : ''
+  if (upload.confirmation === 'unconfirmed') return `Upload unconfirmed (${code}).${retry}`
+  if (code === 'upload_history_permission_denied') return `Not sent: local upload history is not writable.${retry}`
   switch (code) {
-    case 'uploaded': return `Uploaded to FBN${typeof upload.receipt_id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(upload.receipt_id) ? ` (receipt ${upload.receipt_id})` : ''}.`
-    case 'duplicate': return 'Already uploaded to FBN.'
-    case 'declined': return 'Not uploaded: you chose not to upload this summary.'
+    case 'uploaded': return `Uploaded to FBN${typeof upload.receipt_id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(upload.receipt_id) ? ` (receipt ${upload.receipt_id})` : ''}.${historyWarning}`
+    case 'duplicate': return 'Already uploaded to FBN.' + historyWarning
+    case 'declined': return 'Not uploaded: you chose not to upload this report.'
     case 'off': return upload.mode === 'never' ? 'Uploads are off (mode: never).' : undefined
     case 'not_saved': return undefined
-    case 'submission_changed': return 'Not uploaded. The saved summary changed. Review it again before sharing.'
-    case 'invalid_upload_question': return 'Not uploaded. The upload question was incomplete. Review the summary again.'
+    case 'upload_mode_changed': return 'Not uploaded. The upload setting changed. Review your settings and the report again.'
+    case 'submission_changed': return 'Not uploaded. The saved report changed. Review it again before sharing.'
+    case 'invalid_upload_question': return 'Not uploaded. The upload question was incomplete. Review the report again.'
     case 'no_answer': return 'Not uploaded: the upload question was dismissed.'
     case 'setup_incomplete':
     case 'unauthorized':
       return 'Not uploaded: run `python3 -m fbn login` in your own terminal to connect your account in the browser (never paste a key into a chat).'
-    default: return `Not uploaded (${code}). You can retry later with \`python3 -m fbn upload send FILE\`.`
+    default: return `Not uploaded (${code}).${retry}`
   }
 }
 

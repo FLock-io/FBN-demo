@@ -94,6 +94,8 @@ class ChatSkillTests(unittest.TestCase):
                     target = Path(folder) / "not-yet-created"
                     code, saved = run(helper, ["finalize", "--output-directory", str(target)], cwd, final)
                     self.assertEqual((code, saved["status"]), (0, "complete"), saved)
+                    if surface != "claude-code":
+                        self.assertEqual(saved["upload"], {"mode": "unset", "status": "unsupported_surface"})
                     path = Path(saved["saved_submission"])
                     self.assertEqual(path.parent, target)
                     self.assert_private_free(path, submission["record_id"], private_texts)
@@ -196,11 +198,11 @@ class ChatSkillTests(unittest.TestCase):
                     self.assertEqual(block["file"], done["saved_submission"])
                     self.assertEqual(block["fingerprint"], fingerprint(done["submission"]))
                     self.assertNotIn("hint", block)
-            # The retry after a login names that file; a key that still fails asks again rather than hinting.
-            retry = ["upload", "--file", block["file"], "--field", "share", "--value", "upload",
-                     "--fingerprint", block["fingerprint"]]
-            again = run(SOURCE_HELPER, retry, ROOT, environ=dict(environ, FBN_API_KEY=FAKE_KEY))[1]
-            self.assertEqual((again["status"], again["question"]["field"], again["file"]), ("unauthorized", "connect", block["file"]))
+            # Login was offered once. The guarded account command never asks a second time.
+            retry = ["account", "retry", block["file"], "--fingerprint", block["fingerprint"]]
+            code, again = run(SOURCE_HELPER, retry, ROOT, environ=dict(environ, FBN_API_KEY=FAKE_KEY))
+            self.assertEqual((code, again["status"], again["file"]), (1, "unauthorized", block["file"]))
+            self.assertNotIn("question", again)
             self.assertEqual(again["fingerprint"], block["fingerprint"])
             saved = Path(block["file"])
             original = saved.read_bytes()
@@ -212,6 +214,27 @@ class ChatSkillTests(unittest.TestCase):
             saved.write_bytes(original)
             sent = run(SOURCE_HELPER, retry, ROOT, environ=dict(environ, FBN_API_KEY=FAKE_KEY))[1]
             self.assertEqual((sent["status"], "question" in sent), ("uploaded", False))
+
+    def test_never_invalidates_pending_choices_and_retries(self):
+        envelope = run(SOURCE_HELPER, ["contracts"], ROOT)[1]["example_envelope"]
+        envelope["surface"] = "claude-code"
+        submission = run(SOURCE_HELPER, ["preview"], ROOT, envelope)[1]["submission"]
+        service = FakeService([(201, {}, created)])
+        self.addCleanup(service.close)
+        with tempfile.TemporaryDirectory() as folder:
+            env = {"FBN_CONFIG_DIR": folder + "/config", "FBN_BASE_URL": service.url, "FBN_API_KEY": FAKE_KEY}
+            run(SOURCE_HELPER, ["account", "mode", "ask"], folder, environ=env)
+            _, done = run(SOURCE_HELPER, ["finalize", "--output-directory", folder], folder,
+                          {"submission": submission, "feedback": FEEDBACK}, env)
+            block = done["upload"]
+            self.assertEqual(block["status"], "awaiting_decision")
+            run(SOURCE_HELPER, ["account", "mode", "never"], folder, environ=env)
+            for args in (["upload", "--file", block["file"], "--field", "share", "--value", "upload"],
+                         ["account", "retry", block["file"]]):
+                code, refused = run(SOURCE_HELPER, [*args, "--fingerprint", block["fingerprint"]], folder, environ=env)
+                self.assertEqual((code, refused["status"], refused["mode"]), (1, "upload_mode_changed", "never"))
+                self.assertNotIn("question", refused)
+            self.assertEqual(service.requests, [])
 
     def test_source_helper_previews_and_finalizes(self):
         self.assert_round_trip(SOURCE_HELPER, ROOT)

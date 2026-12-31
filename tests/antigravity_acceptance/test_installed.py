@@ -12,7 +12,7 @@ from tests.antigravity_acceptance.isolation import child_environment
 from tests.session_analysis import test_antigravity_live as live
 from tests.session_analysis.test_antigravity_install import SCRIPTS
 from tests.session_analysis.test_gemini_transport import response
-from tests.session_analysis.test_upload import FAKE_KEY, FakeService, _file_part, created
+from tests.session_analysis.test_upload import FAKE_KEY, FakeService, _file_part, created, duplicate
 
 
 def fake_client(host):
@@ -65,14 +65,21 @@ class InstalledWorkflowTests(unittest.TestCase):
             [*session, "run", "--checkpoint", "CHECKPOINT"],
             ["python3", str(SCRIPTS / "fbn_upload.py"), "decide", "--file", "SAVED_PATH",
              "--field", "FIELD", "--value", "VALUE", "--fingerprint", "FINGERPRINT"],
+            ["python3", str(SCRIPTS / "fbn_upload.py"), "retry", "SAVED_PATH", "--fingerprint", "FINGERPRINT"],
         ])
-        self.inspect, self.analyze, self.decide = commands
-        upload_step = instructions.split("\n5. ", 1)[1]
+        self.inspect, self.analyze, self.decide, self.retry = commands
+        upload_step, recovery = instructions.split("\n5. ", 1)[1].split("\n6. ", 1)
         self.assertIn("ask_question", upload_step)
         self.assertIn("upload.fingerprint", upload_step)
         self.assertIn("second upload question", upload_step)
         self.assertIn("without an explicit choice", upload_step)
+        self.assertIn("submission_changed", upload_step)
+        self.assertIn("upload_mode_changed", upload_step)
+        self.assertIn("upload.fingerprint", recovery)
+        self.assertIn("upload_mode_changed", recovery)
         self.assertRegex(upload_step.lower(), r"dismiss\w*[^.]*stop")
+        self.assertIn("only with explicit approval", recovery)
+        self.assertIn("Never retry after `submission_changed` or a declined upload", recovery)
 
     def command(self, argv, expected=0):
         proc = subprocess.run(argv, env={**self.env, **self.host.environment}, cwd=self.workspace,
@@ -168,3 +175,71 @@ class InstalledWorkflowTests(unittest.TestCase):
         share = self.command(self.choice(setup, "ask"))
         self.assert_no_consent(share)
         self.assertEqual(json.loads(self.saved.read_bytes()), self.record)
+
+    def switch_to_never(self):
+        # Use a separate command, as if the user changed the setting in another terminal.
+        reply = self.command([*self.decide[:2], "mode", "never"])
+        self.assertEqual(reply["mode"], "never")
+
+    def assert_stale_choice_blocked(self, question, answer):
+        ledger = upload_config.config_directory(self.env) / "uploads.json"
+        upload_config.record_upload(self.record["record_id"], self.record["revision"], "unreachable",
+                                    environ=self.env)
+        before = ledger.read_bytes()
+        result = self.command(self.choice(question, answer), expected=1)
+        self.assertEqual(result, {"mode": "never", "status": "upload_mode_changed"})
+        self.assertEqual(upload_config.load_settings(self.env).mode, "never")
+        self.assertEqual(ledger.read_bytes(), before)
+        self.assertEqual(self.service.requests, [])
+        self.assertEqual(json.loads(self.saved.read_bytes()), self.record)
+
+    def test_never_in_another_terminal_prevents_first_use_auto(self):
+        setup = self.save()
+        self.switch_to_never()
+        self.assert_stale_choice_blocked(setup, "auto")
+
+    def test_never_in_another_terminal_invalidates_the_share_prompt(self):
+        share = self.ask()
+        self.switch_to_never()
+        for answer in ("upload", "decline"):
+            with self.subTest(answer=answer):
+                self.assert_stale_choice_blocked(share, answer)
+
+    def automatic_upload_without_receipt(self):
+        setup = self.save()
+        self.service.responses[:] = [(201, {}, {"status": "created"}), (200, {}, duplicate)]
+        attempt = self.command(self.choice(setup, "auto"), expected=1)
+        self.assertEqual(attempt["confirmation"], "unconfirmed")
+        self.assertTrue(attempt["retry"])
+        self.assertEqual(attempt["fingerprint"], setup["fingerprint"])
+        self.assertEqual(attempt["file"], str(self.saved))
+        values = {"SAVED_PATH": attempt["file"], "FINGERPRINT": attempt["fingerprint"]}
+        return [values.get(arg, arg) for arg in self.retry]
+
+    def test_never_in_another_terminal_stops_automatic_upload_recovery(self):
+        retry = self.automatic_upload_without_receipt()
+        history = upload_config.read_ledger(self.env)
+        self.switch_to_never()
+        self.assertEqual(self.command(retry, expected=1), {"mode": "never", "status": "upload_mode_changed"})
+        self.assertEqual(upload_config.load_settings(self.env).mode, "never")
+        self.assertEqual(upload_config.read_ledger(self.env), history)
+        self.assertEqual([json.loads(_file_part(req["body"])) for req in self.service.requests], [self.record])
+        self.assertEqual((self.host.root / "calls").read_text().splitlines(), ["evidence", "assessment"])
+
+    def test_automatic_recovery_accepts_only_the_original_answers(self):
+        retry = self.automatic_upload_without_receipt()
+        history = upload_config.read_ledger(self.env)
+        revised = attach_feedback(self.record, {"will_use": False, "happy_with_work": None, "worked_score": 1})
+        edited = dict(self.record, human_feedback=revised["human_feedback"])
+        for changed in (edited, revised):
+            self.saved.write_text(json.dumps(validate_submission(changed)))
+            self.assertEqual(self.command(retry, expected=1)["status"], "submission_changed")
+            self.assertEqual(upload_config.read_ledger(self.env), history)
+            self.assertEqual(len(self.service.requests), 1)
+        self.saved.write_text(json.dumps(self.record))
+        result = self.command(retry)
+        self.assertEqual((result["status"], result["confirmation"]), ("duplicate", "confirmed"))
+        self.assertEqual(upload_config.confirmed_revision(self.record["record_id"], self.env), self.record["revision"])
+        self.assertEqual([json.loads(_file_part(req["body"])) for req in self.service.requests],
+                         [self.record, self.record])
+        self.assertEqual((self.host.root / "calls").read_text().splitlines(), ["evidence", "assessment"])

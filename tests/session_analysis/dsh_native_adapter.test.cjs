@@ -233,3 +233,21 @@ test('a dismissed or malformed upload answer sends nothing', async () => {
   }
   assert.throws(() => adapter.uploadForm({ ...shareQuestion, field: 'will_use' }), /invalid_upload_question/);
 });
+
+test('only the original fingerprint enables recovery advice after an unconfirmed send', async () => {
+  const failure = { status: 'unexpected_response', confirmation: 'unconfirmed', retry: true,
+    file: awaiting.file, fingerprint: awaiting.fingerprint };
+  assert.ok(adapter.uploadLine(failure).includes(`upload retry FILE --fingerprint ${awaiting.fingerprint}`));
+  for (const change of [{ fingerprint: undefined }, { fingerprint: 'bad' }, { retry: undefined }]) {
+    assert.doesNotMatch(adapter.uploadLine({ ...failure, ...change }), /retry FILE|send FILE/);
+  }
+  const ask = async () => ({ answers: [{ id: 'share', selected: ['Upload'] }] });
+  const changed = await adapter.resolveUpload(awaiting, '/fictional', ask,
+    async () => ({ ...failure, fingerprint: 'b'.repeat(64) }), rootSignal());
+  assert.match(adapter.uploadLine(changed), /unconfirmed/);
+  assert.doesNotMatch(adapter.uploadLine(changed), /retry FILE|send FILE/);
+  for (const status of ['declined', 'submission_changed', 'upload_mode_changed']) {
+    assert.doesNotMatch(adapter.uploadLine({ ...awaiting, status, retry: true }), /retry FILE|send FILE/);
+  }
+  assert.match(adapter.uploadLine({ status: 'upload_mode_changed' }), /upload setting changed/i);
+});

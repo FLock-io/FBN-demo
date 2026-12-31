@@ -6,7 +6,7 @@ service address and key only from user settings or the environment, and reports
 fixed status codes. Server messages, the key and request details never reach
 output.
 """
-from copy import deepcopy
+from copy import copy, deepcopy
 import json
 from pathlib import Path
 import re
@@ -77,15 +77,24 @@ def _block(mode, status, **extra):
 class Uploader:
     """One configured client. The key stays inside this object."""
 
-    def __init__(self, base_url, api_key, *, timeout=60, retries=3, max_wait=120, sleep=time.sleep):
+    def __init__(self, base_url, api_key, *, timeout=60, retries=3, max_wait=120, sleep=time.sleep,
+                 retry_allowed=None):
         self._base_url = config.normalize_base_url(base_url)
         if not isinstance(api_key, str) or not config.API_KEY.fullmatch(api_key):
             raise config.UploadConfigError("invalid_api_key_format")
         self._api_key = api_key
         self.timeout, self.retries, self.max_wait, self._sleep = timeout, retries, max_wait, sleep
+        self._retry_allowed = retry_allowed
 
     def __repr__(self):
         return "Uploader(%r)" % self._base_url
+
+    def with_retry_guard(self, allowed):
+        """Add this report's consent check without changing a reusable client."""
+        client = copy(self)
+        previous = self._retry_allowed
+        client._retry_allowed = allowed if previous is None else lambda: previous() and allowed()
+        return client
 
     def _request(self, method, path, body=None, content_type=None):
         request = urllib.request.Request(self._base_url + path, data=body, method=method)
@@ -104,6 +113,14 @@ class Uploader:
             finally:
                 error.close()
 
+    def _wait_for_retry(self, seconds):
+        if self._retry_allowed is not None and not self._retry_allowed():
+            return False
+        self._sleep(seconds)
+        # A request may already have reached the service. Preserve its outcome
+        # if a new preference prevents another attempt.
+        return self._retry_allowed is None or self._retry_allowed()
+
     def _attempts(self, method, path, body=None, content_type=None):
         """Return (status, headers, raw, failure) after the allowed retries."""
         delay = 2
@@ -112,9 +129,8 @@ class Uploader:
             try:
                 status, headers, raw = self._request(method, path, body, content_type)
             except (OSError, HTTPException, socket.timeout, ValueError):
-                if last:
+                if last or not self._wait_for_retry(delay):
                     return None, None, b"", "unreachable"
-                self._sleep(delay)
                 delay *= 2
                 continue
             if status == 429:
@@ -122,14 +138,12 @@ class Uploader:
                     wait = int(headers.get("Retry-After", ""))
                 except (TypeError, ValueError):
                     wait = 60
-                if last or not 0 <= wait <= self.max_wait:
+                if last or not 0 <= wait <= self.max_wait or not self._wait_for_retry(max(wait, 1)):
                     return status, headers, raw, "rate_limited"
-                self._sleep(max(wait, 1))
                 continue
             if status >= 500:
-                if last:
+                if last or not self._wait_for_retry(delay):
                     return status, headers, raw, "server_error"
-                self._sleep(delay)
                 delay *= 2
                 continue
             return status, headers, raw, None
@@ -211,21 +225,70 @@ def configured_uploader(environ=None, **options):
 IN_SESSION = {"timeout": 30, "retries": 2, "max_wait": 30}
 
 
-def send_record(record, *, environ=None, uploader=None, settings=None, **options):
+def send_record(record, *, environ=None, uploader=None, settings=None, expected_mode=None, **options):
     """Send one record with the configured service and update the ledger."""
+    if expected_mode is not None:
+        def retry_allowed():
+            return config.load_settings(environ).mode == expected_mode
+
+        if uploader is None:
+            options["retry_allowed"] = retry_allowed
+        elif isinstance(uploader, Uploader):
+            uploader = uploader.with_retry_guard(retry_allowed)
+
+    result = _send_with_history(record, environ, uploader, settings, expected_mode, options)
+    # A last attempt, rejected key or receipt can arrive after the user
+    # revokes consent. Keep the outcome but suppress obsolete login advice.
+    if expected_mode is not None:
+        current = config.load_settings(environ).mode
+        if current != expected_mode and result["status"] in {"unauthorized", "setup_incomplete"}:
+            return _block(current, "upload_mode_changed")
+        result["mode"] = current or "unset"
+    return result
+
+
+def _send_with_history(record, environ, uploader, settings, expected_mode, options):
     if uploader is None:
         uploader, settings = configured_uploader(environ, **options)
-    settings = settings or config.load_settings(environ)
+    elif expected_mode is not None or settings is None:
+        settings = config.load_settings(environ)
+    if expected_mode is not None and settings.mode != expected_mode:
+        return _block(settings.mode, "upload_mode_changed")
     if uploader is None:
         return _block(settings.mode, "setup_incomplete", missing=settings.missing, hint=SETUP_HINT)
+    # Do not send when the history cannot be written. In particular, DSH
+    # workspace access may allow the report but deny the user config folder.
+    history_writable = True
+    try:
+        config.check_ledger_writable(environ)
+    except (OSError, config.UploadConfigError):
+        history_writable = False
+    # Check even on a failed probe. A newer Never choice also invalidates
+    # recovery advice that would otherwise be based on an earlier preference.
+    if expected_mode is not None:
+        settings = config.load_settings(environ)
+        if settings.mode != expected_mode:
+            return _block(settings.mode, "upload_mode_changed")
+    if not history_writable:
+        return _block(settings.mode, "upload_history_permission_denied",
+                      record_id=record.get("record_id"), revision=record.get("revision"),
+                      history_status="not_recorded", confirmation="not_attempted")
     sent = uploader.send(record)
+    extra = {key: sent.get(key) for key in ("record_id", "receipt_id", "revision", "rejection_code", "issues")}
     if sent.get("revision") is not None:
-        config.record_upload(sent["record_id"], sent["revision"], sent["status"], sent.get("receipt_id"), environ)
-    extra = {key: sent.get(key) for key in ("receipt_id", "revision", "rejection_code", "issues")}
+        try:
+            config.record_upload(sent["record_id"], sent["revision"], sent["status"], sent.get("receipt_id"), environ)
+        except (OSError, config.UploadConfigError):
+            # Remote acceptance is independent of the local ledger. Returning
+            # the receipt prevents a committed report from looking like failed
+            # evaluation. Re-send ONLY that saved record/revision if needed.
+            extra["history_status"] = "not_recorded"
+    if sent["status"] in config.CONFIRMED:
+        extra["confirmation"] = "confirmed"
+    elif sent["status"] in RETRYABLE:
+        extra["confirmation"] = "unconfirmed"
     if sent["status"] == "unauthorized":
         extra["hint"] = SETUP_HINT
-    if sent["status"] in RETRYABLE:
-        extra["retry"] = "python3 -m fbn upload send FILE"
     return _block(settings.mode, sent["status"], **extra)
 
 
@@ -244,13 +307,29 @@ def read_submission_file(path):
         return None
 
 
-def _send_reviewed(record, fingerprint, *, environ, uploader, settings, interactive):
-    """Keep login retries bound to the same validated report as the initial attempt."""
+def _send_reviewed(record, fingerprint, path, *, environ, uploader, settings, interactive, explicit=False):
+    """Bind recovery to the same validated report, even without a receipt."""
     options = IN_SESSION if interactive else {}
-    block = send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None, **options)
-    if block["status"] in {"setup_incomplete", "unauthorized"}:
+    block = send_record(record, environ=environ, uploader=uploader, settings=settings,
+                        expected_mode=None if explicit else settings.mode, **options)
+    retry = (block["status"] in RETRYABLE or block["status"] == "upload_history_permission_denied"
+             or (block.get("confirmation") == "confirmed" and block.get("history_status") == "not_recorded"))
+    if retry or block["status"] in {"setup_incomplete", "unauthorized"}:
         block["fingerprint"] = fingerprint
+        if path is not None:
+            block["file"] = str(path)
+        if retry and path is not None and block["mode"] in {"ask", "auto"}:
+            block["retry"] = "python3 -m fbn upload retry FILE --fingerprint FINGERPRINT"
     return block
+
+
+def send_saved_file(path, *, environ=None):
+    """An explicit standalone send reviews the file as it is now. Bind any retry to that snapshot."""
+    record = read_submission_file(path)
+    if record is None:
+        return _block(config.load_settings(environ).mode, "invalid_local")
+    return _send_reviewed(record, report_fingerprint(record), path, environ=environ, uploader=None,
+                          settings=None, interactive=False, explicit=True)
 
 
 def after_save(result, *, interactive, explicit=False, environ=None, uploader=None):
@@ -278,47 +357,75 @@ def after_save(result, *, interactive, explicit=False, environ=None, uploader=No
         return _block(mode, "setup_required", question=deepcopy(MODE_QUESTION), file=saved, fingerprint=fingerprint)
     if not explicit and mode == "ask":
         return _block(mode, "awaiting_decision", question=deepcopy(SHARE_QUESTION), file=saved, fingerprint=fingerprint)
-    return _send_reviewed(record, fingerprint, environ=environ, uploader=uploader, settings=settings,
+    return _send_reviewed(record, fingerprint, saved, environ=environ, uploader=uploader, settings=settings,
+                          interactive=interactive, explicit=explicit)
+
+
+def _reviewed_file(path, fingerprint):
+    """Read once, before changing preferences or history. Send this exact object."""
+    if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+        return None, "invalid_decision"
+    record = read_submission_file(path)
+    if record is None:
+        return None, "invalid_local"
+    if report_fingerprint(record) != fingerprint:
+        return None, "submission_changed"
+    return record, None
+
+
+def retry_reviewed(path, *, fingerprint=None, environ=None, uploader=None, interactive=True):
+    """Retry a previously approved upload without answering a new share question."""
+    record, error = _reviewed_file(path, fingerprint)
+    settings = config.load_settings(environ)
+    if error:
+        return _block(settings.mode, error)
+    if settings.mode not in {"ask", "auto"}:
+        return _block(settings.mode, "upload_mode_changed")
+    return _send_reviewed(record, fingerprint, path, environ=environ, uploader=uploader, settings=settings,
                           interactive=interactive)
 
 
 def apply_decision(path, field, value, *, fingerprint=None, environ=None, uploader=None, interactive=True):
-    """Bind an explicit choice to the complete restricted report shown to the user."""
+    """Apply a choice only while both the report and the question remain current."""
+    record, error = _reviewed_file(path, fingerprint)
     settings = config.load_settings(environ)
-    if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
-        return _block(settings.mode, "invalid_decision")
-    # Read once, before changing any preference or ledger entry. Send this exact object.
-    record = read_submission_file(path)
-    if record is None:
-        return _block(settings.mode, "invalid_local")
-    if report_fingerprint(record) != fingerprint:
-        return _block(settings.mode, "submission_changed")
+    if error:
+        return _block(settings.mode, error)
     if field == MODE_QUESTION["field"] and value in config.MODES:
-        settings = config.save_settings(mode=value, environ=environ)
+        if settings.mode is not None:
+            return _block(settings.mode, "upload_mode_changed")
+        settings = config.save_settings(mode=value, environ=environ, only_if_unset=True)
+        if settings is None or settings.mode != value:
+            return _block(config.load_settings(environ).mode, "upload_mode_changed")
         if value == "never":
             return _block("never", "off")
         if value == "ask":
             return _block("ask", "awaiting_decision", question=deepcopy(SHARE_QUESTION), file=str(path),
                           fingerprint=fingerprint)
-        value, field = "upload", SHARE_QUESTION["field"]
-    if field != SHARE_QUESTION["field"] or value not in {"upload", "decline"}:
+    elif field != SHARE_QUESTION["field"] or value not in {"upload", "decline"}:
         return _block(settings.mode, "invalid_decision")
+    elif settings.mode != "ask":
+        return _block(settings.mode, "upload_mode_changed")
     if value == "decline":
-        config.record_upload(record["record_id"], record["revision"], "declined", environ=environ)
+        try:
+            config.record_upload(record["record_id"], record["revision"], "declined", environ=environ)
+        except (OSError, config.UploadConfigError):
+            return _block(settings.mode, "declined", history_status="not_recorded", file=str(path))
         return _block(settings.mode, "declined")
-    return _send_reviewed(record, fingerprint, environ=environ, uploader=uploader, settings=settings,
+    return _send_reviewed(record, fingerprint, path, environ=environ, uploader=uploader, settings=settings,
                           interactive=interactive)
 
 
-def after_feedback(record, *, environ=None, uploader=None):
-    """A later feedback revision follows an earlier upload only in auto mode."""
+def after_feedback(record, *, path=None, environ=None, uploader=None):
+    """Follow a confirmed upload only in auto mode. Recovery requires the revision's saved path."""
     settings = config.load_settings(environ)
     previous = config.confirmed_revision(record.get("record_id"), environ)
     if previous is None or previous >= record.get("revision", 0):
         return _block(settings.mode, "off")
     if settings.mode != "auto":
-        return _block(settings.mode, "revision_not_uploaded", retry="python3 -m fbn upload send FILE")
-    return send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None)
+        return _block(settings.mode, "revision_not_uploaded")
+    return _send_reviewed(record, report_fingerprint(record), path, environ=environ, uploader=uploader,
+                          settings=settings, interactive=False)
 
 
 def answer_value(question, label):

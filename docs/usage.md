@@ -258,9 +258,11 @@ python3 -m fbn upload status
 
 Keys are created by signing in with Google at `https://benchmark.flock.io`, which is also the built-in service address. `setup --base-url ADDRESS` stores another address, for example a local test copy, and giving the default address again removes that override. `FBN_BASE_URL` overrides both for one shell without being saved. An address must use `https://`; plain `http://` is accepted only for a loopback address used in local testing.
 
-Settings live in `~/.config/fbn/` (or `FBN_CONFIG_DIR`): `upload.json` holds the mode and any address override, `credentials.json` holds the key with owner-only permissions and `uploads.json` is the upload ledger. `FBN_API_KEY` overrides the stored key without being saved. `setup` refuses to run without a terminal and reports `terminal_required`; `status` never prints the key or any part of it.
+Settings live in `~/.config/fbn/` (or `FBN_CONFIG_DIR`): `upload.json` holds the mode and any address override, `credentials.json` holds the key with owner-only permissions and `uploads.json` is the upload ledger. The empty `upload.lock` file coordinates simultaneous preference changes. If you see `upload_settings_busy`, check the current mode before making a new choice. `FBN_API_KEY` overrides the stored key without being saved. `setup` refuses to run without a terminal and reports `terminal_required`; `status` never prints the key or any part of it.
 
-An upload question applies only to the report shown for that choice. If the file changes before you answer, the helper returns `submission_changed` and sends nothing. Review the updated file before choosing to share it. A login retry also checks the original upload fingerprint.
+An upload question applies only to the report and setting shown at the time. A changed report returns `submission_changed`. An obsolete setup or sharing question returns `upload_mode_changed`. Both stop without sending or changing settings. Review the report and current setting again.
+
+When the helper offers recovery after login, a missing receipt or a history error, retry only with explicit approval. Use the original `upload.file` and `upload.fingerprint` below. If either is missing or has changed, stop for fresh review. A retry is unavailable while the mode is unset or `never`. A file and fingerprint can still identify a failed standalone or batch send. Only the `retry` field offers recovery after a missing receipt or history error. The separate `send` command starts a new request for the files as they are now.
 
 After a saved current-conversation run, the mode decides the next step. `ask` presents one choice (upload or don't). `auto` sends at once. `never` does nothing. If no mode has been chosen, the run asks for one first. Each host asks in its own form: Codex's choice prompt or MCP form, the OpenCode session form, the DSH question form, the Antigravity questionnaire, the pi menu and Claude Code's question tool. Dismissing the question sends nothing and the result reports `no_answer`. If the key is missing or the service rejects it, in `auto` mode too, Claude Code asks whether to connect in the browser, then sends the saved report. Claude chat and Cowork report `unsupported_surface`. The upload step runs after the submission is saved, so an upload failure never removes or changes the saved file.
 
@@ -269,11 +271,16 @@ Batch runs never ask. They upload only when `--upload` is given, which requires 
 ```bash
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE --upload
 python3 -m fbn upload pending [--root FOLDER]   # saved submissions whose latest revision is not confirmed
-python3 -m fbn upload send FILE...              # send or resend saved submissions
+python3 -m fbn upload retry "FILE" --fingerprint FINGERPRINT
+python3 -m fbn upload send FILE...              # explicitly send the current saved files
 python3 -m fbn upload remove-key
 ```
 
 Sending a revision again is safe: the service answers `duplicate` and the ledger records it as confirmed. Adding feedback with `--operation feedback` creates a new revision. In `auto` mode it is sent only if an earlier revision of the record was confirmed; otherwise the result reports `revision_not_uploaded` and `upload send` sends it. The service rejects a revision older than the one it holds (`stale_revision`) and a different record under an existing revision (`revision_conflict`). Network failures, server errors and rate limits are retried a bounded number of times. Apart from `login` and `setup`, every command prints one JSON line with a `status` field, an optional `hint` and, for uploads, the service receipt identifier.
+
+If you switch to `never` while an in-session upload is waiting to try again, the client stops before the next request. A request already sent may still reach the service. Without a receipt its outcome remains unconfirmed.
+
+The host must obtain your approval before calling `retry`. The command checks the current mode and uses the fingerprint to verify the report. It cannot independently verify that you answered a prompt.
 
 The web reviewer and the hosted demonstration never upload. The service has no deletion path yet. Its interface is documented in the fbn-ui repository (`docs/upload-api.md`).
 

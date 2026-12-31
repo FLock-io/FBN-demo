@@ -270,7 +270,7 @@ def main(argv=None):
     save.add_argument("--output-directory")
     save.add_argument("--no-save", action="store_true")
     account = commands.add_parser("account", add_help=False,
-                                  help="Claude Code only: login, or upload settings and saved reports (status, mode, pending, send).")
+                                  help="Claude Code only: login, or upload settings and saved reports (status, mode, pending, send, retry).")
     account.add_argument("arguments", nargs=argparse.REMAINDER)
     decide = commands.add_parser("upload", help="Claude Code only: apply one explicit answer to the upload question.")
     decide.add_argument("--file", required=True)
@@ -286,7 +286,7 @@ def main(argv=None):
             block = apply_decision(Path(args.file), args.field, args.value, fingerprint=args.fingerprint)
             result = _offer_login(block, args.file)
             print(json.dumps(result, ensure_ascii=False, allow_nan=False))
-            return 1 if result["status"] in {"submission_changed", "invalid_local", "invalid_decision"} else 0
+            return 1 if result["status"] in {"submission_changed", "upload_mode_changed", "invalid_local", "invalid_decision"} else 0
         if args.command == "contracts":
             result = {"narrative_evidence": SUMMARY_EVIDENCE_SCHEMA, "assessment": ASSESSMENT_SCHEMA,
                       "example_envelope": example_envelope()}
