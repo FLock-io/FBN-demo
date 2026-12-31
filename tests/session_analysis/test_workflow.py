@@ -75,6 +75,22 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(result.submission["work_usage"]["total_tokens"], 9000)
         self.assertEqual(result.submission["provenance"]["evaluation_usage"]["total_tokens"], 30)
 
+    def test_invalid_usage_reports_safe_code_without_publication(self):
+        self.data["usage"]["resources"].update(input_tokens=2, cached_input_tokens=3)
+        result = self.run_workflow(policy=OutputPolicy(True, self.root / "report.json"))
+        self.assertEqual(result.error_code, "submission_invalid_usage_counts")
+        self.assertEqual(result.stages["submission"], "failed")
+        self.assertEqual(result.stages["publication"], "pending")
+        self.assertIsNone(result.submission)
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_unrecognized_submission_error_does_not_expose_details(self):
+        from fbn.session_analysis.submission import SubmissionError
+        with patch("fbn.session_analysis.workflow.build_submission", side_effect=SubmissionError(MARKER)):
+            result = self.run_workflow()
+        self.assertEqual(result.error_code, "submission_validation_failed")
+        self.assertNotIn(MARKER, json.dumps(result.as_dict()))
+
     def test_in_session_prompts_three_questions_once_before_saving(self):
         prompts = []
         path = self.root / "submission.json"

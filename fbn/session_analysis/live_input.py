@@ -20,7 +20,7 @@ class LiveSessionInput(SessionInput):
     adapter_identity: str = ""
 
     def capture_normalized(self, max_chars=120000):
-        if (self.mode != "in-session" or self.source_harness not in {"codex", "opencode", "dsh"}
+        if (self.mode != "in-session" or self.source_harness not in {"codex", "opencode", "dsh", "antigravity"}
                 or not callable(self.reader) or not isinstance(self.adapter_identity, str)
                 or not self.adapter_identity or len(self.adapter_identity) > 256):
             raise InputError("live_session_context_required", "failed")

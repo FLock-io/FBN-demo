@@ -2,6 +2,7 @@
 // FBN: FLock Benchmark Network. DSH: DeepSeek Harness Desktop, this plugin's host.
 // Native invocation: the host-owned command and receiving conversation.
 // Runner: the shared Python analysis process. Protocol: its validated JSON message exchange.
+// Fingerprint: a value that identifies the exact report covered by an upload choice.
 // Restricted result: the permitted report, excluding private source content.
 // Upload block: the runner's statement of what happens to a saved report next. Upload decision:
 // one explicit answer to its question, applied by the shared Python upload command.
@@ -32,7 +33,7 @@ interface HostContext {
   effect(factory: () => () => Promise<void>, label: string): void
 }
 type UploadQuestion = { field: string; question: string; detail?: string; answers: { value: string; label: string }[] }
-type Decide = (checkout: string, file: string, field: string, value: string, signal: AbortSignal,
+type Decide = (checkout: string, file: string, field: string, value: string, fingerprint: string, signal: AbortSignal,
   config?: Configuration) => Promise<JsonObject>
 type Bridge = (checkout: string, payload: JsonObject,
   ask: (questions: NativeQuestion[], signal: AbortSignal) => Promise<JsonObject>,
@@ -180,10 +181,10 @@ function runtimeDirectory(checkout: string): string {
       : checkout
 }
 
-export async function runDecide(checkout: string, file: string, field: string, value: string, signal: AbortSignal, config: Configuration = {}): Promise<JsonObject> {
+export async function runDecide(checkout: string, file: string, field: string, value: string, fingerprint: string, signal: AbortSignal, config: Configuration = {}): Promise<JsonObject> {
   signal.throwIfAborted()
   const child = spawn(config.python ?? process.env.FBN_PYTHON ?? DEFAULT_PYTHON,
-    ['-B', '-m', 'fbn.session_analysis.upload_cli', 'decide', '--file', file, '--field', field, '--value', value],
+    ['-B', '-m', 'fbn.session_analysis.upload_cli', 'decide', '--file', file, '--field', field, '--value', value, '--fingerprint', fingerprint],
     { cwd: runtimeDirectory(checkout), stdio: ['ignore', 'pipe', 'ignore'] })
   const stop = () => { try { child.kill('SIGTERM') } catch { /* Already settled. */ } }
   signal.addEventListener('abort', stop, { once: true })
@@ -208,9 +209,11 @@ export async function runDecide(checkout: string, file: string, field: string, v
 export async function resolveUpload(upload: JsonObject | undefined, checkout: string,
   ask: (questions: NativeQuestion[], signal: AbortSignal) => Promise<JsonObject>, decide: Decide,
   signal: AbortSignal, config: Configuration = {}): Promise<JsonObject | undefined> {
+  const fingerprint = upload?.fingerprint
   // At most the mode question, then the share question. Dismissal sends nothing.
   for (let step = 0; step < 3 && upload && UPLOAD_QUESTIONS.has(upload.status); step++) {
-    if (typeof upload.file !== 'string') return { status: 'invalid_upload_question' }
+    if (typeof upload.file !== 'string' || typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)
+        || upload.fingerprint !== fingerprint) return { status: 'invalid_upload_question' }
     const question = upload.question as UploadQuestion
     let response: JsonObject
     try {
@@ -222,25 +225,37 @@ export async function resolveUpload(upload: JsonObject | undefined, checkout: st
     }
     const value = uploadAnswer(question, response)
     if (value === null) return { status: 'no_answer' }
-    upload = await decide(checkout, upload.file, question.field, value, signal, config)
+    upload = await decide(checkout, upload.file, question.field, value, fingerprint, signal, config)
   }
+  // Keep any receipt, but never suggest retrying with a replacement fingerprint.
+  if (upload?.retry && upload.fingerprint !== fingerprint) return { ...upload, retry: undefined }
   return upload
 }
 
 export function uploadLine(upload: JsonObject | undefined): string | undefined {
   if (!upload || typeof upload.status !== 'string') return undefined
   const code = /^[a-z][a-z0-9_]{0,80}$/.test(upload.status) ? upload.status : 'unknown'
+  const retry = upload.retry && typeof upload.file === 'string' && upload.file
+    && typeof upload.fingerprint === 'string' && /^[a-f0-9]{64}$/.test(upload.fingerprint)
+    ? ` To retry the same report, replace FILE with the quoted saved path in \`python3 -m fbn upload retry FILE --fingerprint ${upload.fingerprint}\`.` : ''
+  const historyWarning = upload.history_status === 'not_recorded'
+    ? ' Local upload history could not be recorded; preserve the receipt and saved report.' + retry : ''
+  if (upload.confirmation === 'unconfirmed') return `Upload unconfirmed (${code}).${retry}`
+  if (code === 'upload_history_permission_denied') return `Not sent: local upload history is not writable.${retry}`
   switch (code) {
-    case 'uploaded': return `Uploaded to FBN${typeof upload.receipt_id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(upload.receipt_id) ? ` (receipt ${upload.receipt_id})` : ''}.`
-    case 'duplicate': return 'Already uploaded to FBN.'
-    case 'declined': return 'Not uploaded: you chose not to upload this summary.'
+    case 'uploaded': return `Uploaded to FBN${typeof upload.receipt_id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(upload.receipt_id) ? ` (receipt ${upload.receipt_id})` : ''}.${historyWarning}`
+    case 'duplicate': return 'Already uploaded to FBN.' + historyWarning
+    case 'declined': return 'Not uploaded: you chose not to upload this report.'
     case 'off': return upload.mode === 'never' ? 'Uploads are off (mode: never).' : undefined
     case 'not_saved': return undefined
+    case 'upload_mode_changed': return 'Not uploaded. The upload setting changed. Review your settings and the report again.'
+    case 'submission_changed': return 'Not uploaded. The saved report changed. Review it again before sharing.'
+    case 'invalid_upload_question': return 'Not uploaded. The upload question was incomplete. Review the report again.'
     case 'no_answer': return 'Not uploaded: the upload question was dismissed.'
     case 'setup_incomplete':
     case 'unauthorized':
       return 'Not uploaded: run `python3 -m fbn login` in your own terminal to connect your account in the browser (never paste a key into a chat).'
-    default: return `Not uploaded (${code}). You can retry later with \`python3 -m fbn upload send FILE\`.`
+    default: return `Not uploaded (${code}).${retry}`
   }
 }
 

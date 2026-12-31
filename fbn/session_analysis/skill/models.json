@@ -17,6 +17,11 @@
       "transport": "opencode-go-chat",
       "model": "deepseek-v4.1-flash",
       "reasoning_effort": "high"
+    },
+    "antigravity": {
+      "transport": "antigravity-cli",
+      "model": "gemini-4-hydrogen",
+      "reasoning_effort": "medium"
     }
   }
 }

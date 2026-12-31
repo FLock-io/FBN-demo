@@ -6,6 +6,7 @@ key lives in a separate owner-only file (`credentials.json`) or in the
 in a form that reaches output. The ledger (`uploads.json`) records which record
 revisions the service has confirmed, by random record identifier only.
 """
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import ipaddress
@@ -16,7 +17,7 @@ import re
 import tempfile
 from urllib.parse import urlsplit
 
-from fbn.shared.portable import restrict_to_owner
+from fbn.shared.portable import restrict_to_owner, try_lock
 
 
 SETTINGS_VERSION = 1
@@ -122,6 +123,29 @@ def _write_json(path, value):
         raise
 
 
+def check_ledger_writable(environ=None):
+    """Probe an atomic ledger write without changing settings or history.
+
+    Probe the existing parent (or nearest existing ancestor) like report
+    publication. An existing non-file or symlink cannot be replaced safely.
+    A later permission change is still possible and is handled after sending.
+    """
+    path = config_directory(environ) / "uploads.json"
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise UploadConfigError("upload_history_permission_denied")
+    directory = path.parent
+    while not directory.exists() and directory != directory.parent:
+        directory = directory.parent
+    try:
+        descriptor, probe = tempfile.mkstemp(prefix=".fbn-history-check-", dir=directory)
+        try:
+            os.close(descriptor)
+        finally:
+            os.unlink(probe)
+    except OSError:
+        raise UploadConfigError("upload_history_permission_denied") from None
+
+
 def _stored_settings(environ=None):
     value = _read_json(config_directory(environ) / "upload.json") or {}
     mode = value.get("mode") if value.get("version") == SETTINGS_VERSION else None
@@ -163,21 +187,44 @@ def load_settings(environ=None):
     return UploadSettings(mode=stored["mode"], base_url=base_url, base_url_source=source, key_source=key_source)
 
 
-def save_settings(*, mode=None, base_url=None, environ=None):
+@contextmanager
+def _settings_lock(directory):
+    """Serialize preference changes across processes, never across a network request."""
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path = directory / "upload.lock"
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise UploadConfigError("invalid_upload_lock")
+    descriptor = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        if not os.path.samestat(os.fstat(descriptor), path.lstat()):
+            raise UploadConfigError("invalid_upload_lock")
+        if not try_lock(descriptor):
+            raise UploadConfigError("upload_settings_busy")
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def save_settings(*, mode=None, base_url=None, environ=None, only_if_unset=False):
     """Update the mode and/or service address override, keeping the other value.
 
-    Giving the default address clears an earlier override.
+    Giving the default address clears an earlier override. A first-use answer
+    returns None if another writer already chose a mode before we held the lock.
     """
     if mode is not None and mode not in MODES:
         raise UploadConfigError("invalid_upload_mode")
-    current = _stored_settings(environ)
-    if mode is not None:
-        current["mode"] = mode
-    if base_url is not None:
-        base_url = normalize_base_url(base_url)
-        # Store only an override, so a later change to the default reaches everyone else.
-        current["base_url"] = None if base_url == normalize_base_url(DEFAULT_BASE_URL) else base_url
-    _write_json(config_directory(environ) / "upload.json", dict(current, version=SETTINGS_VERSION))
+    directory = config_directory(environ)
+    with _settings_lock(directory):
+        current = _stored_settings(environ)
+        if only_if_unset and current["mode"] is not None:
+            return None
+        if mode is not None:
+            current["mode"] = mode
+        if base_url is not None:
+            base_url = normalize_base_url(base_url)
+            # Store only an override, so a later change to the default reaches everyone else.
+            current["base_url"] = None if base_url == normalize_base_url(DEFAULT_BASE_URL) else base_url
+        _write_json(directory / "upload.json", dict(current, version=SETTINGS_VERSION))
     return load_settings(environ)
 
 

@@ -8,7 +8,9 @@
 - Skill: reusable agent instructions and helpers. Portable bundle: a generated ZIP archive that works outside this checkout.
 - Evaluator: the model chosen to interpret saved evidence. CodexBar: an optional source of account usage, separate from session records.
 - Source harness means the agent environment that produced the selected session.
+- Antigravity App is Google's desktop agent application. A checkpoint is the opaque reference tying feedback to the inspected work and output options.
 - OpenCode Go is the model provider used to evaluate OpenCode Desktop exports.
+- Antigravity CLI is Google’s command-line client, named `agy`. It runs the independent evaluator using the signed-in Google AI plan.
 - Claude Code is Anthropic's coding agent; it keeps a JSONL log of each session. Plugin: this repository as installed by an agent's own plugin manager.
 - Browser login: connecting this computer to an FBN account by approving it on the FBN site. Loopback: the address `127.0.0.1`, which only this computer can reach.
 - DSH means DeepSeek Harness Desktop, which exports a structured session log in a ZIP archive.
@@ -23,6 +25,7 @@
 - pi: a coding-agent harness that saves each conversation as a JSONL session file. Its branches form a tree; the last entry is the current position.
 - pi extension: a TypeScript plug-in that adds a command to pi. Thinking level: pi's name for reasoning effort.
 - Upload service: the FBN service that stores restricted submissions sent with a personal FBN API key. Upload mode: `ask`, `auto` or `never`, the setting deciding what happens to a saved submission.
+- An upload fingerprint identifies the complete saved report covered by an upload choice.
 - Upload ledger: a local list of which record revisions the service has confirmed, kept beside the upload settings rather than in summary folders.
 
 
@@ -30,7 +33,7 @@
 
 `fbn/session_analysis/` owns the canonical workflow. `capture/` reads source records; `summary/` preserves legacy capture/checkpoint behaviour; `analysis/` validates evidence and reduces outcomes; `transports/` executes model stages. `library.py`, `review.py`, `service.py`, `run_state.py` and `results.py` retain existing private storage responsibilities. The old forwarding packages have been removed; all callers import these maintained modules directly. The detailed legacy workflow below remains available for maintenance.
 
-The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the pinned profile for both requests. Codex sources use `gpt-6-luna` with medium reasoning via Codex. OpenCode and DSH sources use `deepseek-v4.1-flash` with high reasoning via OpenCode Go. pi sources use the Codex profile. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content. The Codex evaluator launches directly with ephemeral sessions and disabled history. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
+The canonical path holds detailed inputs, narrative, evidence and assessment in memory. It resolves `skill/models.json` once and uses the pinned profile for both requests. Codex sources use `gpt-6-luna` with medium reasoning via Codex. OpenCode and DSH sources use `deepseek-v4.1-flash` with high reasoning via OpenCode Go. Antigravity sources use `gemini-4-hydrogen` with medium reasoning through the signed-in Antigravity CLI. pi sources use the Codex profile. Unsupported profiles, identity mismatches and unavailable runtimes fail without fallback. No-save applies to application-managed content. The Codex evaluator launches directly with ephemeral sessions and disabled history. Codex-managed runtime files are outside this guarantee. Work-model usage and evaluator usage remain separate. The local API at `/api/session-analysis/` invokes the same workflow; job state and detailed working data remain in memory; validated restricted results save to the chosen local folder.
 
 A restricted `fbn-session-submission-1` record contains only allowlisted labels, numbers, Shanghai calendar dates for the observed work interval, and optional structured feedback. It excludes conversation, free-text narrative, quotes, source identities, paths, hashes and exact timestamps. It is the only record the optional upload step can send (see [Uploading saved submissions](#uploading-saved-submissions)). Restricted submissions save by default under `data/local/task-summary-YYYY-MM-DD/` with a sanitized session label and random suffix. The date uses Asia/Shanghai; `--session-name` overrides the source-filename label and `--no-save-submission` disables saving. Detailed content requires an independently requested owner-only `fbn-private-session-archive-1` archive. Existing source files, reviews and databases are never migrated.
 
@@ -58,7 +61,7 @@ On Windows, use `python` or `py -3` where a command here says `python3`. The pi 
 
 ### Required feedback prompts
 
-Current-conversation skills in Codex, OpenCode and DSH require one structured choice prompt containing all three questions. The ordered choices are Yes/No/Skip, Positive/Neutral/Negative/Skip, and 1/2/3/4/5/Skip. The score ranges from did not work to fully worked. This also applies to preview-only current-conversation runs and DSH's compatibility skill. Batch analysis and pi retain their existing interfaces.
+Current-conversation skills in Antigravity, Codex, OpenCode and DSH require one structured choice prompt containing all three questions. The ordered choices are Yes/No/Skip, Positive/Neutral/Negative/Skip, and 1/2/3/4/5/Skip. The score ranges from did not work to fully worked. This also applies to preview-only current-conversation runs and DSH's compatibility skill. Batch analysis and pi retain their existing interfaces.
 
 The assistant must use the host's built-in choice tool or native form, receive explicit submitted selections and preserve Skip as a deliberate choice. Plain-text lists, assumed defaults, silence, dismissal, elapsed time and an accepted prompt request do not satisfy that requirement. Unavailable or invisible choices leave feedback pending or defer publication without a new report. Only the user's explicit request to bypass the form overrides the required interface. Native adapters validate form answers in code; local shell helpers validate answer values and rely on the skill to require the visible choice interface.
 
@@ -193,6 +196,46 @@ Select the skill or ask DSH to use `fbn-session-analysis-dsh` in the conversatio
 The compatibility helper reads DSH's version 4 log from its local sessions directory. It uses `zstd` for compressed logs. Make `zstd` available on the Bash search path if needed. The evaluator uses `FBN_OPENCODE_GO_API_KEY` when set and otherwise checks the existing local OpenCode Go credential from OpenCode Desktop. Replace obsolete plugin registration only with the maintained native module above; do not load both an old and new FBN command implementation into the same profile.
 
 
+### Antigravity App
+
+The integration targets Google Antigravity App 2.39.0 on macOS. Python 3.9+ and Google’s signed-in Antigravity CLI (`agy`, tested v1.5.30) are required. Both independent stages pin `--model gemini-4-hydrogen-medium` for Gemini 4 Hydrogen with medium reasoning. App and batch analysis use the signed-in Google AI plan automatically. This route requires no developer API key or separate billing setup. Missing access stops evaluation without fallback. Google’s client handles credentials. Even a preview sends eligible earlier dialogue through that client. The CLI can create its own history even for previews. FBN attempts to clean up only its newly created evaluator sessions through `agy conversations clean`. In testing, the CLI retained local transcripts after cleanup.
+
+Install and sign in to the official client using [Google’s CLI installation guide](https://antigravity.google/docs/install/?tab=cli). If `agy` is absent, Google supplies the installer below. Run `agy` to sign in before analysis. The [headless guide](https://antigravity.google/docs/cli/headless/) describes the independent command mode.
+
+```bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+```
+
+Install the short host skill into an existing workspace by running the installer from the checkout. Replace both example paths with absolute paths.
+
+```bash
+python3 /absolute/path/to/FBN-demo/fbn/session_analysis/skill/scripts/install_antigravity.py \
+  --workspace /absolute/path/to/workspace
+```
+
+For all workspaces, use `--global` instead. The destinations are `.agents/skills/fbn-session-analysis-antigravity/` in the chosen workspace and `~/.gemini/config/skills/fbn-session-analysis-antigravity/` globally. Existing skill directories and symlinks are preserved, and an existing installation produces `skill_already_exists`. The installer adds no hook or MCP registration. To use an extracted portable bundle, run its `scripts/install_antigravity.py` with the same options. Keep that bundle in its final location because installed launch commands use absolute paths.
+
+In the original parent conversation, invoke `/fbn-session-analysis-antigravity`. The skill first inspects the host-provided current conversation and checks output permissions. It asks the three shared feedback questions in one native questionnaire. App 2.39.0 displays these as pages within the same form. Choose one option on each page, then submit. For an unanswered question, choose its **Skip radio option**. The form's separate navigation Skip and Other actions do not supply an FBN rating. Missing answers, dismissal or cancellation leave the run without a saved report. Automatic assessment is withheld until feedback is submitted.
+
+Append `--no-save-submission` to preview without saving or uploading. Use `--output-directory /absolute/path/to/reports` to choose a destination. The helper must receive the same output options during inspect and run. A normal run saves the validated restricted report under the default Shanghai-dated folder with an `antigravity` filename and random suffix. Human feedback can later be revised in Task Summary. A saved file also loads into Task Analytics and the dashboard without another evaluation. Post-save upload questions use the existing workflow described below. A dismissed upload question sends nothing and an upload failure preserves the local report.
+
+For explicitly selected completed App transcripts, batch mode provides the same evaluator, restricted format, private archive option and feedback revision commands as other sources. Batch does not ask questions. Use only the selected `transcript.jsonl`, rather than another App artifact or an encrypted conversation file.
+
+```bash
+python3 -m fbn session-analysis --source-harness antigravity --mode batch \
+  --session-file /absolute/path/to/transcript.jsonl --operation prepare
+python3 -m fbn session-analysis --source-harness antigravity --mode batch \
+  --session-file /absolute/path/to/transcript.jsonl --no-save-submission
+```
+
+Omit `--no-save-submission` to save, or add `--upload` to a saved batch run for an explicit upload. `--session-list` accepts a JSON array of selected file paths. Directory selection is limited to `transcript.jsonl`. File-based batch input cannot establish a live conversation binding. Missing work models, token measurements and timing remain unknown instead of being inferred from the current App configuration.
+
+App and batch analysis find `agy` on `PATH` or at `~/.local/bin/agy`. Set `FBN_AGY_EXECUTABLE` to an absolute executable path to override discovery. If terminal restrictions block evaluator access, the App may request one-time permission for the exact evaluation command. Check the command before approving. Denial stops the run and leaves no report. Permanent permission changes are unnecessary.
+
+If context verification fails, run the skill in the original parent chat without delegation or manually supplied identity variables. If `feedback_required` is returned, start a fresh invocation and submit all three native choices. If a checkpoint expires, a source changes, or the run is duplicated, start a fresh invocation. An output permission failure requires a writable destination or preview. An evaluator failure requires restoring model access before retrying. No failure permits selecting a different conversation automatically. Exact host metadata and form compatibility are required, so updated App releases need verification against [the dated evidence](history/2026-12-12-antigravity-verification.md).
+
+To remove the integration, remove only the installed `fbn-session-analysis-antigravity` skill directory created by this installer. No hook or server configuration needs removal. Existing reports remain available. Reinstall after moving the checkout or extracted bundle, using a new destination or first removing the old installer-created alias. Refresh an older installation if its upload command lacks `--fingerprint`. The current helper refuses a decision without the original fingerprint. This protects a pending choice from applying to a different report.
+
 ## Uploading saved submissions
 
 Uploading is optional and off until set up. It sends only saved `fbn-session-submission-1` records that pass local validation; previews, private archives, legacy records and review sidecars are never sent. The service checks the record again and stores it against the Google account that owns the key.
@@ -215,20 +258,29 @@ python3 -m fbn upload status
 
 Keys are created by signing in with Google at `https://benchmark.flock.io`, which is also the built-in service address. `setup --base-url ADDRESS` stores another address, for example a local test copy, and giving the default address again removes that override. `FBN_BASE_URL` overrides both for one shell without being saved. An address must use `https://`; plain `http://` is accepted only for a loopback address used in local testing.
 
-Settings live in `~/.config/fbn/` (or `FBN_CONFIG_DIR`): `upload.json` holds the mode and any address override, `credentials.json` holds the key with owner-only permissions and `uploads.json` is the upload ledger. `FBN_API_KEY` overrides the stored key without being saved. `setup` refuses to run without a terminal and reports `terminal_required`; `status` never prints the key or any part of it.
+Settings live in `~/.config/fbn/` (or `FBN_CONFIG_DIR`): `upload.json` holds the mode and any address override, `credentials.json` holds the key with owner-only permissions and `uploads.json` is the upload ledger. The empty `upload.lock` file coordinates simultaneous preference changes. If you see `upload_settings_busy`, check the current mode before making a new choice. `FBN_API_KEY` overrides the stored key without being saved. `setup` refuses to run without a terminal and reports `terminal_required`; `status` never prints the key or any part of it.
 
-After a saved current-conversation run, the mode decides the next step. `ask` presents one choice (upload or don't). `auto` sends at once. `never` does nothing. If no mode has been chosen, the run asks for one first. Each host asks in its own form: Codex's choice prompt or MCP form, the OpenCode session form, the DSH question form, the pi menu and Claude Code's question tool. Dismissing the question sends nothing and the result reports `no_answer`. If the key is missing or the service rejects it, in `auto` mode too, Claude Code asks whether to connect in the browser, then sends the saved report. Claude chat and Cowork report `unsupported_surface`. The upload step runs after the submission is saved, so an upload failure never removes or changes the saved file.
+An upload question applies only to the report and setting shown at the time. A changed report returns `submission_changed`. An obsolete setup or sharing question returns `upload_mode_changed`. Both stop without sending or changing settings. Review the report and current setting again.
+
+When the helper offers recovery after login, a missing receipt or a history error, retry only with explicit approval. Use the original `upload.file` and `upload.fingerprint` below. If either is missing or has changed, stop for fresh review. A retry is unavailable while the mode is unset or `never`. A file and fingerprint can still identify a failed standalone or batch send. Only the `retry` field offers recovery after a missing receipt or history error. The separate `send` command starts a new request for the files as they are now.
+
+After a saved current-conversation run, the mode decides the next step. `ask` presents one choice (upload or don't). `auto` sends at once. `never` does nothing. If no mode has been chosen, the run asks for one first. Each host asks in its own form: Codex's choice prompt or MCP form, the OpenCode session form, the DSH question form, the Antigravity questionnaire, the pi menu and Claude Code's question tool. Dismissing the question sends nothing and the result reports `no_answer`. If the key is missing or the service rejects it, in `auto` mode too, Claude Code asks whether to connect in the browser, then sends the saved report. Claude chat and Cowork report `unsupported_surface`. The upload step runs after the submission is saved, so an upload failure never removes or changes the saved file.
 
 Batch runs never ask. They upload only when `--upload` is given, which requires saving; `--upload` with `--mode in-session` or `--no-save-submission` fails with `upload_requires_saved_batch_submission`. A rejected key, missing setup or rate limit stops uploads for the remaining sources, which report `not_attempted`.
 
 ```bash
 python3 -m fbn session-analysis --mode batch --session-file SESSION_FILE --upload
 python3 -m fbn upload pending [--root FOLDER]   # saved submissions whose latest revision is not confirmed
-python3 -m fbn upload send FILE...              # send or resend saved submissions
+python3 -m fbn upload retry "FILE" --fingerprint FINGERPRINT
+python3 -m fbn upload send FILE...              # explicitly send the current saved files
 python3 -m fbn upload remove-key
 ```
 
 Sending a revision again is safe: the service answers `duplicate` and the ledger records it as confirmed. Adding feedback with `--operation feedback` creates a new revision. In `auto` mode it is sent only if an earlier revision of the record was confirmed; otherwise the result reports `revision_not_uploaded` and `upload send` sends it. The service rejects a revision older than the one it holds (`stale_revision`) and a different record under an existing revision (`revision_conflict`). Network failures, server errors and rate limits are retried a bounded number of times. Apart from `login` and `setup`, every command prints one JSON line with a `status` field, an optional `hint` and, for uploads, the service receipt identifier.
+
+If you switch to `never` while an in-session upload is waiting to try again, the client stops before the next request. A request already sent may still reach the service. Without a receipt its outcome remains unconfirmed.
+
+The host must obtain your approval before calling `retry`. The command checks the current mode and uses the fingerprint to verify the report. It cannot independently verify that you answered a prompt.
 
 The web reviewer and the hosted demonstration never upload. The service has no deletion path yet. Its interface is documented in the fbn-ui repository (`docs/upload-api.md`).
 

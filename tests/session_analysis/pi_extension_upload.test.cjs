@@ -15,8 +15,26 @@ test('upload outcomes map to plain messages', () => {
   assert.equal(line({ status: 'duplicate' }), 'Already uploaded to FBN.');
   assert.equal(line({ status: 'no_answer' }), 'Not uploaded: the upload question was dismissed.');
   assert.match(line({ status: 'setup_incomplete' }), /own terminal/);
-  assert.match(line({ status: 'unreachable' }), /^Not uploaded \(unreachable\)\. Retry later/);
+  assert.equal(line({ status: 'unreachable' }), 'Not uploaded (unreachable).');
   assert.equal(line({ status: 'off', mode: 'never' }), 'Uploads are off (mode: never).');
   assert.equal(line({ status: 'not_saved' }), undefined);
   assert.equal(line(undefined), undefined);
+});
+
+test('pi offers only a fingerprint-checked retry for the same report', () => {
+  const file = '/fictional/a b.json';
+  const fingerprint = 'a'.repeat(64);
+  const failure = { status: 'unexpected_response', confirmation: 'unconfirmed', file, fingerprint, retry: true };
+  const line = (upload) => extension.uploadLine(upload, file);
+  assert.ok(line(failure).includes(`retry FILE --fingerprint ${fingerprint}`));
+  assert.doesNotMatch(line(failure), /send |a b.json/);
+  const history = { status: 'uploaded', receipt_id: 'receipt', history_status: 'not_recorded', file, fingerprint, retry: true };
+  assert.match(line(history), /receipt.*history.*retry FILE --fingerprint/);
+  for (const change of [{ retry: undefined }, { fingerprint: undefined }, { fingerprint: 'invalid' }, { file: 'changed' }]) {
+    assert.doesNotMatch(line({ ...failure, ...change }), /retry FILE|send /);
+  }
+  for (const status of ['declined', 'submission_changed', 'upload_mode_changed']) {
+    assert.doesNotMatch(line({ status, file, fingerprint, retry: true }), /retry FILE|send /);
+  }
+  assert.match(line({ status: 'upload_mode_changed' }), /upload setting changed/i);
 });

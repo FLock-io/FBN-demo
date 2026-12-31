@@ -308,7 +308,7 @@ def _usage(raw, partial=False):
     if result["reasoning_output_tokens"] is None:
         result["reasoning_output_tokens"] = _count(_dict(raw.get("output_tokens_details")).get("reasoning_tokens"))
     result["missing"] = all(value is None for value in result.values())
-    result["partial"] = bool(partial or any(result[key] is None for key in TOKEN_KEYS))
+    result["partial"] = bool(partial or raw.get("partial") is True or any(result[key] is None for key in TOKEN_KEYS))
     return result
 
 
@@ -449,7 +449,7 @@ def build_submission(summary, analysis, profile, calls, feedback=None):
     evaluator = {"harness": _label(setting("harness"), EVALUATOR_HARNESSES),
                  "model": model, "reasoning_effort": effort,
                  "model_identity": "reported_match" if verified else "unverified"}
-    if evaluator["harness"] == "opencode-go":
+    if evaluator["harness"] in {"opencode-go", "antigravity"}:
         evaluator["transport"] = setting("transport")
         evaluator["reasoning_effort_source"] = "requested"
     projected_signals = {key: _count(signals.get(key)) for key in

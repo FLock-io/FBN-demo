@@ -16,7 +16,7 @@ from fbn.shared.portable import use_utf8_streams
 from . import login as browser_login
 from . import upload_config as config
 from .upload import (MODE_QUESTION, SETUP_HINT, SHARE_QUESTION, Uploader, apply_decision,
-                     pending_files, read_submission_file, send_record)
+                     pending_files, retry_reviewed, send_saved_file)
 
 
 LOGIN_MESSAGES = {
@@ -171,10 +171,14 @@ def main(argv=None, *, environ=None, stdin=None, stdout=None):
     mode.add_argument("value", choices=config.MODES)
     send = commands.add_parser("send", help="Upload saved restricted submissions.")
     send.add_argument("files", type=Path, nargs="+")
+    retry = commands.add_parser("retry", help="Retry the exact report previously approved for upload.")
+    retry.add_argument("file", type=Path)
+    retry.add_argument("--fingerprint", required=True, help="Use the original fingerprint returned with the report.")
     decide = commands.add_parser("decide", help="Apply one answer to an upload question from a finished run.")
     decide.add_argument("--file", type=Path, required=True)
     decide.add_argument("--field", choices=(SHARE_QUESTION["field"], MODE_QUESTION["field"]), required=True)
     decide.add_argument("--value", required=True)
+    decide.add_argument("--fingerprint", required=True, help="Use the fingerprint from the pending upload block.")
     pending = commands.add_parser("pending", help="List saved submissions whose latest revision isn't uploaded.")
     pending.add_argument("--root", type=Path, help="Folder holding task-summary-YYYY-MM-DD folders.")
     commands.add_parser("remove-key", help="Delete the stored API key.")
@@ -198,17 +202,16 @@ def main(argv=None, *, environ=None, stdin=None, stdout=None):
             rows = pending_files(args.root, environ)
             _emit({"status": "ok", "count": len(rows), "files": rows}, stdout)
             return 0
-        if args.command == "decide":
-            block = apply_decision(args.file, args.field, args.value, environ=environ)
+        if args.command in {"decide", "retry"}:
+            if args.command == "retry":
+                block = retry_reviewed(args.file, fingerprint=args.fingerprint, environ=environ)
+            else:
+                block = apply_decision(args.file, args.field, args.value, fingerprint=args.fingerprint, environ=environ)
             _emit(block, stdout)
             return 0 if block["status"] in SUCCESS else 1
         results = []
         for path in args.files:
-            record = read_submission_file(path)
-            if record is None:
-                block = {"status": "invalid_local"}
-            else:
-                block = send_record(record, environ=environ)
+            block = send_saved_file(path, environ=environ)
             results.append(dict(block, file=str(path)))
             if block["status"] in {"unauthorized", "setup_incomplete", "rate_limited"}:
                 break

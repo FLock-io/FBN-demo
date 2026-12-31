@@ -14,14 +14,16 @@ if Path(__file__).resolve().parents[2].name == "scripts" and (_bundle_root / "mo
 MODEL = "gpt-6-luna"
 REASONING = "medium"
 GO_HARNESS = "opencode-go"
+ANTIGRAVITY_HARNESS = "antigravity"
 PROFILES = {
     "codex": ("codex-cli", MODEL, REASONING),
     GO_HARNESS: ("opencode-go-chat", "deepseek-v4.1-flash", "high"),
+    ANTIGRAVITY_HARNESS: ("antigravity-cli", "gemini-4-hydrogen", "medium"),
 }
 # pi sessions and saved Claude Code logs use the default Codex evaluator so they stay comparable
 # with Codex sessions. A running Claude Code session is assessed by Claude itself instead.
 SOURCE_EVALUATORS = {"codex": "codex", "opencode": GO_HARNESS, "pi": "codex", "dsh": GO_HARNESS,
-                     "claude-code": "codex"}
+                     "claude-code": "codex", "antigravity": ANTIGRAVITY_HARNESS}
 
 
 class ConfigurationError(ValueError):

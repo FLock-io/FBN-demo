@@ -173,7 +173,7 @@ def finalize(payload, output_directory=None, no_save=False):
     record = attach_feedback(record, payload["feedback"])
     if no_save:
         return {"status": "complete", "source_mode": _source_mode(record),
-                "submission": record, "saved_submission": None, "upload": _upload(evaluator, None)}
+                "submission": record, "saved_submission": None, "upload": _upload(evaluator, None, record)}
     if output_directory is None:
         if evaluator["harness"] == "claude-cowork":
             raise ChatInputError("cowork_output_directory_required")
@@ -189,10 +189,10 @@ def finalize(payload, output_directory=None, no_save=False):
         policy = OutputPolicy(submission_path=directory / ("session-" + suffix + ".json"))
     saved = save_submission_record(record, policy)
     return {"status": "complete", "source_mode": _source_mode(record),
-            "submission": record, "saved_submission": str(saved), "upload": _upload(evaluator, saved)}
+            "submission": record, "saved_submission": str(saved), "upload": _upload(evaluator, saved, record)}
 
 
-def _upload(evaluator, saved):
+def _upload(evaluator, saved, record):
     """Uploads run only in Claude Code, where the person has a terminal for setup.
 
     Claude chat and Cowork have no terminal for entering the key and may not
@@ -200,7 +200,8 @@ def _upload(evaluator, saved):
     """
     if evaluator["harness"] != "claude-code":
         return {"mode": "unset", "status": "unsupported_surface"}
-    block = after_save({"status": "complete", "saved_submission": str(saved) if saved else None}, interactive=True)
+    block = after_save({"status": "complete", "submission": record,
+                        "saved_submission": str(saved) if saved else None}, interactive=True)
     return _offer_login(block, saved)
 
 
@@ -269,21 +270,23 @@ def main(argv=None):
     save.add_argument("--output-directory")
     save.add_argument("--no-save", action="store_true")
     account = commands.add_parser("account", add_help=False,
-                                  help="Claude Code only: login, or upload settings and saved reports (status, mode, pending, send).")
+                                  help="Claude Code only: login, or upload settings and saved reports (status, mode, pending, send, retry).")
     account.add_argument("arguments", nargs=argparse.REMAINDER)
     decide = commands.add_parser("upload", help="Claude Code only: apply one explicit answer to the upload question.")
     decide.add_argument("--file", required=True)
     decide.add_argument("--field", choices=("share", "upload_mode"), required=True)
     decide.add_argument("--value", required=True)
+    decide.add_argument("--fingerprint", required=True)
     args = parser.parse_args(argv)
     use_utf8_streams()
     try:
         if args.command == "account":
             return upload_cli.main(args.arguments)
         if args.command == "upload":
-            result = _offer_login(apply_decision(Path(args.file), args.field, args.value), args.file)
+            block = apply_decision(Path(args.file), args.field, args.value, fingerprint=args.fingerprint)
+            result = _offer_login(block, args.file)
             print(json.dumps(result, ensure_ascii=False, allow_nan=False))
-            return 0
+            return 1 if result["status"] in {"submission_changed", "upload_mode_changed", "invalid_local", "invalid_decision"} else 0
         if args.command == "contracts":
             result = {"narrative_evidence": SUMMARY_EVIDENCE_SCHEMA, "assessment": ASSESSMENT_SCHEMA,
                       "example_envelope": example_envelope()}

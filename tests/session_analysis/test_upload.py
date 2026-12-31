@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from fbn.session_analysis import upload, upload_cli, upload_config as config
+from fbn.session_analysis.analysis.storage import fingerprint
 from fbn.session_analysis.config import resolve_profile
 from fbn.session_analysis.submission import attach_feedback, build_submission
 
@@ -104,6 +105,16 @@ class UploadTestCase(unittest.TestCase):
 
 
 class SettingsTests(UploadTestCase):
+    def test_settings_lock_refuses_a_symlink(self):
+        directory = config.config_directory(self.environ)
+        directory.mkdir()
+        target = self.root / "outside"
+        (directory / "upload.lock").symlink_to(target)
+        with self.assertRaisesRegex(config.UploadConfigError, "invalid_upload_lock"):
+            config.save_settings(mode="auto", environ=self.environ)
+        self.assertFalse(target.exists())
+        self.assertFalse((directory / "upload.json").exists())
+
     def test_service_address_requires_https_except_loopback(self):
         self.assertEqual(config.normalize_base_url("https://fbn.example/"), "https://fbn.example")
         self.assertEqual(config.normalize_base_url("http://127.0.0.1:8080"), "http://127.0.0.1:8080")
@@ -241,6 +252,125 @@ class DecisionTests(UploadTestCase):
     def complete(self, path):
         return {"status": "complete", "saved_submission": str(path)}
 
+    def test_preference_change_during_backoff_stops_the_next_upload_attempt(self):
+        for flow, failure, status in (("ask", (429, {"Retry-After": "1"}, b""), "rate_limited"),
+                                      ("auto", (503, {}, b""), "server_error"),
+                                      ("login", OSError(), "unreachable")):
+            with self.subTest(flow=flow):
+                config.save_settings(mode="auto" if flow == "auto" else "ask", environ=self.environ)
+                record = fictional_record()
+                path = self.saved(record)
+                client = upload.Uploader(CLOSED_SERVICE, FAKE_KEY,
+                                         sleep=lambda _: config.save_settings(mode="never", environ=self.environ))
+                with mock.patch.object(client, "_request", side_effect=[failure, (401, {}, b"")]) as request:
+                    if flow == "auto":
+                        result = upload.after_save(self.complete(path), interactive=True, environ=self.environ,
+                                                   uploader=client)
+                    elif flow == "ask":
+                        result = upload.apply_decision(path, "share", "upload", fingerprint=fingerprint(record),
+                                                       environ=self.environ, uploader=client)
+                    else:
+                        result = upload.retry_reviewed(path, fingerprint=fingerprint(record), environ=self.environ,
+                                                       uploader=client)
+                self.assertEqual(request.call_count, 1)
+                self.assertEqual((result["mode"], result["status"], result["confirmation"]),
+                                 ("never", status, "unconfirmed"))
+                self.assertNotIn("retry", result)
+                self.assertIsNone(config.confirmed_revision(record["record_id"], self.environ))
+
+    def test_unchanged_preference_allows_retry_of_the_same_request(self):
+        fake = self.service((503, {}, {}), (201, {}, created))
+        config.save_settings(mode="auto", environ=self.environ)
+        sent = upload.after_save(self.complete(self.saved()), interactive=True, environ=self.environ,
+                                 uploader=self.uploader(fake))
+        self.assertEqual((sent["status"], sent["confirmation"], self.sleeps), ("uploaded", "confirmed", [2]))
+        self.assertEqual(len(fake.requests), 2)
+        self.assertEqual(fake.requests[0]["body"], fake.requests[1]["body"])
+
+    def test_configured_client_stops_after_never_during_rate_limit_wait(self):
+        fake = self.service((429, {"Retry-After": "1"}, {}), (201, {}, created))
+        config.save_settings(mode="ask", environ=self.environ)
+        share = self.ask(self.saved())
+
+        def choose_never(seconds):
+            self.assertEqual(seconds, 1)
+            config.save_settings(mode="never", environ=self.environ)
+
+        with mock.patch.dict(upload.IN_SESSION, sleep=choose_never):
+            result = self.decide(share, "upload")
+        self.assertEqual(len(fake.requests), 1)
+        self.assertEqual((result["mode"], result["status"], result["confirmation"]),
+                         ("never", "rate_limited", "unconfirmed"))
+        self.assertNotIn("retry", result)
+
+    def test_never_while_in_flight_preserves_outcome_without_recovery_advice(self):
+        for code, status in ((401, "upload_mode_changed"), (429, "rate_limited"),
+                             (503, "server_error"), (201, "uploaded")):
+            with self.subTest(code=code):
+                def revoke(request):
+                    config.save_settings(mode="never", environ=self.environ)
+                    return created(request) if code == 201 else {}
+
+                fake = self.service((code, {"Retry-After": "90"}, revoke))
+                config.save_settings(mode="auto", environ=self.environ)
+                result = upload.after_save(self.complete(self.saved()), interactive=True,
+                                           environ=self.environ, uploader=self.uploader(fake, retries=0))
+                self.assertEqual((result["mode"], result["status"]), ("never", status))
+                self.assertEqual(len(fake.requests), 1)
+                self.assertNotIn("retry", result)
+                self.assertNotIn("hint", result)
+                if code == 201:
+                    self.assertEqual(result["confirmation"], "confirmed")
+                    self.assertTrue(result["receipt_id"])
+                elif code != 401:
+                    self.assertEqual(result["confirmation"], "unconfirmed")
+
+    def test_never_during_request_skips_wait_and_retry(self):
+        def revoke(request):
+            config.save_settings(mode="never", environ=self.environ)
+            return {}
+
+        fake = self.service((503, {}, revoke))
+        config.save_settings(mode="ask", environ=self.environ)
+        with mock.patch.dict(upload.IN_SESSION, sleep=self.sleeps.append):
+            result = self.decide(self.ask(self.saved()), "upload")
+        self.assertEqual((len(fake.requests), self.sleeps), (1, []))
+        self.assertEqual((result["mode"], result["confirmation"]), ("never", "unconfirmed"))
+        self.assertNotIn("retry", result)
+
+    def test_unreadable_preference_during_backoff_stops_recovery(self):
+        fake = self.service((503, {}, {}), (201, {}, created))
+        config.save_settings(mode="auto", environ=self.environ)
+        settings_file = config.config_directory(self.environ) / "upload.json"
+        with mock.patch.dict(upload.IN_SESSION, sleep=lambda _: settings_file.write_text("{")):
+            result = self.ask(self.saved())
+        self.assertEqual((result["mode"], result["status"], result["confirmation"]),
+                         ("unset", "server_error", "unconfirmed"))
+        self.assertNotIn("retry", result)
+        self.assertEqual(len(fake.requests), 1)
+
+    def test_auto_upload_with_saved_key_targets_production_by_default(self):
+        environ = {"FBN_CONFIG_DIR": self.environ["FBN_CONFIG_DIR"]}
+        config.save_settings(mode="auto", environ=environ)
+        config.store_api_key(FAKE_KEY, environ)
+        record = fictional_record()
+        path = self.saved(record)
+        # Capture the final request without ever opening a network connection.
+        with mock.patch("urllib.request.build_opener") as build:
+            opener = build.return_value
+            response = opener.open.return_value.__enter__.return_value
+            response.status = 201
+            response.read.return_value = json.dumps({
+                "status": "created", "id": "fictional", "recordId": record["record_id"],
+                "revision": record["revision"],
+            }).encode()
+            result = upload.after_save(self.complete(path), interactive=True, environ=environ)
+        self.assertEqual(result["status"], "uploaded")
+        opener.open.assert_called_once()
+        request = opener.open.call_args.args[0]
+        self.assertEqual(request.full_url, "https://benchmark.flock.io/api/v1/submissions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer " + FAKE_KEY)
+
     def test_modes_decide_after_an_in_session_save(self):
         fake = self.service((201, {}, created))
         path = self.saved()
@@ -272,29 +402,316 @@ class DecisionTests(UploadTestCase):
         sent = upload.after_save(self.complete(self.saved()), interactive=False, explicit=True, environ=self.environ)
         self.assertEqual((sent["status"], len(fake.requests)), ("uploaded", 1))
 
+    def test_unconfirmed_batch_does_not_offer_a_retry_that_mode_will_refuse(self):
+        fake = self.service((201, {}, {}), (201, {}, {}))
+        for mode in (None, "never"):
+            if mode:
+                config.save_settings(mode=mode, environ=self.environ)
+            path = self.saved()
+            result = upload.after_save(self.complete(path), interactive=False, explicit=True, environ=self.environ)
+            self.assertEqual(result["confirmation"], "unconfirmed")
+            self.assertEqual(result["file"], str(path))
+            self.assertEqual(result["fingerprint"], fingerprint(json.loads(path.read_text())))
+            self.assertNotIn("retry", result)
+        self.assertEqual(len(fake.requests), 2)
+
     def test_missing_setup_is_reported_without_a_request(self):
         config.save_settings(mode="auto", environ=self.environ)
         result = upload.after_save(self.complete(self.saved()), interactive=True, environ=self.environ)
         self.assertEqual((result["status"], result["missing"]), ("setup_incomplete", ["api_key"]))
         self.assertIn("own terminal", result["hint"])
 
+    def ask(self, path):
+        return upload.after_save(self.complete(path), interactive=True, environ=self.environ)
+
+    def decide(self, block, value):
+        return upload.apply_decision(block["file"], block["question"]["field"], value,
+                                     fingerprint=block["fingerprint"], environ=self.environ)
+
+    def retry(self, block):
+        return upload.retry_reviewed(block["file"], fingerprint=block["fingerprint"], environ=self.environ)
+
     def test_answers_drive_the_state_machine(self):
         fake = self.service((201, {}, created))
         path = self.saved()
-        then = upload.apply_decision(path, "upload_mode", "ask", environ=self.environ)
+        setup = self.ask(path)
+        then = self.decide(setup, "ask")
         self.assertEqual((then["status"], then["question"]["field"]), ("awaiting_decision", "share"))
+        self.assertEqual(then["fingerprint"], setup["fingerprint"])
         self.assertEqual(config.load_settings(self.environ).mode, "ask")
-        self.assertEqual(upload.apply_decision(path, "share", "decline", environ=self.environ)["status"], "declined")
+        self.assertEqual(self.decide(then, "decline")["status"], "declined")
         self.assertEqual(fake.requests, [])
-        self.assertEqual(upload.apply_decision(path, "share", "upload", environ=self.environ)["status"], "uploaded")
-        self.assertEqual(upload.apply_decision(path, "upload_mode", "never", environ=self.environ)["status"], "off")
-        self.assertEqual(upload.apply_decision(path, "share", "yes-please", environ=self.environ)["status"], "invalid_decision")
+        self.assertEqual(self.decide(self.ask(path), "upload")["status"], "uploaded")
+        self.assertEqual(self.decide(then, "yes-please")["status"], "invalid_decision")
         self.assertEqual(len(fake.requests), 1)
+
+    def test_initial_history_denial_does_not_send_and_recovery_uses_saved_record(self):
+        fake = self.service((201, {}, created))
+        config.save_settings(mode="auto", environ=self.environ)
+        path = self.saved()
+        record = json.loads(path.read_text())
+        with mock.patch.object(config, "check_ledger_writable", side_effect=PermissionError()):
+            result = upload.after_save(self.complete(path), interactive=True, environ=self.environ)
+        self.assertEqual(result["status"], "upload_history_permission_denied")
+        self.assertEqual(result["confirmation"], "not_attempted")
+        self.assertEqual(result["file"], str(path))
+        self.assertEqual(result["record_id"], record["record_id"])
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(result["fingerprint"], fingerprint(record))
+        self.assertEqual(self.retry(result)["status"], "uploaded")
+        self.assertEqual(len(fake.requests), 1)
+
+    def test_remote_acceptance_survives_ledger_failure_and_retry_is_duplicate(self):
+        fake = self.service((201, {}, created), (200, {}, duplicate))
+        config.save_settings(mode="auto", environ=self.environ)
+        path = self.saved()
+        record = json.loads(path.read_text())
+        with mock.patch.object(config, "record_upload", side_effect=PermissionError("private path")):
+            result = upload.after_save(self.complete(path), interactive=True, environ=self.environ)
+        self.assertEqual(result["status"], "uploaded")
+        self.assertEqual(result["confirmation"], "confirmed")
+        self.assertEqual(result["receipt_id"], "cmfictional01")
+        self.assertEqual(result["history_status"], "not_recorded")
+        self.assertEqual(result["file"], str(path))
+        self.assertEqual((result["record_id"], result["revision"]), (record["record_id"], record["revision"]))
+        self.assertNotIn("private path", json.dumps(result))
+        self.assertEqual(config.read_ledger(self.environ), {})
+        self.assertEqual(result["fingerprint"], fingerprint(record))
+        retried = self.retry(result)
+        self.assertEqual(retried["status"], "duplicate")
+        self.assertEqual(len(fake.requests), 2)
+        self.assertEqual(json.loads(_file_part(fake.requests[0]["body"])),
+                         json.loads(_file_part(fake.requests[1]["body"])))
+        self.assertEqual(config.confirmed_revision(record["record_id"], self.environ), record["revision"])
+
+    def test_lost_confirmation_stays_unconfirmed_and_retry_uses_same_revision(self):
+        # A response may be lost or malformed after the remote write. The
+        # later duplicate confirms the same saved record, not a second evaluation.
+        fake = self.service((201, {}, {"status": "created"}), (200, {}, duplicate))
+        config.save_settings(mode="auto", environ=self.environ)
+        path = self.saved()
+        result = upload.after_save(self.complete(path), interactive=True, environ=self.environ)
+        self.assertEqual(result["status"], "unexpected_response")
+        self.assertEqual(result["confirmation"], "unconfirmed")
+        self.assertEqual(result["file"], str(path))
+        record = upload.read_submission_file(path)
+        self.assertIsNone(config.confirmed_revision(record["record_id"], self.environ))
+        self.assertEqual(result["fingerprint"], fingerprint(record))
+        self.assertEqual(result["retry"], "python3 -m fbn upload retry FILE --fingerprint FINGERPRINT")
+        self.assertEqual(self.retry(result)["status"], "duplicate")
+        self.assertEqual(json.loads(_file_part(fake.requests[0]["body"])), json.loads(_file_part(fake.requests[1]["body"])))
+
+    def test_reviewed_upload_keeps_receipt_and_path_when_history_write_fails(self):
+        fake = self.service((201, {}, created))
+        config.save_settings(mode="ask", environ=self.environ)
+        path = self.saved()
+        block = self.ask(path)
+        with mock.patch.object(config, "record_upload", side_effect=PermissionError()):
+            result = self.decide(block, "upload")
+        self.assertEqual((result["status"], result["confirmation"], result["receipt_id"]),
+                         ("uploaded", "confirmed", "cmfictional01"))
+        self.assertEqual((result["history_status"], result["file"]), ("not_recorded", str(path)))
+        self.assertEqual(result["fingerprint"], block["fingerprint"])
+        self.assertEqual(len(fake.requests), 1)
+
+    def test_decline_with_unwritable_history_never_offers_a_retry(self):
+        fake = self.service()
+        config.save_settings(mode="ask", environ=self.environ)
+        path = self.saved()
+        block = self.ask(path)
+        with mock.patch.object(config, "record_upload", side_effect=PermissionError()):
+            result = self.decide(block, "decline")
+        self.assertEqual((result["status"], result["history_status"], result["file"]),
+                         ("declined", "not_recorded", str(path)))
+        self.assertNotIn("retry", result)
+        self.assertEqual(fake.requests, [])
 
     def test_choosing_auto_sends_this_summary(self):
         fake = self.service((201, {}, created))
-        result = upload.apply_decision(self.saved(), "upload_mode", "auto", environ=self.environ)
+        result = self.decide(self.ask(self.saved()), "auto")
         self.assertEqual((result["status"], result["mode"], len(fake.requests)), ("uploaded", "auto", 1))
+
+    def test_choosing_never_turns_uploads_off(self):
+        fake = self.service()
+        result = self.decide(self.ask(self.saved()), "never")
+        self.assertEqual((result["status"], config.load_settings(self.environ).mode), ("off", "never"))
+        self.assertEqual(fake.requests, [])
+
+    def test_changed_report_before_prompt_or_auto_send_is_not_accepted(self):
+        fake = self.service()
+        result = dict(self.complete(self.saved()), submission=fictional_record())
+        for mode in ("ask", "auto"):
+            config.save_settings(mode=mode, environ=self.environ)
+            block = upload.after_save(result, interactive=True, environ=self.environ)
+            self.assertEqual(block, {"mode": mode, "status": "submission_changed"})
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+
+    def test_stale_setup_does_not_change_preferences_or_send(self):
+        fake = self.service()
+        path = self.saved()
+        setup = self.ask(path)
+        path.write_text(json.dumps(fictional_record()))
+        for value in config.MODES:
+            self.assertEqual(self.decide(setup, value)["status"], "submission_changed")
+        path.write_text("{}")
+        self.assertEqual(self.decide(setup, "auto")["status"], "invalid_local")
+        self.assertFalse((self.root / "config").exists())
+        self.assertEqual(fake.requests, [])
+
+    def test_pending_setup_cannot_replace_a_newer_mode(self):
+        fake = self.service()
+        setup = self.ask(self.saved())
+        for current in config.MODES:
+            config.save_settings(mode=current, environ=self.environ)
+            with mock.patch.object(config, "save_settings") as save:
+                for value in config.MODES:
+                    self.assertEqual(self.decide(setup, value), {"mode": current, "status": "upload_mode_changed"})
+                save.assert_not_called()
+            self.assertEqual(config.load_settings(self.environ).mode, current)
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+
+    def test_mode_chosen_immediately_before_setup_write_survives(self):
+        fake = self.service()
+        setup = self.ask(self.saved())
+        save = config.save_settings
+
+        def choose_before_lock(**kwargs):
+            save(mode="never", environ=self.environ)
+            return save(**kwargs)
+
+        with mock.patch.object(config, "save_settings", side_effect=choose_before_lock):
+            self.assertEqual(self.decide(setup, "auto"), {"mode": "never", "status": "upload_mode_changed"})
+        self.assertEqual(config.load_settings(self.environ).mode, "never")
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+
+    def test_pending_share_is_invalid_after_mode_changes_even_for_decline(self):
+        fake = self.service()
+        share = self.decide(self.ask(self.saved()), "ask")
+        for current in ("never", "auto", None):
+            if current is None:
+                (self.root / "config" / "upload.json").unlink()
+            else:
+                config.save_settings(mode=current, environ=self.environ)
+            for value in ("upload", "decline"):
+                self.assertEqual(self.decide(share, value)["status"], "upload_mode_changed")
+            self.assertEqual(config.load_settings(self.environ).mode, current)
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+
+    def test_never_before_preflight_prevents_probing_history(self):
+        fake = self.service()
+        share = self.decide(self.ask(self.saved()), "ask")
+        original = upload.configured_uploader
+
+        def switch(env, **options):
+            config.save_settings(mode="never", environ=env)
+            return original(env, **options)
+
+        with mock.patch.object(upload, "configured_uploader", side_effect=switch), \
+                mock.patch.object(config, "check_ledger_writable", side_effect=PermissionError()) as probe:
+            self.assertEqual(self.decide(share, "upload"), {"mode": "never", "status": "upload_mode_changed"})
+            probe.assert_not_called()
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+
+    def test_never_during_failed_preflight_suppresses_stale_retry(self):
+        fake = self.service()
+        share = self.decide(self.ask(self.saved()), "ask")
+
+        def denied(env):
+            config.save_settings(mode="never", environ=env)
+            raise PermissionError()
+
+        with mock.patch.object(config, "check_ledger_writable", side_effect=denied):
+            self.assertEqual(self.decide(share, "upload"), {"mode": "never", "status": "upload_mode_changed"})
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+
+    def test_never_selected_during_history_check_stops_the_pending_send(self):
+        fake = self.service()
+        share = self.decide(self.ask(self.saved()), "ask")
+        with mock.patch.object(config, "check_ledger_writable",
+                               side_effect=lambda env: config.save_settings(mode="never", environ=env)):
+            self.assertEqual(self.decide(share, "upload"), {"mode": "never", "status": "upload_mode_changed"})
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+
+    def test_changed_revision_identity_or_feedback_invalidates_pending_share(self):
+        fake = self.service()
+        original = fictional_record()
+        path = self.saved(original)
+        block = self.decide(self.ask(path), "ask")
+        revised = attach_feedback(original, {"will_use": True, "happy_with_work": None, "worked_score": 4})
+        changes = (dict(original, revision=revised["revision"]),
+                   dict(original, record_id=fictional_record()["record_id"]),
+                   dict(original, human_feedback=revised["human_feedback"]))
+        for changed in changes:
+            path.write_text(json.dumps(changed))
+            self.assertEqual(upload.read_submission_file(path), changed)
+            for choice in ("decline", "upload"):
+                self.assertEqual(self.decide(block, choice)["status"], "submission_changed")
+            self.assertEqual(json.loads(path.read_text()), changed)
+        self.assertEqual(config.read_ledger(self.environ), {})
+        self.assertEqual(fake.requests, [])
+
+    def test_missing_or_invalid_fingerprint_cannot_start_auto_mode(self):
+        fake = self.service()
+        path = self.saved()
+        for options in ({}, {"fingerprint": ""}, {"fingerprint": "bad"}, {"fingerprint": 1}):
+            result = upload.apply_decision(path, "upload_mode", "auto", environ=self.environ, **options)
+            self.assertEqual(result["status"], "invalid_decision")
+        self.assertFalse((self.root / "config").exists())
+        self.assertEqual(fake.requests, [])
+
+    def test_login_retry_keeps_original_fingerprint(self):
+        fake = self.service((401, {}, {}))
+        record = fictional_record()
+        path = self.saved(record)
+        config.save_settings(mode="auto", environ=self.environ)
+        self.environ.pop("FBN_API_KEY")
+        first = self.ask(path)
+        self.assertEqual((first["status"], first["fingerprint"]), ("setup_incomplete", fingerprint(record)))
+        self.environ["FBN_API_KEY"] = FAKE_KEY
+        retry = self.retry(first)
+        self.assertEqual((retry["status"], retry["fingerprint"]), ("unauthorized", first["fingerprint"]))
+        path.write_text(json.dumps(fictional_record()))
+        stale = self.retry(retry)
+        self.assertEqual(stale["status"], "submission_changed")
+        self.assertEqual(len(fake.requests), 1)
+
+    def test_login_retry_does_not_override_never_or_missing_mode(self):
+        fake = self.service()
+        self.environ.pop("FBN_API_KEY")
+        share = self.decide(self.ask(self.saved()), "ask")
+        first = self.decide(share, "upload")
+        self.assertEqual(first["status"], "setup_incomplete")
+        self.environ["FBN_API_KEY"] = FAKE_KEY
+        config.save_settings(mode="never", environ=self.environ)
+        self.assertEqual(self.retry(first), {"mode": "never", "status": "upload_mode_changed"})
+        (self.root / "config" / "upload.json").unlink()
+        self.assertEqual(self.retry(first), {"mode": "unset", "status": "upload_mode_changed"})
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+
+    def test_one_validated_snapshot_is_sent_even_if_file_changes_after_read(self):
+        fake = self.service((201, {}, created))
+        original = fictional_record()
+        path = self.saved(original)
+        block = self.ask(path)
+        read = upload.read_submission_file
+
+        def replace_after_read(file):
+            record = read(file)
+            path.write_text(json.dumps(fictional_record()))
+            return record
+
+        with mock.patch.object(upload, "read_submission_file", side_effect=replace_after_read) as opened:
+            self.assertEqual(self.decide(block, "auto")["status"], "uploaded")
+        opened.assert_called_once()
+        self.assertEqual(json.loads(_file_part(fake.requests[0]["body"])), original)
 
     def test_dismissal_sends_nothing(self):
         fake = self.service((201, {}, created))
@@ -305,6 +722,18 @@ class DecisionTests(UploadTestCase):
         asked = []
         result = upload.resolve_interactively(block, lambda q: asked.append(q["field"]) or "upload", environ=self.environ)
         self.assertEqual((result["status"], asked), ("uploaded", ["share"]))
+
+    def test_feedback_without_saved_path_never_offers_a_retry(self):
+        fake = self.service((201, {}, {}))
+        record = fictional_record()
+        config.save_settings(mode="auto", environ=self.environ)
+        config.record_upload(record["record_id"], record["revision"], "uploaded", environ=self.environ)
+        revised = attach_feedback(record, {"will_use": True, "happy_with_work": None, "worked_score": 4})
+        result = upload.after_feedback(revised, environ=self.environ)
+        self.assertEqual(result["confirmation"], "unconfirmed")
+        self.assertNotIn("file", result)
+        self.assertNotIn("retry", result)
+        self.assertEqual(len(fake.requests), 1)
 
     def test_later_feedback_revision_follows_an_upload_only_in_auto_mode(self):
         fake = self.service((201, {}, created), (201, {}, created))
@@ -339,8 +768,9 @@ class DecisionTests(UploadTestCase):
     def test_pending_lists_unconfirmed_latest_revisions(self):
         self.service((201, {}, created))
         first, second = self.saved(name="one.json"), self.saved(name="two.json")
-        upload.apply_decision(first, "share", "upload", environ=self.environ)
-        upload.apply_decision(second, "share", "decline", environ=self.environ)
+        config.save_settings(mode="ask", environ=self.environ)
+        self.decide(self.ask(first), "upload")
+        self.decide(self.ask(second), "decline")
         rows = upload.pending_files(self.root / "data", self.environ)
         self.assertEqual([(Path(row["file"]).name, row["last_status"]) for row in rows], [("two.json", "declined")])
 
@@ -351,17 +781,101 @@ class CommandTests(UploadTestCase):
         code = upload_cli.main(list(argv), environ=self.environ, stdin=stdin or io.StringIO(), stdout=output)
         return code, output.getvalue()
 
+    def test_retry_without_a_fingerprint_cannot_send(self):
+        fake = self.service((201, {}, created))
+        config.save_settings(mode="ask", environ=self.environ)
+        path = self.saved()
+        for value in (None, "", "bad"):
+            result = upload.retry_reviewed(path, fingerprint=value, environ=self.environ)
+            self.assertEqual(result["status"], "invalid_decision")
+        with mock.patch("sys.stderr", new=io.StringIO()), mock.patch("sys.stdout", new=io.StringIO()), \
+                self.assertRaises(SystemExit) as stopped:
+            self.run_command("retry", str(path))
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+
+    def test_explicit_send_does_not_authorize_a_replacement_or_override_a_later_never(self):
+        fake = self.service((201, {}, {}))
+        config.save_settings(mode="ask", environ=self.environ)
+        original = fictional_record()
+        path = self.saved(original)
+        code, text = self.run_command("send", str(path))
+        attempt = json.loads(text)["results"][0]
+        self.assertEqual((code, attempt["confirmation"]), (1, "unconfirmed"))
+        self.assertEqual((attempt["file"], attempt["fingerprint"]), (str(path), fingerprint(original)))
+        retry = ["retry", attempt["file"], "--fingerprint", attempt["fingerprint"]]
+        history = config.read_ledger(self.environ)
+        path.write_text(json.dumps(fictional_record()))
+        code, text = self.run_command(*retry)
+        self.assertEqual((code, json.loads(text)["status"]), (1, "submission_changed"))
+        path.write_text(json.dumps(original))
+        config.save_settings(mode="never", environ=self.environ)
+        code, text = self.run_command(*retry)
+        self.assertEqual((code, json.loads(text)), (1, {"status": "upload_mode_changed", "mode": "never"}))
+        self.assertEqual(config.read_ledger(self.environ), history)
+        self.assertEqual([json.loads(_file_part(req["body"])) for req in fake.requests], [original])
+
+    def test_retry_rechecks_never_even_if_the_history_probe_fails(self):
+        fake = self.service((201, {}, {}))
+        config.save_settings(mode="auto", environ=self.environ)
+        path = self.saved()
+        code, text = self.run_command("send", str(path))
+        attempt = json.loads(text)["results"][0]
+        self.assertEqual((code, attempt["confirmation"]), (1, "unconfirmed"))
+        history = config.read_ledger(self.environ)
+
+        def revoke(env):
+            config.save_settings(mode="never", environ=env)
+            raise PermissionError()
+
+        with mock.patch.object(config, "check_ledger_writable", side_effect=revoke):
+            code, text = self.run_command("retry", attempt["file"], "--fingerprint", attempt["fingerprint"])
+        self.assertEqual((code, json.loads(text)), (1, {"status": "upload_mode_changed", "mode": "never"}))
+        self.assertEqual(config.read_ledger(self.environ), history)
+        self.assertEqual(len(fake.requests), 1)
+
+    def test_decide_requires_original_fingerprint_before_changing_mode(self):
+        fake = self.service()
+        path = self.saved()
+        args = ["decide", "--file", str(path), "--field", "upload_mode", "--value", "auto"]
+        with mock.patch("sys.stdout", new=io.StringIO()), self.assertRaises(SystemExit) as stopped:
+            self.run_command(*args)
+        self.assertEqual(stopped.exception.code, 2)
+        for token, status in (("", "invalid_decision"), (fingerprint(fictional_record()), "submission_changed")):
+            code, text = self.run_command(*args, "--fingerprint", token)
+            self.assertEqual((code, json.loads(text)["status"]), (1, status))
+        self.assertFalse((self.root / "config").exists())
+        self.assertEqual(fake.requests, [])
+
+    def test_competing_settings_write_stops_setup_before_upload(self):
+        fake = self.service((201, {}, created))
+        report = fictional_record()
+        path = self.saved(report)
+        args = ["decide", "--file", str(path), "--field", "upload_mode", "--value", "auto",
+                "--fingerprint", fingerprint(report)]
+        with config._settings_lock(config.config_directory(self.environ)):
+            code, text = self.run_command(*args)
+        self.assertEqual((code, json.loads(text)["error_code"]), (1, "upload_settings_busy"))
+        self.assertIsNone(config.load_settings(self.environ).mode)
+        self.assertEqual(fake.requests, [])
+        self.assertEqual(config.read_ledger(self.environ), {})
+        code, text = self.run_command(*args)
+        self.assertEqual((code, json.loads(text)["status"]), (0, "uploaded"))
+        self.assertEqual(len(fake.requests), 1)
+
     def test_status_mode_send_and_decide_print_json_without_the_key(self):
         self.service((201, {}, created), (200, {}, duplicate))
         path = self.saved()
-        code, text = self.run_command("mode", "auto")
-        self.assertEqual((code, json.loads(text)["mode"]), (0, "auto"))
+        code, text = self.run_command("mode", "ask")
+        self.assertEqual((code, json.loads(text)["mode"]), (0, "ask"))
         code, text = self.run_command("status")
         status = json.loads(text)
         self.assertEqual((status["api_key"], status["missing"]), ("env", []))
         code, text = self.run_command("send", str(path))
         self.assertEqual((code, json.loads(text)["results"][0]["status"]), (0, "uploaded"))
-        code, text = self.run_command("decide", "--file", str(path), "--field", "share", "--value", "upload")
+        code, text = self.run_command("decide", "--file", str(path), "--field", "share", "--value", "upload",
+                                      "--fingerprint", fingerprint(json.loads(path.read_text())))
         self.assertEqual((code, json.loads(text)["status"]), (0, "duplicate"))
         code, text = self.run_command("send", str(self.root / "missing.json"))
         self.assertEqual((code, json.loads(text)["results"][0]["status"]), (1, "invalid_local"))

@@ -6,6 +6,7 @@
 // that FBN runs separately; pi's own model is never used for the analysis. Upload mode: the
 // person's choice (ask, auto or never) about sending saved restricted submissions to the FBN
 // upload service; it is set with `python3 -m fbn upload`, never by this extension's arguments.
+// Fingerprint: a value that identifies the exact report covered by an upload choice.
 // Browser login: connecting this computer to an FBN account by approving it on the FBN site.
 //
 // Adds `/fbn-session-analysis` to pi. The command summarises the completed turns of the current
@@ -49,19 +50,28 @@ export function uploadLine(upload: Result | undefined, savedFile?: string): stri
   if (!upload || typeof upload.status !== "string") return undefined;
   // The full path also works for a copy that pi installed, outside any checkout.
   const command = `${PYTHON} "${UPLOADER}"`;
-  const retry = savedFile ? ` Retry later with \`${command} send "${savedFile}"\`.` : "";
+  const retry = upload.retry && savedFile && upload.file === savedFile
+    && typeof upload.fingerprint === "string" && /^[a-f0-9]{64}$/.test(upload.fingerprint)
+    ? ` To retry the same report, replace FILE with the quoted saved path in \`${command} retry FILE --fingerprint ${upload.fingerprint}\`.` : "";
+  const historyWarning = upload.history_status === "not_recorded"
+    ? " Local upload history could not be recorded; preserve the receipt and saved report." + retry : "";
+  if (upload.confirmation === "unconfirmed") return `Upload unconfirmed (${upload.status}).${retry}`;
+  if (upload.status === "upload_history_permission_denied") return `Not sent: local upload history is not writable.${retry}`;
   switch (upload.status) {
-    case "uploaded": return `Uploaded to FBN (receipt ${upload.receipt_id ?? "recorded"}).`;
-    case "duplicate": return "Already uploaded to FBN.";
-    case "declined": return "Not uploaded: you chose not to upload this summary.";
+    case "uploaded": return `Uploaded to FBN (receipt ${upload.receipt_id ?? "recorded"}).${historyWarning}`;
+    case "duplicate": return "Already uploaded to FBN." + historyWarning;
+    case "declined": return "Not uploaded: you chose not to upload this report.";
     case "off": return upload.mode === "never" ? "Uploads are off (mode: never)." : undefined;
     case "not_saved": return undefined;
+    case "upload_mode_changed": return "Not uploaded. The upload setting changed. Review your settings and the report again.";
+    case "submission_changed": return "Not uploaded. The saved report changed. Review it again before sharing.";
+    case "invalid_upload_question": return "Not uploaded. The upload question was incomplete. Review the report again.";
     case "no_answer": return "Not uploaded: the upload question was dismissed.";
     case "setup_incomplete":
     case "unauthorized":
       return `Not uploaded: this computer isn't connected to your FBN account. Run \`${command} login\` in your own terminal to connect it in the browser (never paste a key into a chat).${retry}`;
-    case "login_not_finished": return `Not uploaded: ${upload.message ?? "the login didn't finish."}${retry}`;
-    case "rejected": return `Not uploaded: the service rejected the summary (${upload.rejection_code ?? "invalid"}).`;
+    case "login_not_finished": return `Not uploaded: ${upload.message ?? "the login didn't finish."}`;
+    case "rejected": return `Not uploaded: the service rejected the report (${upload.rejection_code ?? "invalid"}).`;
     default: return `Not uploaded (${upload.status}).${retry}`;
   }
 }
@@ -125,8 +135,8 @@ export default function (pi: ExtensionAPI) {
   }
 
   // Applies one explicit answer through the shared Python state machine and returns the next block.
-  function decideUpload(file: string, field: string, value: string): Promise<Result> {
-    return runUploader(["decide", "--file", file, "--field", field, "--value", value]);
+  function decideUpload(file: string, field: string, value: string, fingerprint: string): Promise<Result> {
+    return runUploader(["decide", "--file", file, "--field", field, "--value", value, "--fingerprint", fingerprint]);
   }
 
   pi.on("session_shutdown", async () => {
@@ -247,10 +257,15 @@ export default function (pi: ExtensionAPI) {
       }
       const saved = final.saved_submission ? `Saved: ${final.saved_submission}` : "Preview only; nothing was saved.";
       let upload: Result | undefined = final.upload;
+      const fingerprint = upload?.fingerprint;
+      if (upload && (UPLOAD_QUESTIONS.has(upload.status) || NOT_CONNECTED.has(upload.status))
+          && (typeof fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(fingerprint))) {
+        upload = { status: "invalid_upload_question" };
+      }
       // Ask at most the mode question and then the share question; dismissal sends nothing.
       for (let step = 0; step < 3 && upload && UPLOAD_QUESTIONS.has(upload.status); step++) {
         const question = upload.question;
-        if (!validUploadQuestion(question) || typeof upload.file !== "string") {
+        if (!validUploadQuestion(question) || typeof upload.file !== "string" || upload.fingerprint !== fingerprint) {
           upload = { status: "invalid_upload_question" };
           break;
         }
@@ -258,18 +273,18 @@ export default function (pi: ExtensionAPI) {
         if (question.detail) ctx.ui.setWidget(STATUS_KEY, [question.detail]);
         const choice = await ctx.ui.select(question.question, labels);
         ctx.ui.setWidget(STATUS_KEY, undefined);
-        if (choice === undefined) {
+        if (choice === undefined || !labels.includes(choice)) {
           upload = { status: "no_answer" };
           break;
         }
         ctx.ui.setStatus(STATUS_KEY, "FBN: applying your upload choice…");
-        upload = await decideUpload(upload.file, question.field, question.answers[labels.indexOf(choice)].value);
+        upload = await decideUpload(upload.file, question.field, question.answers[labels.indexOf(choice)].value, fingerprint);
         ctx.ui.setStatus(STATUS_KEY, undefined);
       }
       // The person chose to upload, but this computer isn't connected to their account.
-      if (upload && NOT_CONNECTED.has(upload.status) && typeof final.saved_submission === "string") {
+      if (upload && NOT_CONNECTED.has(upload.status) && upload.fingerprint === fingerprint && typeof final.saved_submission === "string") {
         const connect = "Connect in the browser";
-        const choice = await ctx.ui.select("Connect your FBN account to upload this summary?", [connect, "Not now"]);
+        const choice = await ctx.ui.select("Connect your FBN account to upload this report?", [connect, "Not now"]);
         if (choice === connect) {
           ctx.ui.setStatus(STATUS_KEY, "FBN: waiting for you to approve in the browser…");
           const login = await runUploader(["login", "--json"], (line) => {
@@ -279,12 +294,13 @@ export default function (pi: ExtensionAPI) {
           });
           ctx.ui.setWidget(STATUS_KEY, undefined);
           upload = CONNECTED.has(login.status)
-            ? await decideUpload(final.saved_submission, "share", "upload")
+            ? await runUploader(["retry", final.saved_submission, "--fingerprint", fingerprint])
             : { status: "login_not_finished", message: login.message };
           ctx.ui.setStatus(STATUS_KEY, undefined);
         }
       }
-      const uploaded = uploadLine(upload, final.saved_submission);
+      // Never offer recovery using a replacement fingerprint returned after a question.
+      const uploaded = uploadLine(upload, upload?.fingerprint === fingerprint ? final.saved_submission : undefined);
       ctx.ui.notify(["FBN analysis complete.", ...previewLines(final.submission), saved,
         ...(uploaded ? [uploaded] : [])].join("\n"), "info");
     },
