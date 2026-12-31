@@ -29,13 +29,13 @@ Setup belongs to the checkout's usage guide. Do not imitate this native command 
 
 ## Compatibility: summarise this conversation
 
-Use the current conversation unless the user explicitly selects an existing saved export. Run the helper in this conversation's built-in Bash tool. Resolve the absolute FBN checkout from the real path of this skill file: the checkout is three directories above the skill folder. For a linked skill, resolve the link first. Use that checkout as the working directory for both commands.
+Use the current conversation unless the user explicitly selects an existing saved export. Run the helper in this conversation's built-in Bash tool. Resolve the absolute FBN checkout from the real path of this skill file: the checkout is three directories above the skill folder (verify README.md and fbn/session_analysis/dsh_skill.py exist there). For a linked skill, resolve the link first. Use that checkout as the working directory for both commands.
 
 ```bash
 python3 -B -m fbn.session_analysis.dsh_skill inspect
 ```
 
-Use the same output option for `inspect` and `run`: pass `--preview` for preview-only requests or `--output-directory /absolute/path` for a requested save folder. The helper verifies the local log and checks write access before returning feedback questions. If it returns `ready`, keep its exact `cutoff` and `checkpoint`. If it reports `output_permission_denied`, tell the user DSH could not write to the selected folder. Offer a writable location or a preview and let the user choose. For other failures report the returned code and failed stage if available. Use neither IDs from chat text nor another log to recover from a source error.
+Use the same output option for `inspect` and `run`: pass `--preview` for preview-only requests or `--output-directory /absolute/path` for a requested save folder. The helper verifies the local log and checks the report folder and, in auto mode, upload history write access before returning feedback questions. If it returns `ready`, keep its exact `cutoff` and `checkpoint`. If it reports `output_permission_denied`, tell the user DSH could not write to the selected folder. Offer a writable location or a preview and let the user choose. For upload_history_permission_denied explain that FBN cannot write its local upload history. Offer preview or an approved permission correction; do not broaden it. For no_eligible_work say there is no completed task to review yet. For other failures report the returned code and failed stage if available. Use neither IDs from chat text nor another log to recover from a source error.
 
 The native command and compatibility path both require a host-rendered choice form. In the compatibility path, ask the three returned questions together with DSH's built-in `ask_user_question` tool. Each question must have these selectable options, in this order:
 
@@ -66,3 +66,21 @@ Use `upload.file`, the question's `field` and the selected answer's `value`. If 
 ## Analyse a selected export
 
 For an explicitly selected saved session, use the ZIP from **Download session log** or `/export`. Run `python3 -m fbn session-analysis --source-harness dsh --session-file EXPORT_FILE` from the configured absolute FBN checkout. The batch path saves a restricted report by default. Feedback can be added later in FBN's Task Summary reviewer. Both stages use the evaluator configured in FBN, independent of DSH's recorded work model.
+
+
+## Report and recover
+
+Use "report" in user-facing explanations. Report actual user feedback separately
+from automated outcomes, and explain partial coverage using the retained,
+inspected and excluded message counts when available. Do not treat unknown
+automated outcomes as absence of user feedback or a requested model as verified
+model identity. Preview sends selected work to the evaluator provider and may
+consume usage, but saves/uploads no report. Do not evaluate installation chats
+automatically; a later explicit request to analyse completed work is a new run.
+
+If a saved report's upload history could not be recorded, retain the saved path,
+record ID, revision and any service receipt; tell the user what was confirmed.
+If the upload response is lost, say "upload unconfirmed". Do not restart the
+evaluation to recover an upload. With the user's explicit approval, retry only
+the exact saved file from the same checkout using `python3 -m fbn upload send FILE`;
+a duplicate response with a receipt confirms that same record and revision.

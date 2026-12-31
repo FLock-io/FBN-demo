@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import re
 import sys
-import tempfile
 from uuid import uuid4
 
 from .analysis.storage import fingerprint
@@ -14,7 +13,8 @@ from .capture.dsh import DshExportError
 from .capture.dsh_local import capture_current_session
 from .config import ConfigurationError, resolve_profile
 from .input import InputError, SessionInput, capture_session
-from .output_policy import OutputPolicy, default_submission_directory
+from .output_policy import OutputPolicy
+from .invocation import preflight_output
 from .submission import validate_feedback
 from .transports.opencode_go import OpenCodeGoExecutor
 from .upload import after_save
@@ -63,23 +63,8 @@ def _policy(args, profile):
 
 
 def _check_output_directory(policy):
-    if not policy.save_submission:
-        return
-    directory = policy.submission_path.parent if policy.submission_path else default_submission_directory()
-    try:
-        # Test an actual create under the same sandbox. An access check can
-        # succeed even when macOS denies the write. Leave absent folders alone.
-        while not directory.exists():
-            directory = directory.parent
-        descriptor, filename = tempfile.mkstemp(prefix=".fbn-write-check-", dir=directory)
-        try:
-            os.close(descriptor)
-        finally:
-            os.unlink(filename)
-    except PermissionError:
-        raise InputError("output_permission_denied", "failed") from None
-    except OSError:
-        raise InputError("invalid_save_destination", "failed") from None
+    # Use the common report/auto-upload history preflight for both phases.
+    preflight_output(policy)
 
 
 def _inspect_or_run(args):
@@ -104,7 +89,14 @@ def _inspect_or_run(args):
     executor = OpenCodeGoExecutor(profile, use_desktop_credentials=True)
     result = run_session_analysis(source, profile, policy, executor=executor,
                                   feedback_prompt=lambda _preview, _questions: feedback)
-    upload = after_save(result.as_dict(), interactive=True) if result.status == "complete" else None
+    upload = None
+    if result.status == "complete":
+        try:
+            upload = after_save(result.as_dict(), interactive=True)
+        except (OSError, ValueError):
+            upload = {"mode": "unset", "status": "upload_failed",
+                      "confirmation": "unconfirmed", "file": result.saved_submission,
+                      "retry": "python3 -m fbn upload send FILE"}
     return {"status": result.status, "error_code": result.error_code, "stages": result.stages,
             "saved_submission": result.saved_submission, "submission": result.submission,
             "coverage": "completed_turns_before_invocation", "upload": upload}

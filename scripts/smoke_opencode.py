@@ -189,12 +189,21 @@ def run(live):
         base = Path(folder).resolve()
         for name in ("DATA", "STATE", "CONFIG", "CACHE"):
             environment["XDG_%s_HOME" % name] = str(base / name.lower())
-        # Install the pure OpenCode skill via the standard user-level symlink (zero MCP server).
-        skills_dir = base / "config" / "opencode" / "skills"
-        skills_dir.mkdir(parents=True, exist_ok=True)
-        (skills_dir / "fbn-session-analysis-opencode").symlink_to(
-            ROOT / ".opencode/skills/fbn-session-analysis-opencode"
-        )
+        # Use the actual app-specific installation command, not a test-only
+        # symlink, and isolate uploads from the person's config in either mode.
+        environment["FBN_CONFIG_DIR"] = str(base / "fbn-config")
+        environment["FBN_BASE_URL"] = "http://127.0.0.1:9"
+        environment.pop("FBN_API_KEY", None)
+        fbn_config = base / "fbn-config"
+        fbn_config.mkdir()
+        (fbn_config / "upload.json").write_text(json.dumps({"version": 1, "mode": "never", "base_url": None}))
+        if not live:
+            environment["HOME"] = str(base)
+        installation = subprocess.run([sys.executable, str(ROOT / "scripts/install_session_skill.py"),
+                                       "install", "--harness", "opencode", "--scope", "user"],
+                                      env=environment, check=True, capture_output=True, text=True)
+        if json.loads(installation.stdout)["status"] != "installed":
+            raise RuntimeError("opencode_installation_failed")
         trace = base / "fixture-public-status.jsonl"
         if live:
             launcher_command = (

@@ -82,6 +82,13 @@ def preflight_output(policy):
             raise InputError("output_permission_denied", "failed") from None
         except OSError:
             raise InputError("invalid_save_destination", "failed") from None
+    if policy.save_submission:
+        from . import upload_config
+        if upload_config.load_settings().mode == "auto":
+            try:
+                upload_config.check_ledger_writable()
+            except (OSError, upload_config.UploadConfigError):
+                raise InputError("upload_history_permission_denied", "failed") from None
 
 
 class InvocationController:
@@ -290,7 +297,11 @@ class InvocationController:
             try:
                 result.upload = self.upload_handler(result.as_dict())
             except Exception:
-                result.upload = {"mode": "unset", "status": "upload_failed"}
+                # The report may already be committed, and the remote state
+                # may be ambiguous. Never describe this as failed evaluation.
+                result.upload = {"mode": "unset", "status": "upload_failed",
+                                 "confirmation": "unconfirmed", "file": result.saved_submission,
+                                 "retry": "python3 -m fbn upload send FILE"}
         with self._condition:
             self._terminal = True
             self._result = deepcopy(result)

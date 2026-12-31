@@ -122,6 +122,29 @@ def _write_json(path, value):
         raise
 
 
+def check_ledger_writable(environ=None):
+    """Probe an atomic ledger write without changing settings or history.
+
+    Probe the existing parent (or nearest existing ancestor) like report
+    publication. An existing non-file or symlink cannot be replaced safely.
+    A later permission change is still possible and is handled after sending.
+    """
+    path = config_directory(environ) / "uploads.json"
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise UploadConfigError("upload_history_permission_denied")
+    directory = path.parent
+    while not directory.exists() and directory != directory.parent:
+        directory = directory.parent
+    try:
+        descriptor, probe = tempfile.mkstemp(prefix=".fbn-history-check-", dir=directory)
+        try:
+            os.close(descriptor)
+        finally:
+            os.unlink(probe)
+    except OSError:
+        raise UploadConfigError("upload_history_permission_denied") from None
+
+
 def _stored_settings(environ=None):
     value = _read_json(config_directory(environ) / "upload.json") or {}
     mode = value.get("mode") if value.get("version") == SETTINGS_VERSION else None

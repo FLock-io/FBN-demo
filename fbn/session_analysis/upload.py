@@ -38,16 +38,16 @@ RETRYABLE = {"unreachable", "rate_limited", "server_error", "unexpected_response
 
 SHARE_QUESTION = {
     "field": "share",
-    "question": "Upload this summary to FBN?",
-    "detail": ("Sends only the saved restricted report: dates, model and settings, token and tool counts, "
+    "question": "Upload this report to FBN?",
+    "detail": ("Sends only the saved report: dates, model and settings, token and tool counts, "
                "outcome labels and your feedback answers. It never contains conversation text, quotes, "
                "file paths or session identifiers. The upload is linked to the account that owns your API key."),
     "answers": [{"value": "upload", "label": "Upload"}, {"value": "decline", "label": "Don't upload"}],
 }
 MODE_QUESTION = {
     "field": "upload_mode",
-    "question": "How should FBN handle uploading your summaries?",
-    "detail": ("FBN can send each saved restricted report (no conversation text) to the FBN upload service, "
+    "question": "How should FBN upload your reports?",
+    "detail": ("FBN can send each saved report (no conversation text) to the FBN upload service, "
                "linked to the account that owns your API key. You can change this later with "
                "`python3 -m fbn upload mode`."),
     "answers": [{"value": "ask", "label": "Ask me each time"},
@@ -217,14 +217,33 @@ def send_record(record, *, environ=None, uploader=None, settings=None, **options
     settings = settings or config.load_settings(environ)
     if uploader is None:
         return _block(settings.mode, "setup_incomplete", missing=settings.missing, hint=SETUP_HINT)
+    # Do not send when the history cannot be written. In particular, DSH
+    # workspace access may allow the report but deny the user config folder.
+    identity = {"record_id": record.get("record_id"), "revision": record.get("revision")}
+    try:
+        config.check_ledger_writable(environ)
+    except (OSError, config.UploadConfigError):
+        return _block(settings.mode, "upload_history_permission_denied",
+                      **identity, history_status="not_recorded",
+                      confirmation="not_attempted", retry="python3 -m fbn upload send FILE")
     sent = uploader.send(record)
+    extra = {key: sent.get(key) for key in ("record_id", "receipt_id", "revision", "rejection_code", "issues")}
     if sent.get("revision") is not None:
-        config.record_upload(sent["record_id"], sent["revision"], sent["status"], sent.get("receipt_id"), environ)
-    extra = {key: sent.get(key) for key in ("receipt_id", "revision", "rejection_code", "issues")}
+        try:
+            config.record_upload(sent["record_id"], sent["revision"], sent["status"], sent.get("receipt_id"), environ)
+        except (OSError, config.UploadConfigError):
+            # Remote acceptance is independent of the local ledger. Returning
+            # the receipt prevents a committed report from looking like failed
+            # evaluation. Re-send ONLY that saved record/revision if needed.
+            extra["history_status"] = "not_recorded"
+            extra["retry"] = "python3 -m fbn upload send FILE"
+    if sent["status"] in config.CONFIRMED:
+        extra["confirmation"] = "confirmed"
+    elif sent["status"] in RETRYABLE:
+        extra["confirmation"] = "unconfirmed"
+        extra["retry"] = "python3 -m fbn upload send FILE"
     if sent["status"] == "unauthorized":
         extra["hint"] = SETUP_HINT
-    if sent["status"] in RETRYABLE:
-        extra["retry"] = "python3 -m fbn upload send FILE"
     return _block(settings.mode, sent["status"], **extra)
 
 
@@ -265,7 +284,10 @@ def after_save(result, *, interactive, explicit=False, environ=None, uploader=No
     if record is None:
         return _block(mode, "invalid_local")
     options = {} if explicit and not interactive else IN_SESSION
-    return send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None, **options)
+    block = send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None, **options)
+    if block.get("retry") or block.get("history_status") == "not_recorded":
+        block["file"] = saved
+    return block
 
 
 def apply_decision(path, field, value, *, environ=None, uploader=None, interactive=True):
@@ -288,10 +310,16 @@ def apply_decision(path, field, value, *, environ=None, uploader=None, interacti
     if record is None:
         return _block(settings.mode, "invalid_local")
     if value == "decline":
-        config.record_upload(record["record_id"], record["revision"], "declined", environ=environ)
+        try:
+            config.record_upload(record["record_id"], record["revision"], "declined", environ=environ)
+        except (OSError, config.UploadConfigError):
+            return _block(settings.mode, "declined", history_status="not_recorded")
         return _block(settings.mode, "declined")
     options = IN_SESSION if interactive else {}
-    return send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None, **options)
+    block = send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None, **options)
+    if block.get("retry") or block.get("history_status") == "not_recorded":
+        block["file"] = str(path)
+    return block
 
 
 def after_feedback(record, *, environ=None, uploader=None):

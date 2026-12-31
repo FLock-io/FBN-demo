@@ -5,6 +5,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -102,6 +103,26 @@ class AntigravityLiveTests(unittest.TestCase):
         self.write()
         self.set_step()
         return checkpoint
+
+    def test_assisted_installation_launches_inspection_from_a_different_directory(self):
+        installer = Path(__file__).resolve().parents[2] / "scripts/install_session_skill.py"
+        env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
+        env.pop("PYTHONPATH", None)
+        setup = subprocess.run([sys.executable, str(installer), "install", "--harness", "antigravity",
+                                "--scope", "project", "--project", str(self.root)],
+                               cwd=self.home, env=env, capture_output=True, text=True, check=True)
+        folder = Path(json.loads(setup.stdout)["installation_folder"])
+        lines = (folder / "SKILL.md").read_text(encoding="utf-8").splitlines()
+        command = next(line.strip() for line in lines if line.strip().startswith("python3 ")
+                       and line.endswith(" inspect")) + " --no-save-submission"
+        self.rows[-1]["tool_calls"][0]["args"]["CommandLine"] = command
+        self.write()
+        process = subprocess.run([sys.executable, *shlex.split(command)[1:]], cwd=self.home, env=env,
+                                 capture_output=True, text=True, check=True)
+        result = json.loads(process.stdout)
+        self.assertEqual(result["status"], "ready")
+        self.assertEqual(result["questions"], context.questions())
+        self.assertNotIn("saved_submission", result)
 
     def test_inspect_returns_only_questions_and_opaque_reference_without_evaluation(self):
         checkpoint = self.inspect()
@@ -293,6 +314,28 @@ class AntigravityLiveTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(duplicate['error_code'], 'stale_or_duplicate_invocation')
         self.assertEqual(len(self.worker.requests), 2)
+
+    def test_lost_upload_confirmation_retries_saved_antigravity_report_without_evaluating_again(self):
+        from fbn.session_analysis import upload, upload_config
+        from tests.session_analysis.test_upload import FakeService, FAKE_KEY, duplicate, _file_part
+
+        service = FakeService([(201, {}, {"status": "created"}), (200, {}, duplicate)])
+        self.addCleanup(service.close)
+        with patch.dict(os.environ, FBN_CONFIG_DIR=str(self.root / "config"),
+                        FBN_BASE_URL=service.url, FBN_API_KEY=FAKE_KEY):
+            upload_config.save_settings(mode="auto")
+            self.upload.side_effect = upload.after_save
+            code, result = self.invoke("run", self.ready())
+            self.assertEqual(code, 0, result)
+            self.assertEqual(result["upload"]["confirmation"], "unconfirmed")
+            path = Path(result["saved_submission"])
+            self.assertEqual(result["upload"]["file"], str(path))
+            report = upload.read_submission_file(path)
+            self.assertEqual(report["provenance"]["evaluator"]["harness"], "antigravity")
+            self.assertEqual(upload.send_record(report)["status"], "duplicate")
+            self.assertEqual(upload_config.confirmed_revision(report["record_id"]), report["revision"])
+            self.assertEqual([json.loads(_file_part(r["body"])) for r in service.requests], [report, report])
+            self.assertEqual(len(self.worker.requests), 2)
 
     def test_partial_and_complete_skip_are_deliberate_answers(self):
         checkpoint = self.ready(('Skip','Neutral','Skip'))
