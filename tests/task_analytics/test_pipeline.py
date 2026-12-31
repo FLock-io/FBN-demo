@@ -116,7 +116,54 @@ class AnalyticsTests(unittest.TestCase):
         second["latest_substantive_output_refs"] = ["m6"]
         result = self.result(second=second)
         self.assertEqual(result["assessment"]["acceptance"]["label"], "unknown")
+        self.assertIn("substantive_result_after_feedback", result["assessment"]["acceptance"]["unknown_reasons"])
         self.assertTrue(any("acceptance" in e["event_types"] for e in result["events"]))
+
+    def test_initial_question_is_not_feedback_on_the_answer(self):
+        first, second = evidence_draft(self.data), assessment_draft()
+        messages = self.data["conversation"]["messages"]
+        del messages[2:]
+        messages[0]["text"], messages[1]["text"] = "What is 27 plus 15?", "42"
+        self.save()
+        first.update(events=[], inspected_user_refs=["m1"], evidence=[
+            dict(first["evidence"][0], quote=messages[0]["text"]),
+            dict(first["evidence"][1], source_ref="m2", quote="42", speaker_context="assistant_claim")])
+        second.update(latest_substantive_output_refs=["m2"], inspected_message_refs=["m1", "m2"])
+        second["classification"].update(objective="Compute the total", primary_category="other",
+                                        task_type="arithmetic", rationale="Simple addition")
+        second["assessment"].update(acceptance=unknown_claim("no_feedback"), satisfaction=unknown_claim("no_feedback"))
+        for ids in (["q1", "q2"], ["q2"]):
+            with self.subTest(evidence=ids):
+                second["assessment"]["task_success"].update(
+                    label="succeeded", basis="contextual_inference", scope="whole_session",
+                    applies_to_latest_scope=True, confidence="high", evidence_ids=ids, target_output_refs=["m2"],
+                    unknown_reasons=[], rationale="The answer matches the sum.")
+                result = self.result(first, second)
+                self.assertEqual(result["events"], [])
+                self.assertEqual(result["quality"]["downgraded_claims"], [])
+                self.assertEqual(result["assessment"]["task_success"]["label"], "succeeded")
+                self.assertEqual(result["assessment"]["acceptance"]["label"], "unknown")
+
+    def test_later_unrelated_quote_cannot_extend_feedback_to_a_new_result(self):
+        first, second = evidence_draft(self.data), assessment_draft()
+        second["assessment"]["task_success"] = dict(
+            second["assessment"]["acceptance"], label="failed", evidence_ids=["q2", "q3"], target_output_refs=["m2"])
+        # The later user accepted the revised report but did not report another failure.
+        result = self.result(first, second)
+        self.assertEqual(result["assessment"]["task_success"]["unknown_reasons"], ["substantive_result_after_feedback"])
+        self.assertEqual(result["assessment"]["acceptance"]["label"], "accepted")
+
+        self.data["conversation"]["messages"][4]["text"] = "What time is it?"
+        self.save()
+        first["evidence"][2:] = [dict(first["evidence"][2], quote="What time is it?")]
+        first["events"][1].update(evidence_ids=["q3"], intents=["topic_change"], event_types=[],
+                                  target_output_refs=[])
+        second["assessment"]["acceptance"].update(basis="contextual_inference")
+        second["assessment"]["satisfaction"] = unknown_claim("no_feedback")
+        result = self.result(first, second)
+        self.assertEqual(result["assessment"]["task_success"]["unknown_reasons"], ["substantive_result_after_feedback"])
+        self.assertEqual(result["assessment"]["acceptance"]["unknown_reasons"], ["no_relevant_current_user_reaction"])
+
     def test_report_keeps_scoped_signals_and_embedded_context_separate(self):
         first = evidence_draft(self.data)
         first['evidence'][1]['speaker_context'] = 'quoted_or_embedded'
@@ -134,10 +181,23 @@ class AnalyticsTests(unittest.TestCase):
         second = assessment_draft()
         second["classification"]["multiple_objectives"] = True
         self.assertEqual(self.result(second=second)["assessment"]["acceptance"]["label"], "unknown")
+    def test_unindexed_user_event_is_rejected_during_validation(self):
+        data = normalize(self.path)
+        # An inconsistent source map must not reach the feedback chronology lookup.
+        data["sources"]["missing"] = dict(data["sources"]["m5"])
+        draft = evidence_draft(self.data)
+        draft["events"][1]["message_ref"] = "missing"
+        draft["evidence"][2]["source_ref"] = "missing"
+        with self.assertRaisesRegex(ContractError, "invalid event message reference"):
+            validate_extraction(data, draft)
+
     def test_quoted_example_is_not_own_user_feedback(self):
         first = evidence_draft(self.data)
         first["evidence"][2]["speaker_context"] = "quoted_or_embedded"
-        self.assertEqual(self.result(first=first)["assessment"]["acceptance"]["label"], "unknown")
+        claim = self.result(first=first)["assessment"]["acceptance"]
+        self.assertEqual(claim["label"], "unknown")
+        self.assertIn("no_matching_current_user_statement", claim["unknown_reasons"])
+
     def test_invalid_quote_preserves_unknown_correction_count(self):
         first = evidence_draft(self.data)
         first["evidence"][1]["quote"] = "A fabricated correction"

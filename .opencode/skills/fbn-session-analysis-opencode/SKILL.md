@@ -8,6 +8,7 @@ description: Summarise the current OpenCode Desktop conversation through FBN and
 ## Glossary
 
 - FBN means FLock Benchmark Network.
+- The upload fingerprint identifies the exact report and revision reviewed for upload.
 - Session means the conversation in which the user invokes this skill.
 - `OPENCODE_SESSION_ID` is the runtime session identifier OpenCode Desktop injects into its built-in `shell` tool environment.
 - Local launcher means `fbn/session_analysis/skill/scripts/fbn_opencode_session.py`, the Python helper that reads `OPENCODE_SESSION_ID`, exports the session, runs FBN and opens the native feedback form.
@@ -72,9 +73,17 @@ model identity. Preview sends selected work to the evaluator provider and may
 consume usage, but saves/uploads no report. Do not evaluate installation chats
 automatically; a later explicit request to analyse completed work is a new run.
 
-If a saved report's upload history could not be recorded, retain the saved path,
-record ID, revision and any service receipt; tell the user what was confirmed.
-If the upload response is lost, say "upload unconfirmed". Do not restart the
-evaluation to recover an upload. With the user's explicit approval, retry only
-the exact saved file from the same checkout using `python3 -m fbn upload send FILE`;
-a duplicate response with a receipt confirms that same record and revision.
+If local history could not be recorded, retain the saved path, record ID,
+revision and any service receipt. Explain what the service confirmed.
+If the response was lost, say "upload unconfirmed". When the helper offers
+recovery and the user explicitly agrees, show them this command to run
+in their own terminal from the same checkout.
+
+```sh
+python3 -m fbn upload retry FILE --fingerprint FINGERPRINT
+```
+
+Use the original `upload.file` and `upload.fingerprint`. Quote the path safely. If either value is missing or changed, or the helper reports
+`submission_changed` or `upload_mode_changed`, stop for a fresh review.
+Never substitute `send`, recalculate the fingerprint or rerun evaluation.
+A duplicate response with a receipt confirms that same record and revision.

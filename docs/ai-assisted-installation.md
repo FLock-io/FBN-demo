@@ -9,6 +9,7 @@
   separately configured model/provider FBN uses to review it.
 - **Preview** evaluates without saving or uploading a report. **Report** means
   the validated local result (developer schema: `fbn-session-submission-1`).
+- An **upload fingerprint** identifies the complete report and revision reviewed for upload.
 - **Upload mode**: `ask` before sharing each saved report, `auto` automatically
   shares saved reports, `never` keeps reports local and suppresses prompts.
 
@@ -175,10 +176,15 @@ If an upload fails or its confirmation/history is missing, preserve the
 saved path, record ID, revision and any received receipt. Never evaluate
 again to repair an upload. If receipt confirmed but history not recorded,
 report the receipt and incomplete local history. If confirmation is lost,
-say "upload unconfirmed", not "never sent". After permission/connection
-fix, use python3 -m fbn upload send EXACT_SAVED_FILE (with explicit approval)
-from the same checkout, which reuses the original record and revision.
-A duplicate acknowledgement with a receipt is confirmation, not new work.
+say "upload unconfirmed". After fixing permissions or the connection,
+retry only if offered by the helper and explicitly approved by the user.
+From the same checkout, run
+python3 -m fbn upload retry EXACT_SAVED_FILE --fingerprint FINGERPRINT
+using the original upload.file and upload.fingerprint. Quote the path safely.
+Stop for a fresh review if either value is missing or changed, or if the
+helper reports submission_changed or upload_mode_changed. Preserve the
+user's latest setting. Never substitute send or calculate a new fingerprint.
+A duplicate acknowledgement with a receipt confirms that revision.
 Do not re-evaluate, recreate or submit an alternate report on retry.
 
 Report each check as verified, failed, skipped or unverified: installation,

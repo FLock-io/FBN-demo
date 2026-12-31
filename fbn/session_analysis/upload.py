@@ -18,6 +18,7 @@ import urllib.request
 import uuid
 
 from . import upload_config as config
+from .analysis.storage import fingerprint as report_fingerprint
 from .submission import SCHEMA, SKILL_VERSION, SubmissionError, validate_submission
 
 
@@ -210,22 +211,33 @@ def configured_uploader(environ=None, **options):
 IN_SESSION = {"timeout": 30, "retries": 2, "max_wait": 30}
 
 
-def send_record(record, *, environ=None, uploader=None, settings=None, **options):
+def send_record(record, *, environ=None, uploader=None, settings=None, expected_mode=None, **options):
     """Send one record with the configured service and update the ledger."""
     if uploader is None:
         uploader, settings = configured_uploader(environ, **options)
-    settings = settings or config.load_settings(environ)
+    elif expected_mode is not None or settings is None:
+        settings = config.load_settings(environ)
+    if expected_mode is not None and settings.mode != expected_mode:
+        return _block(settings.mode, "upload_mode_changed")
     if uploader is None:
         return _block(settings.mode, "setup_incomplete", missing=settings.missing, hint=SETUP_HINT)
     # Do not send when the history cannot be written. In particular, DSH
     # workspace access may allow the report but deny the user config folder.
-    identity = {"record_id": record.get("record_id"), "revision": record.get("revision")}
+    history_writable = True
     try:
         config.check_ledger_writable(environ)
     except (OSError, config.UploadConfigError):
+        history_writable = False
+    # Check even on a failed probe. A newer Never choice also invalidates
+    # recovery advice that would otherwise be based on an earlier preference.
+    if expected_mode is not None:
+        settings = config.load_settings(environ)
+        if settings.mode != expected_mode:
+            return _block(settings.mode, "upload_mode_changed")
+    if not history_writable:
         return _block(settings.mode, "upload_history_permission_denied",
-                      **identity, history_status="not_recorded",
-                      confirmation="not_attempted", retry="python3 -m fbn upload send FILE")
+                      record_id=record.get("record_id"), revision=record.get("revision"),
+                      history_status="not_recorded", confirmation="not_attempted")
     sent = uploader.send(record)
     extra = {key: sent.get(key) for key in ("record_id", "receipt_id", "revision", "rejection_code", "issues")}
     if sent.get("revision") is not None:
@@ -236,12 +248,10 @@ def send_record(record, *, environ=None, uploader=None, settings=None, **options
             # the receipt prevents a committed report from looking like failed
             # evaluation. Re-send ONLY that saved record/revision if needed.
             extra["history_status"] = "not_recorded"
-            extra["retry"] = "python3 -m fbn upload send FILE"
     if sent["status"] in config.CONFIRMED:
         extra["confirmation"] = "confirmed"
     elif sent["status"] in RETRYABLE:
         extra["confirmation"] = "unconfirmed"
-        extra["retry"] = "python3 -m fbn upload send FILE"
     if sent["status"] == "unauthorized":
         extra["hint"] = SETUP_HINT
     return _block(settings.mode, sent["status"], **extra)
@@ -262,6 +272,31 @@ def read_submission_file(path):
         return None
 
 
+def _send_reviewed(record, fingerprint, path, *, environ, uploader, settings, interactive, explicit=False):
+    """Bind recovery to the same validated report, even without a receipt."""
+    options = IN_SESSION if interactive else {}
+    block = send_record(record, environ=environ, uploader=uploader, settings=settings,
+                        expected_mode=None if explicit else settings.mode, **options)
+    retry = (block["status"] in RETRYABLE or block["status"] == "upload_history_permission_denied"
+             or (block.get("confirmation") == "confirmed" and block.get("history_status") == "not_recorded"))
+    if retry or block["status"] in {"setup_incomplete", "unauthorized"}:
+        block["fingerprint"] = fingerprint
+        if path is not None:
+            block["file"] = str(path)
+        if retry and path is not None and block["mode"] in {"ask", "auto"}:
+            block["retry"] = "python3 -m fbn upload retry FILE --fingerprint FINGERPRINT"
+    return block
+
+
+def send_saved_file(path, *, environ=None):
+    """An explicit standalone send reviews the file as it is now. Bind any retry to that snapshot."""
+    record = read_submission_file(path)
+    if record is None:
+        return _block(config.load_settings(environ).mode, "invalid_local")
+    return _send_reviewed(record, report_fingerprint(record), path, environ=environ, uploader=None,
+                          settings=None, interactive=False, explicit=True)
+
+
 def after_save(result, *, interactive, explicit=False, environ=None, uploader=None):
     """Decide what happens to a just-saved submission; return the upload block.
 
@@ -273,64 +308,89 @@ def after_save(result, *, interactive, explicit=False, environ=None, uploader=No
     saved = result.get("saved_submission") if isinstance(result, dict) else None
     if not isinstance(result, dict) or result.get("status") != "complete" or not saved:
         return _block(mode, "not_saved")
-    if not explicit:
-        if mode == "never" or not interactive:
-            return _block(mode, "off")
-        if mode is None:
-            return _block(mode, "setup_required", question=deepcopy(MODE_QUESTION), file=saved)
-        if mode == "ask":
-            return _block(mode, "awaiting_decision", question=deepcopy(SHARE_QUESTION), file=saved)
+    if not explicit and (mode == "never" or not interactive):
+        return _block(mode, "off")
+
     record = read_submission_file(saved)
     if record is None:
         return _block(mode, "invalid_local")
-    options = {} if explicit and not interactive else IN_SESSION
-    block = send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None, **options)
-    if block.get("retry") or block.get("history_status") == "not_recorded":
-        block["file"] = saved
-    return block
+    # Hosts that only supply a path start the review from this validated snapshot.
+    fingerprint = report_fingerprint(result.get("submission", record))
+    if fingerprint != report_fingerprint(record):
+        return _block(mode, "submission_changed")
+    if not explicit and mode is None:
+        return _block(mode, "setup_required", question=deepcopy(MODE_QUESTION), file=saved, fingerprint=fingerprint)
+    if not explicit and mode == "ask":
+        return _block(mode, "awaiting_decision", question=deepcopy(SHARE_QUESTION), file=saved, fingerprint=fingerprint)
+    return _send_reviewed(record, fingerprint, saved, environ=environ, uploader=uploader, settings=settings,
+                          interactive=interactive, explicit=explicit)
 
 
-def apply_decision(path, field, value, *, environ=None, uploader=None, interactive=True):
-    """Apply one explicit answer to SHARE_QUESTION or MODE_QUESTION.
+def _reviewed_file(path, fingerprint):
+    """Read once, before changing preferences or history. Send this exact object."""
+    if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+        return None, "invalid_decision"
+    record = read_submission_file(path)
+    if record is None:
+        return None, "invalid_local"
+    if report_fingerprint(record) != fingerprint:
+        return None, "submission_changed"
+    return record, None
 
-    Returns the next upload block, which may carry another question (choosing
-    "ask each time" is followed by the share question for this summary).
-    """
+
+def retry_reviewed(path, *, fingerprint=None, environ=None, uploader=None, interactive=True):
+    """Retry a previously approved upload without answering a new share question."""
+    record, error = _reviewed_file(path, fingerprint)
     settings = config.load_settings(environ)
+    if error:
+        return _block(settings.mode, error)
+    if settings.mode not in {"ask", "auto"}:
+        return _block(settings.mode, "upload_mode_changed")
+    return _send_reviewed(record, fingerprint, path, environ=environ, uploader=uploader, settings=settings,
+                          interactive=interactive)
+
+
+def apply_decision(path, field, value, *, fingerprint=None, environ=None, uploader=None, interactive=True):
+    """Apply a choice only while both the report and the question remain current."""
+    record, error = _reviewed_file(path, fingerprint)
+    settings = config.load_settings(environ)
+    if error:
+        return _block(settings.mode, error)
     if field == MODE_QUESTION["field"] and value in config.MODES:
-        settings = config.save_settings(mode=value, environ=environ)
+        if settings.mode is not None:
+            return _block(settings.mode, "upload_mode_changed")
+        settings = config.save_settings(mode=value, environ=environ, only_if_unset=True)
+        if settings is None or settings.mode != value:
+            return _block(config.load_settings(environ).mode, "upload_mode_changed")
         if value == "never":
             return _block("never", "off")
         if value == "ask":
-            return _block("ask", "awaiting_decision", question=deepcopy(SHARE_QUESTION), file=str(path))
-        value, field = "upload", SHARE_QUESTION["field"]
-    if field != SHARE_QUESTION["field"] or value not in {"upload", "decline"}:
+            return _block("ask", "awaiting_decision", question=deepcopy(SHARE_QUESTION), file=str(path),
+                          fingerprint=fingerprint)
+    elif field != SHARE_QUESTION["field"] or value not in {"upload", "decline"}:
         return _block(settings.mode, "invalid_decision")
-    record = read_submission_file(path)
-    if record is None:
-        return _block(settings.mode, "invalid_local")
+    elif settings.mode != "ask":
+        return _block(settings.mode, "upload_mode_changed")
     if value == "decline":
         try:
             config.record_upload(record["record_id"], record["revision"], "declined", environ=environ)
         except (OSError, config.UploadConfigError):
-            return _block(settings.mode, "declined", history_status="not_recorded")
+            return _block(settings.mode, "declined", history_status="not_recorded", file=str(path))
         return _block(settings.mode, "declined")
-    options = IN_SESSION if interactive else {}
-    block = send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None, **options)
-    if block.get("retry") or block.get("history_status") == "not_recorded":
-        block["file"] = str(path)
-    return block
+    return _send_reviewed(record, fingerprint, path, environ=environ, uploader=uploader, settings=settings,
+                          interactive=interactive)
 
 
-def after_feedback(record, *, environ=None, uploader=None):
-    """A later feedback revision follows an earlier upload only in auto mode."""
+def after_feedback(record, *, path=None, environ=None, uploader=None):
+    """Follow a confirmed upload only in auto mode. Recovery requires the revision's saved path."""
     settings = config.load_settings(environ)
     previous = config.confirmed_revision(record.get("record_id"), environ)
     if previous is None or previous >= record.get("revision", 0):
         return _block(settings.mode, "off")
     if settings.mode != "auto":
-        return _block(settings.mode, "revision_not_uploaded", retry="python3 -m fbn upload send FILE")
-    return send_record(record, environ=environ, uploader=uploader, settings=settings if uploader else None)
+        return _block(settings.mode, "revision_not_uploaded")
+    return _send_reviewed(record, report_fingerprint(record), path, environ=environ, uploader=uploader,
+                          settings=settings, interactive=False)
 
 
 def answer_value(question, label):
@@ -356,7 +416,8 @@ def resolve_interactively(block, choose, *, environ=None, uploader=None, limit=3
             value = None
         if value is None:
             return _block(block.get("mode"), "no_answer")
-        block = apply_decision(block["file"], block["question"]["field"], value, environ=environ, uploader=uploader)
+        block = apply_decision(block["file"], block["question"]["field"], value,
+                               fingerprint=block.get("fingerprint"), environ=environ, uploader=uploader)
     return block
 
 

@@ -332,7 +332,8 @@ class AntigravityLiveTests(unittest.TestCase):
             self.assertEqual(result["upload"]["file"], str(path))
             report = upload.read_submission_file(path)
             self.assertEqual(report["provenance"]["evaluator"]["harness"], "antigravity")
-            self.assertEqual(upload.send_record(report)["status"], "duplicate")
+            retry = upload.retry_reviewed(path, fingerprint=result["upload"]["fingerprint"])
+            self.assertEqual(retry["status"], "duplicate")
             self.assertEqual(upload_config.confirmed_revision(report["record_id"]), report["revision"])
             self.assertEqual([json.loads(_file_part(r["body"])) for r in service.requests], [report, report])
             self.assertEqual(len(self.worker.requests), 2)
@@ -544,6 +545,7 @@ class AntigravityLiveTests(unittest.TestCase):
         code, result = self.invoke('run', checkpoint)
         self.assertEqual(code, 0, result)
         self.assertEqual(result['upload']['status'], 'upload_failed')
+        self.assertNotIn('retry', result['upload'])
         self.assertTrue(Path(result['saved_submission']).exists())
         self.assertNotIn('fictional private diagnostics', json.dumps(result))
 

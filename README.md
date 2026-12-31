@@ -466,12 +466,13 @@ Other commands:
 
 ```bash
 python3 -m fbn upload status            # mode, service host and key source (never the key)
-python3 -m fbn upload send FILE...      # upload saved submissions, e.g. after a failed attempt
+python3 -m fbn upload retry "FILE" --fingerprint FINGERPRINT  # reuse the original approved report
+python3 -m fbn upload send FILE...      # new request for the current saved files
 python3 -m fbn upload pending           # saved submissions whose latest revision isn't uploaded
 python3 -m fbn upload remove-key        # delete the stored key
 ```
 
-Sending the same revision again is safe: the service answers `duplicate`. When you add feedback later (`--operation feedback`), a new revision of an uploaded record is sent automatically in `auto` mode; otherwise send it with `upload send`. The web reviewer does not upload. The service has no deletion path yet. The service's API is documented in the fbn-ui repository (`docs/upload-api.md`).
+When a retry is offered, use the original file and upload fingerprint (the value identifying the exact report you reviewed). If either changed or your upload setting no longer allows a retry, stop and review again. When the service has already received that revision, it answers `duplicate`. When you add feedback later (`--operation feedback`), a new revision of an uploaded record is sent automatically in `auto` mode; otherwise send it with `upload send`. The web reviewer does not upload. The service has no deletion path yet. The service's API is documented in the fbn-ui repository (`docs/upload-api.md`).
 
 ---
 

@@ -1,7 +1,6 @@
 """Antigravity installation checks using disposable workspaces and bundles."""
 import importlib.util
 import json
-import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -11,7 +10,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-import tests  # Isolate upload settings before invoking any FBN process.
+from tests.antigravity_acceptance.isolation import child_environment
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "fbn/session_analysis/skill/scripts"
@@ -89,9 +88,10 @@ class AntigravityInstallTests(unittest.TestCase):
     def test_extracted_bundle_installs_and_runs_outside_checkout(self):
         with tempfile.TemporaryDirectory(prefix="fbn portable ' ") as folder:
             root = Path(folder)
+            env = child_environment(root)
             archive_path = root / "skill.zip"
             subprocess.run([sys.executable, str(ROOT / "scripts/build_skill.py"), "--zip", str(archive_path)],
-                           cwd=root, check=True, capture_output=True, text=True)
+                           cwd=root, env=env, check=True, capture_output=True, text=True)
             with zipfile.ZipFile(archive_path) as archive:
                 self.assertEqual(sum(Path(name).name == "SKILL.md" for name in archive.namelist()), 1)
                 archive.extractall(root / "extracted")
@@ -99,7 +99,7 @@ class AntigravityInstallTests(unittest.TestCase):
             workspace = root / "workspace"
             workspace.mkdir()
             result = subprocess.run([sys.executable, str(scripts / "install_antigravity.py"),
-                                     "--workspace", str(workspace)], cwd=root,
+                                     "--workspace", str(workspace)], cwd=root, env=env,
                                     check=True, capture_output=True, text=True)
             payload = json.loads(result.stdout)
             self.assertEqual(payload["status"], "installed")
@@ -113,19 +113,15 @@ class AntigravityInstallTests(unittest.TestCase):
             selected = subprocess.run(
                 [sys.executable, str(scripts / "fbn_session_analysis.py"), "--source-harness", "antigravity",
                  "--operation", "prepare", "--session-file", str(root / "transcript.jsonl")],
-                cwd=root, check=True, capture_output=True, text=True,
-                env={key: value for key, value in os.environ.items() if key not in {"PYTHONPATH", "GEMINI_API_KEY"}})
+                cwd=root, env=env, check=True, capture_output=True, text=True)
             prepared = json.loads(selected.stdout)
             self.assertEqual((prepared["harness"], prepared["model"], prepared["reasoning_effort"]),
                              ("antigravity", "gemini-4-hydrogen", "medium"))
             self.assertEqual(prepared["network_requests_performed"], 0)
             upload_config = root / "upload-config"
             upload_config.mkdir()
-            upload_environment = {
-                key: value for key, value in os.environ.items()
-                if key not in {"PYTHONPATH", "FBN_API_KEY", "FBN_BASE_URL", "FBN_CONFIG_DIR"}
-            }
-            upload_environment.update(HOME=str(root), FBN_CONFIG_DIR=str(upload_config))
+            upload_environment = dict(env, FBN_CONFIG_DIR=str(upload_config))
+            upload_environment.pop("FBN_BASE_URL")  # Check the default address without making a request.
             upload_status = subprocess.run(
                 [sys.executable, str(scripts / "fbn_upload.py"), "status"],
                 cwd=root, env=upload_environment, check=True, capture_output=True, text=True)
@@ -136,8 +132,7 @@ class AntigravityInstallTests(unittest.TestCase):
             self.assertEqual(list(upload_config.iterdir()), [])
             for helper in ("fbn_antigravity_session.py", "fbn_upload.py"):
                 process = subprocess.run([sys.executable, str(scripts / helper), "--help"],
-                                         cwd=root, capture_output=True, text=True,
-                                         env={key: value for key, value in os.environ.items() if key != "PYTHONPATH"})
+                                         cwd=root, env=env, capture_output=True, text=True)
                 self.assertEqual(process.returncode, 0, process.stderr)
 
 

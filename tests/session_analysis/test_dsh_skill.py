@@ -124,7 +124,8 @@ class DshSkillTests(unittest.TestCase):
             self.assertEqual(len(list(reports.iterdir())), 1)
             self.assertEqual(len(fake.requests), 1)
             # No rerun of evaluation; retry the same saved report.
-            self.assertEqual(upload.send_record(upload.read_submission_file(path))["status"], "duplicate")
+            retry = upload.retry_reviewed(path, fingerprint=result["upload"]["fingerprint"])
+            self.assertEqual(retry["status"], "duplicate")
             self.assertEqual(len(fake.requests), 2)
             self.assertEqual(json.loads(_file_part(fake.requests[0]["body"])),
                              json.loads(_file_part(fake.requests[1]["body"])))

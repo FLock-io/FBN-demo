@@ -95,8 +95,7 @@ def _inspect_or_run(args):
             upload = after_save(result.as_dict(), interactive=True)
         except (OSError, ValueError):
             upload = {"mode": "unset", "status": "upload_failed",
-                      "confirmation": "unconfirmed", "file": result.saved_submission,
-                      "retry": "python3 -m fbn upload send FILE"}
+                      "confirmation": "unconfirmed", "file": result.saved_submission}
     return {"status": result.status, "error_code": result.error_code, "stages": result.stages,
             "saved_submission": result.saved_submission, "submission": result.submission,
             "coverage": "completed_turns_before_invocation", "upload": upload}

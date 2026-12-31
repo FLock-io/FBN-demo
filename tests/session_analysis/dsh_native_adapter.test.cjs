@@ -190,7 +190,7 @@ test('host abort releases an uncooperative question wait and terminates its chil
 
 const shareQuestion = { field: 'share', question: 'Upload this summary to FBN?', detail: 'Restricted report only.',
   answers: [{ value: 'upload', label: 'Upload' }, { value: 'decline', label: "Don't upload" }] };
-const awaiting = { mode: 'ask', status: 'awaiting_decision', question: shareQuestion, file: '/fictional/reports/dsh.json' };
+const awaiting = { mode: 'ask', fingerprint: 'a'.repeat(64), status: 'awaiting_decision', question: shareQuestion, file: '/fictional/reports/dsh.json' };
 
 test('a saved result asks the upload question natively and applies only the explicit answer', async () => {
   const { ctx, invocation } = host();
@@ -198,14 +198,26 @@ test('a saved result asks the upload question natively and applies only the expl
   const asked = [];
   ctx.userQuestions.ask = async req => { asked.push(req.questions); return { answers: [{ id: 'share', selected: ['Upload'] }] }; };
   const decided = [];
-  const decide = async (_checkout, file, field, value) => { decided.push([file, field, value]); return { mode: 'ask', status: 'uploaded', receipt_id: 'cmfictional01' }; };
+  const decide = async (_checkout, file, field, value, fingerprint) => { decided.push([file, field, value, fingerprint]); return { mode: 'ask', status: 'uploaded', receipt_id: 'cmfictional01' }; };
   const bridge = async () => ({ status: 'complete', submission: {}, saved_submission: awaiting.file, upload: awaiting });
   const result = await adapter.createHandler(ctx, '/fictional', rootSignal(), bridge, {}, decide)(invocation);
   assert.equal(result.kind, 'success');
   assert.deepEqual(asked, [[{ id: 'share', question: shareQuestion.question, detail: shareQuestion.detail,
     options: [{ label: 'Upload' }, { label: "Don't upload" }] }]]);
-  assert.deepEqual(decided, [[awaiting.file, 'share', 'upload']]);
+  assert.deepEqual(decided, [[awaiting.file, 'share', 'upload', awaiting.fingerprint]]);
   assert.ok(result.text.split('\n').includes('Uploaded to FBN (receipt cmfictional01).'));
+});
+
+test('missing or changed fingerprints stop a decision before prompting', async () => {
+  const unexpected = () => assert.fail('unexpected choice or upload');
+  assert.equal((await adapter.resolveUpload({ ...awaiting, fingerprint: undefined }, '/fictional',
+    unexpected, unexpected, rootSignal())).status, 'invalid_upload_question');
+  let prompts = 0;
+  const ask = async () => { prompts++; return { answers: [{ id: 'share', selected: ['Upload'] }] }; };
+  const next = async () => ({ ...awaiting, fingerprint: 'b'.repeat(64) });
+  assert.equal((await adapter.resolveUpload(awaiting, '/fictional', ask, next, rootSignal())).status, 'invalid_upload_question');
+  assert.equal(prompts, 1);
+  assert.match(adapter.uploadLine({status: 'submission_changed'}), /Review it again/);
 });
 
 test('a dismissed or malformed upload answer sends nothing', async () => {
@@ -220,4 +232,22 @@ test('a dismissed or malformed upload answer sends nothing', async () => {
     assert.ok(result.text.includes('Not uploaded: the upload question was dismissed.'));
   }
   assert.throws(() => adapter.uploadForm({ ...shareQuestion, field: 'will_use' }), /invalid_upload_question/);
+});
+
+test('only the original fingerprint enables recovery advice after an unconfirmed send', async () => {
+  const failure = { status: 'unexpected_response', confirmation: 'unconfirmed', retry: true,
+    file: awaiting.file, fingerprint: awaiting.fingerprint };
+  assert.ok(adapter.uploadLine(failure).includes(`upload retry FILE --fingerprint ${awaiting.fingerprint}`));
+  for (const change of [{ fingerprint: undefined }, { fingerprint: 'bad' }, { retry: undefined }]) {
+    assert.doesNotMatch(adapter.uploadLine({ ...failure, ...change }), /retry FILE|send FILE/);
+  }
+  const ask = async () => ({ answers: [{ id: 'share', selected: ['Upload'] }] });
+  const changed = await adapter.resolveUpload(awaiting, '/fictional', ask,
+    async () => ({ ...failure, fingerprint: 'b'.repeat(64) }), rootSignal());
+  assert.match(adapter.uploadLine(changed), /unconfirmed/);
+  assert.doesNotMatch(adapter.uploadLine(changed), /retry FILE|send FILE/);
+  for (const status of ['declined', 'submission_changed', 'upload_mode_changed']) {
+    assert.doesNotMatch(adapter.uploadLine({ ...awaiting, status, retry: true }), /retry FILE|send FILE/);
+  }
+  assert.match(adapter.uploadLine({ status: 'upload_mode_changed' }), /upload setting changed/i);
 });

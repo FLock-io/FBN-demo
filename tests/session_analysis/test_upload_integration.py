@@ -3,6 +3,7 @@ from contextlib import nullcontext
 import io
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -10,8 +11,10 @@ import time
 import unittest
 from unittest import mock
 
-from fbn.session_analysis import cli, codex_adapter, invocation, opencode_forms, upload
+from fbn.session_analysis import cli, codex_adapter, invocation, opencode_forms, upload, upload_config
+from fbn.session_analysis.analysis.storage import fingerprint
 from fbn.session_analysis.workflow import FeedbackPending, WorkflowResult
+from tests.session_analysis.test_upload import FAKE_KEY, FakeService, _file_part, duplicate, fictional_record
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,6 +52,30 @@ class ControllerTests(unittest.TestCase):
 
 
 class CommandLineTests(unittest.TestCase):
+    def test_auto_feedback_recovery_uses_the_revised_report_destination(self):
+        fake = FakeService([(201, {}, {}), (200, {}, duplicate)])
+        self.addCleanup(fake.close)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(
+                os.environ, FBN_CONFIG_DIR=folder, FBN_BASE_URL=fake.url, FBN_API_KEY=FAKE_KEY):
+            source, target = Path(folder) / "original.json", Path(folder) / "revised.json"
+            original = fictional_record()
+            source.write_text(json.dumps(original))
+            upload_config.save_settings(mode="auto")
+            upload_config.record_upload(original["record_id"], original["revision"], "uploaded")
+            answers = {"will_use": True, "happy_with_work": None, "worked_score": 4}
+            with mock.patch.object(sys, "stdout", io.StringIO()) as output:
+                code = cli.main(["--operation", "feedback", "--submission-file", str(source),
+                                 "--feedback-json", json.dumps(answers), "--save-submission", str(target)])
+            self.assertEqual(code, 0)
+            result = json.loads(output.getvalue())["upload"]
+            revised = json.loads(target.read_text())
+            self.assertEqual(json.loads(source.read_text()), original)
+            self.assertEqual((result["confirmation"], result["file"], result["fingerprint"]),
+                             ("unconfirmed", str(target), fingerprint(revised)))
+            retried = upload.retry_reviewed(result["file"], fingerprint=result["fingerprint"])
+            self.assertEqual(retried["status"], "duplicate")
+            self.assertEqual([json.loads(_file_part(req["body"])) for req in fake.requests], [revised, revised])
+
     def test_upload_flag_needs_a_saved_batch_submission(self):
         output = io.StringIO()
         with tempfile.NamedTemporaryFile(suffix=".jsonl") as source, mock.patch.object(sys, "stdout", output):
@@ -104,10 +131,10 @@ class ClaudeSurfaceTests(unittest.TestCase):
         finally:
             sys.path.pop(0)
         for surface in ("claude-chat", "claude-cowork"):
-            self.assertEqual(analyze._upload({"harness": surface}, "/fictional/report.json")["status"],
+            self.assertEqual(analyze._upload({"harness": surface}, "/fictional/report.json", {})["status"],
                              "unsupported_surface")
         # The repository test settings switch uploads off for Claude Code too.
-        self.assertEqual(analyze._upload({"harness": "claude-code"}, "/fictional/report.json")["status"], "off")
+        self.assertEqual(analyze._upload({"harness": "claude-code"}, "/fictional/report.json", {})["status"], "off")
 
 
 if __name__ == "__main__":

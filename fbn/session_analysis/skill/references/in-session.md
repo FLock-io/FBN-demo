@@ -2,6 +2,7 @@
 
 ## Glossary
 
+- An upload fingerprint identifies the exact report covered by the user’s upload choice.
 - Antigravity CLI is Google’s command-line client, named `agy`. Antigravity evaluates through its signed-in Google AI plan with `--model gemini-4-hydrogen-medium`.
 - Antigravity App is Google's desktop agent. `run_command` is its shell tool and `ask_question` presents grouped choices. A checkpoint identifies the frozen input and destination.
 - In-session: invocation inside the source conversation being analysed.
@@ -100,17 +101,19 @@ When `upload.status` is `awaiting_decision` or `setup_required`, ask `upload.que
 After an explicit selection, run the shared command with the selected answer's `value`, in the invoking conversation's shell:
 
 ```bash
-python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" decide --file "UPLOAD_FILE" --field QUESTION_FIELD --value ANSWER_VALUE
+python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" decide --file "UPLOAD_FILE" --field QUESTION_FIELD --value ANSWER_VALUE --fingerprint FINGERPRINT
 ```
 
-`UPLOAD_FILE` is `upload.file`. The command prints the next upload block. If that block carries a question again (choosing "Ask me each time" is followed by the share question for this report), ask it the same way. There are at most two questions. A dismissed, invisible or unanswered prompt is not an answer: do not run `decide`, and report that nothing was uploaded.
+Use `upload.file` for `UPLOAD_FILE`. Copy `FINGERPRINT` from the original `upload.fingerprint` for every decision, including a retry after login. Never calculate a replacement. If the fingerprint is missing or changes, or the helper returns `submission_changed` or `upload_mode_changed`, stop and request a fresh review. Do not use `send` to bypass this check.
+
+The command prints the next upload block. If that block carries a question again (choosing "Ask me each time" is followed by the share question for this report), ask it the same way. There are at most two questions. A dismissed, invisible or unanswered prompt is not an answer: do not run `decide`, and report that nothing was uploaded.
 
 Report the final block in one line:
 
 - `uploaded`: uploaded, with `receipt_id`. `duplicate`: already uploaded. `declined`: not uploaded, by choice. `off`: uploads are switched off. `not_saved`: a preview is never uploaded.
-- `setup_incomplete` or `unauthorized`: offer to connect the person's FBN account. If they agree, run `python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" login --json` and wait for it to finish, up to five minutes. It opens the FBN site in their browser, where they sign in and approve; it needs internet access and a loopback port, so request the host's normal approval if its sandbox blocks them. Its last line has a `status` and a `message`. On `connected` or `already_connected`, run the same `decide` command again. Otherwise relay the message; the report stays saved. Run `login` only when the person agrees, and never approve the page for them. Never ask for the API key in chat, never accept one, and never pass one to a command. If someone pastes a key, do not repeat it; suggest creating a new key on the FBN site.
+- `setup_incomplete` or `unauthorized`: offer to connect the person's FBN account. If they agree, run `python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" login --json` and wait for it to finish, up to five minutes. It opens the FBN site in their browser, where they sign in and approve; it needs internet access and a loopback port, so request the host's normal approval if its sandbox blocks them. Its last line has a `status` and a `message`. On `connected` or `already_connected`, use the approved retry command below for the original report. Otherwise relay the message; the report stays saved. Run `login` only when the person agrees, and never approve the page for them. Never ask for the API key in chat, never accept one, and never pass one to a command. If someone pastes a key, do not repeat it; suggest creating a new key on the FBN site.
 - If `history_status` is `not_recorded`, preserve any confirmed receipt and say local upload history could not be recorded. If `confirmation` is `unconfirmed`, say the upload is unconfirmed, not that nothing was sent. If the upload history was inaccessible before sending, explain that no send was attempted.
-- Report the saved location, record ID, revision and receipt independently of evaluation/upload history. For any retry, use the exact saved report only: `python3 -m fbn upload send FILE` after explicit approval. Never rerun analysis or create another report to retry an upload. A duplicate acknowledgement confirms that same record and revision.
+- Report the saved location, record ID, revision and receipt independently of evaluation/upload history. Only if the helper offers a retry and the person explicitly approves, run `python3 "$FBN_SKILL_DIR/scripts/fbn_upload.py" retry "UPLOAD_FILE" --fingerprint FINGERPRINT` with the original file and fingerprint. This also applies after an approved login. A declined upload stays declined even if local history could not be recorded. Never rerun analysis or create another report to retry an upload. A duplicate acknowledgement confirms that same record and revision.
 - Other definitive failures: show the status code and the next action, without inventing an explanation.
 
-Never run `decide` or `send` without the person's explicit selection in this conversation. The key and any service address override come only from the person's own settings or environment; `decide` and `send` accept neither as an argument. Never choose an upload mode for the person. When they ask for one outside a run, set it with `fbn_upload.py mode ask`, `auto` or `never`; `fbn_upload.py pending` lists saved reports that aren't uploaded.
+Never run `decide`, `retry` or `send` without the person's explicit selection in this conversation. The key and any service address override come only from the person's own settings or environment; `decide`, `retry` and `send` accept neither as an argument. Never choose an upload mode for the person. When they ask for one outside a run, set it with `fbn_upload.py mode ask`, `auto` or `never`; `fbn_upload.py pending` lists saved reports that aren't uploaded.

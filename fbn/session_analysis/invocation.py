@@ -300,8 +300,7 @@ class InvocationController:
                 # The report may already be committed, and the remote state
                 # may be ambiguous. Never describe this as failed evaluation.
                 result.upload = {"mode": "unset", "status": "upload_failed",
-                                 "confirmation": "unconfirmed", "file": result.saved_submission,
-                                 "retry": "python3 -m fbn upload send FILE"}
+                                 "confirmation": "unconfirmed", "file": result.saved_submission}
         with self._condition:
             self._terminal = True
             self._result = deepcopy(result)

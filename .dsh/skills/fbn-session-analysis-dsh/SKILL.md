@@ -7,6 +7,7 @@ description: Summarize the current DeepSeek Harness Desktop conversation with FB
 
 ## Glossary
 
+- Upload fingerprint means the value that identifies the exact report covered by the user’s upload choice.
 - FBN means FLock Benchmark Network.
 - DSH means DeepSeek Harness Desktop, the application that records the conversation.
 - Session log means the structured record in the ZIP archive downloaded by DSH.
@@ -58,10 +59,10 @@ Use those example values only as the argument shape. Supply the user's actual an
 Then handle the result's `upload` block. If its status is `awaiting_decision` or `setup_required`, ask `upload.question` with `ask_user_question`: show its `detail` and offer exactly its answer labels, in order. After an explicit selection, run from the same checkout:
 
 ```bash
-python3 -B -m fbn upload decide --file UPLOAD_FILE --field QUESTION_FIELD --value ANSWER_VALUE
+python3 -B -m fbn upload decide --file UPLOAD_FILE --field QUESTION_FIELD --value ANSWER_VALUE --fingerprint FINGERPRINT
 ```
 
-Use `upload.file`, the question's `field` and the selected answer's `value`. If the printed block carries another question (choosing "Ask me each time" is followed by the question for this summary), ask it the same way. A dismissed or unanswered question is not an answer: do not run the command, and report that nothing was uploaded. Report the final status in one line. For `setup_incomplete` or `unauthorized`, tell the user to run `python3 -m fbn login` in their own terminal, in the FBN checkout: it connects their account in the browser. Never ask for, accept or repeat an API key in chat. The native `/fbn-session-analysis` command asks these questions itself.
+For each upload choice or retry, copy `FINGERPRINT` from the original `upload.fingerprint`. Never calculate a replacement. Stop and request a fresh review if a question or retry lacks that fingerprint, the fingerprint changes, or the helper reports `submission_changed`. Use `upload.file`, the question's `field` and the selected answer's `value`. If the printed block carries another question (choosing "Ask me each time" is followed by the question for this report), ask it the same way. A dismissed or unanswered question is not an answer: do not run the command, and report that nothing was uploaded. Report the final status in one line. For `setup_incomplete` or `unauthorized`, tell the user to run `python3 -m fbn login` in their own terminal, in the FBN checkout: it connects their account in the browser. Never ask for, accept or repeat an API key in chat. The native `/fbn-session-analysis` command asks these questions itself.
 
 ## Analyse a selected export
 
@@ -78,9 +79,13 @@ model identity. Preview sends selected work to the evaluator provider and may
 consume usage, but saves/uploads no report. Do not evaluate installation chats
 automatically; a later explicit request to analyse completed work is a new run.
 
-If a saved report's upload history could not be recorded, retain the saved path,
-record ID, revision and any service receipt; tell the user what was confirmed.
-If the upload response is lost, say "upload unconfirmed". Do not restart the
-evaluation to recover an upload. With the user's explicit approval, retry only
-the exact saved file from the same checkout using `python3 -m fbn upload send FILE`;
-a duplicate response with a receipt confirms that same record and revision.
+If local history could not be recorded, retain the saved path, record ID,
+revision and any service receipt. Explain what the service confirmed.
+If the response was lost, say "upload unconfirmed". Retry only when the
+helper offers recovery and the user explicitly agrees. From the same
+checkout, use `python3 -m fbn upload retry FILE --fingerprint FINGERPRINT`
+with the original `upload.file` and `upload.fingerprint`. Quote the path
+safely. If either value is missing or changed, or the helper reports
+`submission_changed` or `upload_mode_changed`, stop for a fresh review.
+Never substitute `send`, recalculate the fingerprint or rerun evaluation.
+A duplicate response with a receipt confirms that same record and revision.
